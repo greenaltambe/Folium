@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
 import com.greenaltambe.folium.ui.library.LibraryScreen
 import com.greenaltambe.folium.ui.reader.ReaderScreen
 
@@ -15,13 +16,21 @@ import com.greenaltambe.folium.ui.reader.ReaderScreen
 */
 @Composable
 fun Navigator(navController: NavHostController) {
-    NavHost(startDestination = FoliumAppScreen.Library.name, navController = navController, modifier = Modifier.fillMaxSize()) {
-        composable(route = FoliumAppScreen.Library.name) {
-            LibraryScreen()
+    NavHost(startDestination = FoliumAppScreen.Library, navController = navController, modifier = Modifier.fillMaxSize()) {
+        composable<FoliumAppScreen.Library> {
+            LibraryScreen(
+                onBookClick = {
+                    bookId ->
+                    navController.navigate(FoliumAppScreen.Reader(bookId = bookId))
+                },
+                modifier = Modifier.fillMaxSize()
+            )
         }
 
-        composable(route = FoliumAppScreen.Reader.name) {
-            ReaderScreen()
+        composable<FoliumAppScreen.Reader> {
+            backStackEntry ->
+            val readerRoute = backStackEntry.toRoute<FoliumAppScreen.Reader>() // Obtain the previous route
+            ReaderScreen(readerRoute.bookId, modifier = Modifier.fillMaxSize())
         }
     }
 }

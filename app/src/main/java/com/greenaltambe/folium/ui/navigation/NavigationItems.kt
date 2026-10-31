@@ -1,9 +1,16 @@
 package com.greenaltambe.folium.ui.navigation
 
+import kotlinx.serialization.Serializable
+
 /**
- * Enum class that represents the top level screens in the application.
+ * For defining route, a serializable class is used.
+ * This is the first step in defining the navigation.
  */
-enum class FoliumAppScreen {
-    Library,
-    Reader
+
+@Serializable
+sealed interface FoliumAppScreen {
+    @Serializable
+    data object Library : FoliumAppScreen // Object class is used when no parameters are needed
+    @Serializable
+    data class Reader(val bookId: String) : FoliumAppScreen // Data class is used to be able to pass parameters to a route
 }
