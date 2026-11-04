@@ -29,7 +29,7 @@ fun Navigator(navController: NavHostController) {
 
         composable<FoliumAppScreen.Reader> {
             backStackEntry ->
-            val readerRoute = backStackEntry.toRoute<FoliumAppScreen.Reader>() // Obtain the previous route
+            val readerRoute = backStackEntry.toRoute<FoliumAppScreen.Reader>() // Obtain the current route
             ReaderScreen(readerRoute.bookId, modifier = Modifier.fillMaxSize())
         }
     }

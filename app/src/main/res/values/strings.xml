@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Folium</string>
+    <string name="folium_app_name">Folium</string>
+    <string name="settings">Settings</string>
 </resources>
