@@ -12,7 +12,7 @@ interface BookRepository {
  * Repository implementation for the [Book] class.
  * @param bookDao the DAO for [Book] via Dependency Injection
  */
-class DefaultBookRepository(val bookDao: BookDao) : BookRepository {
+class DefaultBookRepository(private val bookDao: BookDao) : BookRepository {
     override fun observeBooks(): Flow<List<Book>> = bookDao.getAll()
     override suspend fun getBook(uri: String): Book? = bookDao.getBookByUri(uri)
     override suspend fun syncDirectory(directoryUri: String, foundBooks: List<Book>) {
