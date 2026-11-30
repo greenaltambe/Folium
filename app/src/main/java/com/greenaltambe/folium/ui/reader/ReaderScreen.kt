@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 @Composable
 fun ReaderScreen(bookId: String, modifier: Modifier = Modifier) {
     Text(
-        text = "Reader ${bookId}"
+        text = "Reader $bookId",
+        modifier = modifier
     )
 }

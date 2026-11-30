@@ -1,0 +1,30 @@
+package com.greenaltambe.folium.data.db
+
+import androidx.room3.Entity
+import androidx.room3.ForeignKey
+import androidx.room3.Index
+import androidx.room3.PrimaryKey
+
+@Entity(
+    indices = [
+        Index("directoryUri")
+    ],
+    foreignKeys = [
+        ForeignKey(
+            entity = ScanDirectory::class,
+            parentColumns = ["uri"],
+            childColumns = ["directoryUri"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ]
+)
+data class Book(
+    @PrimaryKey
+    val uri: String,
+    val title: String,
+    val author: String? = null,
+    val directoryUri: String,
+    val coverPath: String? = null,
+    val lastModified: Long,
+    val sizeBytes: Long,
+)

@@ -1,0 +1,32 @@
+package com.greenaltambe.folium.data.db
+
+import android.content.Context
+import androidx.room3.Database
+import androidx.room3.Room
+import androidx.room3.RoomDatabase
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+
+/**
+ * The Room database for this app.
+ * Contains a table for [Book] and [ScanDirectory].
+ */
+@Database(entities = [Book::class, ScanDirectory::class], version = 1, exportSchema = true)
+abstract class FoliumDatabase : RoomDatabase() {
+    abstract fun bookDao(): BookDao
+    abstract fun scanDirectoryDao(): ScanDirectoryDao
+
+    companion object {
+        @Volatile // Volatile makes this variable visible to other threads
+        private var INSTANCE: FoliumDatabase? = null // Instance of the database
+
+        fun getFoliumDatabase(context: Context): FoliumDatabase {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: Room.databaseBuilder(
+                    context, FoliumDatabase::class.java, "folium_database"
+                ).fallbackToDestructiveMigration().setDriver(BundledSQLiteDriver()).build().also {
+                    INSTANCE = it
+                }
+            }
+        }
+    }
+}

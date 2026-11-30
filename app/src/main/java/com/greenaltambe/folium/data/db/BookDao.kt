@@ -1,0 +1,32 @@
+package com.greenaltambe.folium.data.db
+
+import androidx.room3.Dao
+import androidx.room3.Delete
+import androidx.room3.Insert
+import androidx.room3.Query
+import androidx.room3.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface BookDao {
+    @Query("SELECT * FROM Book")
+    fun getAll(): Flow<List<Book>>
+
+    @Query("SELECT * FROM Book WHERE uri = :bookUri")
+    suspend fun getBookByUri(bookUri: String): Book?
+
+    @Insert
+    suspend fun insert(book: Book)
+
+    @Delete
+    suspend fun delete(book: Book)
+
+    @Upsert
+    suspend fun upsert(book: Book)
+
+    @Query("SELECT uri FROM Book WHERE directoryUri = :directoryUri")
+    suspend fun getUrisForDirectory(directoryUri: String): List<String>
+
+    @Query("DELETE FROM Book WHERE uri IN (:uris)")
+    suspend fun deleteByUris(uris: List<String>)
+}
