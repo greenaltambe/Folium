@@ -13,4 +13,7 @@ sealed interface FoliumAppScreen {
     data object Library : FoliumAppScreen // Object class is used when no parameters are needed
     @Serializable
     data class Reader(val bookId: String) : FoliumAppScreen // Data class is used to be able to pass parameters to a route
+
+    @Serializable
+    data object LibrarySettings: FoliumAppScreen
 }
