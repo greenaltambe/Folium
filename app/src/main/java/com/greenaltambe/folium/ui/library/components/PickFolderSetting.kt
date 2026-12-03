@@ -34,7 +34,6 @@ fun PickFolderSetting(
             try {
                 context.contentResolver.takePersistableUriPermission(treeUri, flags)
             } catch (_: SecurityException) {
-                // Some providers or already-granted URIs may throw if flags aren't persistable
             }
 
             val docFile = DocumentFile.fromTreeUri(context, treeUri)

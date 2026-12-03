@@ -54,7 +54,7 @@ fun DirectoryList(
                         )
                     }, supportingContent = {
                         Text(
-                            text = directory.uri, // Adjust if your property is named uriString
+                            text = directory.uri,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall
