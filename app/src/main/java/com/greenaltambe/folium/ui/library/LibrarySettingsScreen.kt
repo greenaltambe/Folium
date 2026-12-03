@@ -11,13 +11,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greenaltambe.folium.ui.library.components.DirectoryList
 import com.greenaltambe.folium.ui.library.components.LibrarySettingsTopBar
 import com.greenaltambe.folium.ui.library.components.PickFolderSetting
+import com.greenaltambe.folium.ui.library.components.ScanAllDirectoriesSetting
 
 @Composable
 fun LibrarySettingsScreen(
@@ -25,7 +28,7 @@ fun LibrarySettingsScreen(
     modifier: Modifier = Modifier,
     viewModel: LibrarySettingsViewModel = viewModel(factory = LibrarySettingsViewModel.Factory),
 ) {
-    val uiState = viewModel.uiState // Current ui state obtained from viewmodel
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle() // Current ui state obtained from viewmodel
 
     Scaffold(
         modifier = modifier, topBar = {
@@ -46,6 +49,14 @@ fun LibrarySettingsScreen(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
+            ScanAllDirectoriesSetting(
+                onScanClicked = {
+                    viewModel.scanAllDirectories()
+                },
+                isScanning = (uiState as? LibrarySettingsUiState.Success)?.isScanningForBooks ?: false
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             when (uiState) {
                 is LibrarySettingsUiState.Loading -> {
                     Box(
@@ -75,7 +86,7 @@ fun LibrarySettingsScreen(
                 is LibrarySettingsUiState.Success -> {
                     // The list of scan directories
                     DirectoryList(
-                        scanDirectoryList = uiState.scanDirectoryList,
+                        scanDirectoryList = (uiState as LibrarySettingsUiState.Success).scanDirectoryList,
                         onRemoveDirectoryClicked = { directory ->
                             // Rename to match your ViewModel method (e.g., removeDirectory / deleteDirectory)
                             viewModel.removeDirectory(directory)

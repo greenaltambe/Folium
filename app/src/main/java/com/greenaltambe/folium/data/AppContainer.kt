@@ -15,6 +15,6 @@ class AppContainer(context: Context) {
     }
 
     val scanDirectoryRepository: ScanDirectoryRepository by lazy {
-        DefaultScanDirectoryRepository(database.scanDirectoryDao())
+        DefaultScanDirectoryRepository(database.scanDirectoryDao(), context)
     }
 }

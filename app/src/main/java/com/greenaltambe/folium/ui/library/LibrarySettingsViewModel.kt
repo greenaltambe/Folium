@@ -1,8 +1,6 @@
 package com.greenaltambe.folium.ui.library
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -12,23 +10,33 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.greenaltambe.folium.FoliumApplication
 import com.greenaltambe.folium.data.db.ScanDirectory
 import com.greenaltambe.folium.data.db.ScanDirectoryRepository
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
 sealed class LibrarySettingsUiState {
     object Loading: LibrarySettingsUiState()
-    data class Success(val scanDirectoryList: List<ScanDirectory>): LibrarySettingsUiState()
+    data class Success(
+        val scanDirectoryList: List<ScanDirectory>,
+        val isScanningForBooks: Boolean = false
+    ): LibrarySettingsUiState()
     data class Error(val exception: Throwable): LibrarySettingsUiState()
 }
 
 class LibrarySettingsViewModel (
     private val scanDirectoryRepository: ScanDirectoryRepository
 ) : ViewModel() {
-    private var _uiState by mutableStateOf<LibrarySettingsUiState>(LibrarySettingsUiState.Loading)
-    val uiState: LibrarySettingsUiState
-        get() = _uiState
+    private var _uiState = MutableStateFlow<LibrarySettingsUiState>(LibrarySettingsUiState.Loading)
+    val uiState: StateFlow<LibrarySettingsUiState> = _uiState.asStateFlow()
 
     companion object {
-        val Factory : ViewModelProvider.Factory = viewModelFactory {
+        private const val TAG = "LibrarySettingsViewModel"
+
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as FoliumApplication).container
                 LibrarySettingsViewModel(container.scanDirectoryRepository)
@@ -37,30 +45,104 @@ class LibrarySettingsViewModel (
     }
 
     init {
-        getScanDirectories()
+        loadScanDirectories(showLoading = false)
     }
 
-    fun getScanDirectories() {
-        _uiState = LibrarySettingsUiState.Loading
+    fun loadScanDirectories(showLoading: Boolean = false) {
+        if (showLoading) {
+            _uiState.value = LibrarySettingsUiState.Loading
+        }
+
         viewModelScope.launch {
-            val scanDirectories = scanDirectoryRepository.getDirectories()
-            _uiState = LibrarySettingsUiState.Success(scanDirectories)
+            try {
+                val directories = scanDirectoryRepository.getDirectories()
+                _uiState.update {
+                    currentUiState ->
+                    val isScanning = (currentUiState as? LibrarySettingsUiState.Success)?.isScanningForBooks ?: false
+                    LibrarySettingsUiState.Success(
+                        scanDirectoryList = directories,
+                        isScanningForBooks = isScanning
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.value = LibrarySettingsUiState.Error(e)
+            }
         }
     }
 
     fun addDirectory(selectedUriString: String, selectedFolderName: String) {
         viewModelScope.launch {
-            scanDirectoryRepository.addDirectory(
-                selectedUriString, selectedFolderName
-            )
-            getScanDirectories()
+            try {
+
+                scanDirectoryRepository.addDirectory(
+                    selectedUriString, selectedFolderName
+                )
+                loadScanDirectories()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.value = LibrarySettingsUiState.Error(e)
+                Log.e(TAG, "Could not add directory", e)
+            }
         }
     }
 
     fun removeDirectory(directory: ScanDirectory) {
         viewModelScope.launch {
-            scanDirectoryRepository.removeDirectory(directory)
-            getScanDirectories()
+            try {
+                scanDirectoryRepository.removeDirectory(directory)
+                loadScanDirectories()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to remove directory: ${directory.displayName}", e)
+            }
+        }
+    }
+
+    fun scanAllDirectories() {
+        val currentState = _uiState.value as? LibrarySettingsUiState.Success ?: return
+        if (currentState.isScanningForBooks) return
+
+        setScanning(true)
+
+        viewModelScope.launch {
+            try {
+                val directories = scanDirectoryRepository.getDirectories()
+                coroutineScope {
+                    directories.forEach { directory ->
+                        launch { scanSafely(directory) }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to fetch directories for scanning", e)
+            } finally {
+                setScanning(false)
+            }
+        }
+    }
+
+    private fun setScanning(isScanning: Boolean) {
+        _uiState.update { currentState ->
+            if (currentState is LibrarySettingsUiState.Success) {
+                currentState.copy(isScanningForBooks = isScanning)
+            } else {
+                currentState
+            }
+        }
+    }
+
+    private suspend fun scanSafely(directory: ScanDirectory) {
+        try {
+            scanDirectoryRepository.scanDirectory(directory)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not scan ${directory.displayName}", e)
         }
     }
 }
