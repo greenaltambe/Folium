@@ -22,6 +22,16 @@ fun LibraryListItem(book: Book, onClick: (String) -> Unit, modifier: Modifier = 
                 modifier = modifier
             )
         }
+        Text(
+            text = book.directoryUri,
+            modifier = modifier
+        )
+        if(book.coverPath != null) {
+            Text(
+                text = book.coverPath,
+                modifier = modifier
+            )
+        }
         Button(
             onClick = { onClick(book.uri) }
         ) {

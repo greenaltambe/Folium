@@ -65,6 +65,8 @@ dependencies {
 
     implementation(libs.androidx.work.runtime.ktx)
 
+    implementation(libs.commons.compress)
+
     androidTestImplementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.navigation.compose)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

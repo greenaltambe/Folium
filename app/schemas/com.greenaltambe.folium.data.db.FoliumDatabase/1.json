@@ -2,17 +2,22 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "f95a3795e3d1d7d507ec53b3f9709f31",
+    "identityHash": "217dc9a1bb5711c840bf21247fe3cdae",
     "entities": [
       {
         "tableName": "Book",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uri` TEXT NOT NULL, `title` TEXT NOT NULL, `author` TEXT, `directoryUri` TEXT NOT NULL, `coverPath` TEXT, `lastModified` INTEGER NOT NULL, `sizeBytes` INTEGER NOT NULL, PRIMARY KEY(`uri`), FOREIGN KEY(`directoryUri`) REFERENCES `ScanDirectory`(`uri`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uri` TEXT NOT NULL, `mimeType` TEXT, `title` TEXT NOT NULL, `author` TEXT, `directoryUri` TEXT NOT NULL, `coverPath` TEXT, `lastModified` INTEGER NOT NULL, `sizeBytes` INTEGER NOT NULL, PRIMARY KEY(`uri`), FOREIGN KEY(`directoryUri`) REFERENCES `ScanDirectory`(`uri`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "uri",
             "columnName": "uri",
             "affinity": "TEXT",
             "notNull": true
+          },
+          {
+            "fieldPath": "mimeType",
+            "columnName": "mimeType",
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "title",
@@ -113,7 +118,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f95a3795e3d1d7d507ec53b3f9709f31')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '217dc9a1bb5711c840bf21247fe3cdae')"
     ]
   }
 }

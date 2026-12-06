@@ -21,10 +21,11 @@ import androidx.room3.PrimaryKey
 data class Book(
     @PrimaryKey
     val uri: String,
+    val mimeType: String? = null, // The file of book, it will be .epub for now TODO() add other formats later
     val title: String,
     val author: String? = null,
     val directoryUri: String,
-    val coverPath: String? = null,
+    val coverPath: String? = null, // the cover will be saved in the app's directory path instead of using the cover from the epub
     val lastModified: Long,
     val sizeBytes: Long,
 )

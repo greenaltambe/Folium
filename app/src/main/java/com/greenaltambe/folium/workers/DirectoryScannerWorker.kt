@@ -28,12 +28,11 @@ class DirectoryScannerWorker(context: Context, params: WorkerParameters) : Corou
             val uri = inputData.getString(KEY_URI) ?: return@withContext Result.failure() // Return with failure if uri is null
             val books = DirectoryScanner(applicationContext).scanDirectory(uri) // Scan the directory
 
+            // with the books uri, parse the metadata, and set the book object in the repository
             val repository = (applicationContext as FoliumApplication).container.bookRepository // access the book repository from the application container
-
             repository.syncDirectory(uri, books) // Sync the books with the repository (database) // removes the deleted books as well
 
-
-            // Here we are not returning all of the books as list, because workers have a size limit on how much data can be sent
+            // Here we are not returning all the books as list, because workers have a size limit on how much data can be sent
             Result.success(workDataOf(KEY_BOOK_COUNT to books.size)) // return the count of books scanned
         } catch (e: CancellationException) {
             throw e
