@@ -3,6 +3,7 @@ package com.greenaltambe.folium.data.parser
 import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
@@ -138,9 +139,10 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
     }
 
     private fun resolveEntryPath(baseDir: String, href: String) : String {
-        if (href.startsWith("/")) return href
-        val cleanBaseDir = baseDir.removePrefix("/")
-        return "/$cleanBaseDir/$href"
+        val decoded = Uri.decode(href.substringBefore('#').substringBefore('?'))
+        if (decoded.startsWith("/")) return decoded.removePrefix("/")
+        val cleanBaseDir = baseDir.trim('/')
+        return if (cleanBaseDir.isEmpty()) decoded else "/$cleanBaseDir/$decoded"
     }
 
     // this is the function that will open any epub zip
