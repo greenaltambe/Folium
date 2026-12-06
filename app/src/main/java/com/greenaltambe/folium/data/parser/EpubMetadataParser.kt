@@ -1,6 +1,8 @@
 package com.greenaltambe.folium.data.parser
 
 import android.content.ContentResolver
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
@@ -10,6 +12,7 @@ import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.archivers.zip.ZipFile
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
+import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -28,7 +31,7 @@ fun ZipFile.findEntry(path: String) : ZipArchiveEntry? {
  * This is the book metadata parser for epub files.
  * @param contentResolver The content resolver to use for querying the file system.
  */
-class EpubMetadataParser(private val contentResolver: ContentResolver) : BookMetadataParser {
+class EpubMetadataParser(private val contentResolver: ContentResolver, private val coverPath: File) : BookMetadataParser {
     override fun supports(mimeType: String?, fileName: String): Boolean {
         return mimeType.equals(
             "application/epub+zip", ignoreCase = true
@@ -59,15 +62,52 @@ class EpubMetadataParser(private val contentResolver: ContentResolver) : BookMet
 
             val fileMeta = queryFileMeta(uri)
 
+            val cover = extractAndSaveCover(zipFile, coverEntryPath ?: "", uri)
+
             BookMetadataParserResult(
                 uri = uri,
                 title = opfInfo.title ?: "Untitled",
                 authors = opfInfo.authors,
-                cover = coverEntryPath,
+                cover = cover,
                 lastModified = fileMeta.lastModified,
                 sizeBytes = fileMeta.sizeBytes
             )
         } ?: throw IOException("Could not open zip file")
+    }
+
+    private fun extractAndSaveCover(zipFile: ZipFile, entryPath: String, bookUri: String, targetWidthPx: Int = 400) : String? {
+        val entry = zipFile.findEntry(entryPath) ?: return null
+        val bytes = zipFile.getInputStream(entry).use { it.readBytes() }
+
+        // the bitmap size can be ~50MB
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true } // in just decode bounds ensures that the full bitmap is not loaded in memory
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds) // this will decode the image but return null, only out bounds are obtained
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null // we ensure that image is not empty
+
+        // find the optimal sample size
+        var sampleSize = 1
+        while (bounds.outWidth / (sampleSize * 2) >= targetWidthPx) {
+            sampleSize *= 2
+        }
+
+        // decode the bitmap with the sample size
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+        }
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+
+        coverPath.mkdirs()
+        val fileName = "cover_${bookUri.hashCode()}.jpg"
+        val outFile = File(coverPath, fileName)
+
+        return try {
+            outFile.outputStream().buffered().use { outputStream ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 80, outputStream)) return null
+            }
+            outFile.toUri().toString()
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     data class FileMeta(
