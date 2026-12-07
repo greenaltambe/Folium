@@ -11,6 +11,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
+data class DirectoryScannerResult(
+    val directoryName: String,
+    val found: Int,
+    val failed: Int
+)
+
 /**
  * Repository for scan directories.
  */
@@ -20,7 +26,7 @@ interface ScanDirectoryRepository {
     suspend fun addDirectory(uri: String, displayName: String)
     suspend fun removeDirectory(directory: ScanDirectory)
 
-    suspend fun scanDirectory(directory: ScanDirectory)
+    suspend fun scanDirectory(directory: ScanDirectory) : DirectoryScannerResult
 }
 
 /**
@@ -44,7 +50,7 @@ class DefaultScanDirectoryRepository(private val scanDirectoryDao: ScanDirectory
         scanDirectoryDao.delete(directory)
     }
 
-    override suspend fun scanDirectory(directory: ScanDirectory) {
+    override suspend fun scanDirectory(directory: ScanDirectory) : DirectoryScannerResult {
         val request = OneTimeWorkRequestBuilder<DirectoryScannerWorker>().setInputData(
             workDataOf(DirectoryScannerWorker.KEY_URI to directory.uri)
         ).build()
@@ -59,7 +65,10 @@ class DefaultScanDirectoryRepository(private val scanDirectoryDao: ScanDirectory
 
         if (workInfo.state == WorkInfo.State.SUCCEEDED) {
             val count = workInfo.outputData.getInt(DirectoryScannerWorker.KEY_BOOK_COUNT, 0)
+            val failed = workInfo.outputData.getInt(DirectoryScannerWorker.KEY_FAILED_COUNT, 0)
             Log.d("SCAN", "Found $count books in ${directory.displayName}")
+            Log.d("SCAN", "Failed to scan $failed books in ${directory.displayName}")
+            return DirectoryScannerResult(directory.displayName,count, failed)
         } else {
             throw Exception("Directory scan failed: ${workInfo.state}")
         }

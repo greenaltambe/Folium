@@ -53,7 +53,8 @@ fun LibrarySettingsScreen(
                 onScanClicked = {
                     viewModel.scanAllDirectories()
                 },
-                isScanning = (uiState as? LibrarySettingsUiState.Success)?.isScanningForBooks ?: false
+                isScanning = (uiState as? LibrarySettingsUiState.Success)?.isScanningForBooks ?: false,
+                lastScanResult = (uiState as? LibrarySettingsUiState.Success)?.lastScanResult
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))

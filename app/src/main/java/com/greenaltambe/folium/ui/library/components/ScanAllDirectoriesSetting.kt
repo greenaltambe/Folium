@@ -20,9 +20,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import com.greenaltambe.folium.data.db.DirectoryScannerResult
 
 @Composable
-fun ScanAllDirectoriesSetting(onScanClicked: () -> Unit, isScanning: Boolean, modifier: Modifier = Modifier) {
+fun ScanAllDirectoriesSetting(
+    onScanClicked: () -> Unit,
+    isScanning: Boolean,
+    lastScanResult: DirectoryScannerResult?,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier.fillMaxWidth()
     ) {
@@ -35,10 +41,17 @@ fun ScanAllDirectoriesSetting(onScanClicked: () -> Unit, isScanning: Boolean, mo
         ListItem(
             headlineContent = { Text("Scan all directories") },
             supportingContent = {
-                if(isScanning) {
-                    Text("Scanning in progress...")
-                } else {
-                    Text("Scan all the directories for books")
+                when {
+                    isScanning -> Text("Scanning in progress...")
+                    lastScanResult != null -> Text(
+                        buildString {
+                            append("Last scan: ${lastScanResult.found} books found")
+                            if (lastScanResult.failed > 0) {
+                                append(", ${lastScanResult.failed} couldn't be read")
+                            }
+                        }
+                    )
+                    else -> Text("Scan all the directories for books")
                 }
             },
             leadingContent = {
