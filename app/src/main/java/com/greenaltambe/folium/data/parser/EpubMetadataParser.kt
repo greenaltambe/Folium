@@ -21,9 +21,9 @@ import java.io.InputStream
 /**
  * The extension function to find a entry inside a zip file with a path (Normal path not uri)
  */
-fun ZipFile.findEntry(path: String) : ZipArchiveEntry? {
+fun ZipFile.findEntry(path: String): ZipArchiveEntry? {
     val cleanPath = path.removePrefix("/")
-    return getEntry(path.removePrefix("/")) ?: entries.asSequence().firstOrNull {
+    return getEntry(cleanPath) ?: entries.asSequence().firstOrNull {
         it.name.equals(cleanPath, ignoreCase = true)
     }
 }
