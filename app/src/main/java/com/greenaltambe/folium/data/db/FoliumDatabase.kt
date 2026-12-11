@@ -8,12 +8,13 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 
 /**
  * The Room database for this app.
- * Contains a table for [Book] and [ScanDirectory].
+ * Contains a table for [Book], [ScanDirectory] and [ReadingProgress].
  */
-@Database(entities = [Book::class, ScanDirectory::class], version = 1, exportSchema = true)
+@Database(entities = [Book::class, ScanDirectory::class, ReadingProgress::class], version = 2, exportSchema = true)
 abstract class FoliumDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
     abstract fun scanDirectoryDao(): ScanDirectoryDao
+    abstract fun readingProgressDao(): ReadingProgressDao
 
     companion object {
         @Volatile // Volatile makes this variable visible to other threads

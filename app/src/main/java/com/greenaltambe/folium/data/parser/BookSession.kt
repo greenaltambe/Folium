@@ -15,6 +15,7 @@ class BookSession(
     val book: EpubParser.EpubBook, // TODO: This is epub right now, but later switch to an interface for more types
     private val mimeByEntry: Map<String, String>,
     val languageTag: String?,
+    val contentHash: String,
 ) : Closeable {
     private val lock =
         Any() // Prevent multiple threads from reading at the same time // Multiple threads are launched because of webview

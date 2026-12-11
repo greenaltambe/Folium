@@ -11,17 +11,20 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.greenaltambe.folium.FoliumApplication
+import com.greenaltambe.folium.data.db.ReadingProgressRepository
 import com.greenaltambe.folium.data.parser.BookSession
 import com.greenaltambe.folium.data.parser.EpubParser
 import com.greenaltambe.folium.data.preferences.ReaderPreferences
 import com.greenaltambe.folium.data.preferences.ReaderPreferencesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // This is the ui state that will store the state of the reader screen
 sealed class ReaderScreenUiState {
@@ -41,7 +44,8 @@ sealed class ReaderScreenUiState {
 
 class ReaderScreenViewModel(
     private val epubParser: EpubParser,
-    private val readerPreferencesRepository: ReaderPreferencesRepository
+    private val readerPreferencesRepository: ReaderPreferencesRepository,
+    private val readingProgressRepository: ReadingProgressRepository,
 ) : ViewModel() {
 
     private var _uiState by mutableStateOf<ReaderScreenUiState>(ReaderScreenUiState.Loading)
@@ -66,7 +70,11 @@ class ReaderScreenViewModel(
             initializer {
                 val container = (this[APPLICATION_KEY] as FoliumApplication).container
                 val readerPreferencesRepository = container.readerPreferencesRepository
-                ReaderScreenViewModel(epubParser = container.epubParser, readerPreferencesRepository)
+                ReaderScreenViewModel(
+                    epubParser = container.epubParser,
+                    readerPreferencesRepository = readerPreferencesRepository,
+                    readingProgressRepository = container.readingProgressRepository,
+                )
             }
         }
     }
@@ -91,7 +99,19 @@ class ReaderScreenViewModel(
                 }
 
                 bookSession = session
-                _uiState = ReaderScreenUiState.Success(bookSession = session)
+
+                // resume from the saved position, if any (clamped in case the spine changed)
+                val saved = readingProgressRepository.getProgress(session.contentHash)
+                val lastIndex = session.book.spine.lastIndex
+                _uiState = if (saved != null && lastIndex >= 0) {
+                    ReaderScreenUiState.Success(
+                        bookSession = session,
+                        currentChapterIndex = saved.chapterIndex.coerceIn(0, lastIndex),
+                        initialProgress = saved.chapterProgress.coerceIn(0.0, 1.0),
+                    )
+                } else {
+                    ReaderScreenUiState.Success(bookSession = session)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -145,6 +165,21 @@ class ReaderScreenViewModel(
                 initialProgress = 0.0,
                 navigationId = current.navigationId + 1,
             )
+            // new chapter starts at the top (a fragment jump is not persisted)
+            saveProgress(ReaderLocation(index, 0.0))
+        }
+    }
+
+    // persist the reading position for the open book
+    fun saveProgress(location: ReaderLocation) {
+        val hash = bookSession?.contentHash ?: return
+        viewModelScope.launch {
+            // on Back the ViewModel is cleared right after this call, which would cancel the save
+            withContext(NonCancellable) {
+                readingProgressRepository.saveProgress(
+                    hash, location.chapterIndex, location.chapterProgress
+                )
+            }
         }
     }
 

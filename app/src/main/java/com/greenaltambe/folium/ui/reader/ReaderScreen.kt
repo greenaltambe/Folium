@@ -1,13 +1,10 @@
 package com.greenaltambe.folium.ui.reader
 
 import android.annotation.SuppressLint
-import android.app.Activity
 import android.net.Uri
 import android.util.Log
 import android.view.ViewGroup
-import android.view.WindowInsetsController
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,17 +27,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -102,6 +97,7 @@ fun ReaderScreen(
                 onToggleThemeClicked = { viewModel.toggleTheme() },
                 onIncreaseFontClicked = { viewModel.increaseFontScale() },
                 onDecreaseFontClicked = { viewModel.decreaseFontScale() },
+                onSaveProgress = { viewModel.saveProgress(it) },
                 onInternalLinkClicked = { href, fragment ->
                     viewModel.goToChapter(href, fragment)
                 })
@@ -121,6 +117,7 @@ fun ReaderContent(
     onPrevButtonClicked: () -> Unit,
     onNextButtonClicked: () -> Unit,
     onInternalLinkClicked: (String, String?) -> Unit,
+    onSaveProgress: (ReaderLocation) -> Unit,
     onToggleThemeClicked: () -> Unit,
     onIncreaseFontClicked: () -> Unit,
     onDecreaseFontClicked: () -> Unit,
@@ -210,6 +207,7 @@ fun ReaderContent(
                     initialProgress = initialProgress,
                     navigationId = navigationId,
                     onInternalLinkClicked = onInternalLinkClicked,
+                    onSaveProgress = onSaveProgress,
                     preferences = preferences,
                     languageTag = bookSession.languageTag.orEmpty(),
                     modifier = Modifier
@@ -237,6 +235,7 @@ private fun EpubWebView(
     initialProgress: Double,
     navigationId: Int,
     onInternalLinkClicked: (String, String?) -> Unit,
+    onSaveProgress: (ReaderLocation) -> Unit,
     languageTag: String,
     preferences: ReaderPreferences,
     modifier: Modifier = Modifier,
@@ -253,6 +252,7 @@ private fun EpubWebView(
 
     // On ON_PAUSE (Home, app switch, screen off) read the scroll progress and log the location.
     val latestChapterIndex by rememberUpdatedState(chapterIndex)
+    val latestOnSaveProgress by rememberUpdatedState(onSaveProgress)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -264,11 +264,39 @@ private fun EpubWebView(
                         chapterProgress = result?.toDoubleOrNull() ?: 0.0,
                     )
                     Log.d("ReaderLocation", "ON_PAUSE: $location")
+                    latestOnSaveProgress(location)
                 }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // On Back, the WebView is destroyed with the screen, so the progress has to be read and saved
+    // BEFORE the back press goes through: intercept it, save, then replay it.
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    DisposableEffect(backDispatcher) {
+        val callback = object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val chapter = latestChapterIndex
+                val view = webView
+
+                // disable first so the replayed back press is not intercepted again
+                isEnabled = false
+                if (view == null) {
+                    backDispatcher?.onBackPressed()
+                    return
+                }
+                view.evaluateJavascript(buildReadProgressScript()) { result ->
+                    latestOnSaveProgress(
+                        ReaderLocation(chapter, result?.toDoubleOrNull() ?: 0.0)
+                    )
+                    backDispatcher?.onBackPressed()
+                }
+            }
+        }
+        backDispatcher?.addCallback(callback)
+        onDispose { callback.remove() }
     }
 
     Column {
@@ -305,7 +333,8 @@ private fun EpubWebView(
                         })
 
                     settings.apply {
-                        @SuppressLint("SetJavaScriptEnabled") javaScriptEnabled = true
+                        @SuppressLint("SetJavaScriptEnabled")
+                        javaScriptEnabled = true
                         domStorageEnabled = false
                         loadsImagesAutomatically = true
                         defaultTextEncodingName = "utf-8"

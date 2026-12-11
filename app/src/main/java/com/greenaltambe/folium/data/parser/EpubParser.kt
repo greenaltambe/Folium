@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import org.apache.commons.compress.archivers.zip.ZipFile
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
+import com.greenaltambe.folium.data.util.sha256
 import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -72,6 +73,10 @@ class EpubParser(private val contentResolver: ContentResolver) {
         var zipFile: ZipFile? = null
 
         try {
+            // hash through a separate stream so the zip stream's position is untouched
+            val contentHash = contentResolver.openInputStream(uri.toUri())?.use { sha256(it) }
+                ?: throw IOException("Could not read file for hashing: $uri")
+
             stream = FileInputStream(pfd.fileDescriptor)
             zipFile = ZipFile.builder().setSeekableByteChannel(stream.channel).get()
             val parsed = parseZip(zipFile)
@@ -83,6 +88,7 @@ class EpubParser(private val contentResolver: ContentResolver) {
                 book = parsed.book,
                 mimeByEntry = parsed.mimeByEntry,
                 languageTag = parsed.languageTag,
+                contentHash = contentHash,
             )
         } catch (e: Throwable) {
             runCatching { zipFile?.close() }

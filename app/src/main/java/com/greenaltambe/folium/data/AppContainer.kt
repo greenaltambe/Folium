@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.datastore.dataStore
 import com.greenaltambe.folium.data.db.BookRepository
 import com.greenaltambe.folium.data.db.DefaultBookRepository
+import com.greenaltambe.folium.data.db.DefaultReadingProgressRepository
 import com.greenaltambe.folium.data.db.DefaultScanDirectoryRepository
 import com.greenaltambe.folium.data.db.FoliumDatabase
+import com.greenaltambe.folium.data.db.ReadingProgressRepository
 import com.greenaltambe.folium.data.db.ScanDirectoryRepository
 import com.greenaltambe.folium.data.parser.BookMetadataParser
 import com.greenaltambe.folium.data.parser.EpubMetadataParser
@@ -19,6 +21,10 @@ class AppContainer(context: Context) {
 
     val bookRepository: BookRepository by lazy {
         DefaultBookRepository(database.bookDao())
+    }
+
+    val readingProgressRepository: ReadingProgressRepository by lazy {
+        DefaultReadingProgressRepository(database.readingProgressDao())
     }
 
     val scanDirectoryRepository: ScanDirectoryRepository by lazy {
