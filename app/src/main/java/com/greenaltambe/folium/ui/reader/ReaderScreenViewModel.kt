@@ -82,12 +82,30 @@ class ReaderScreenViewModel(
         }
     }
 
+    // go to another chapter by index
     fun goToChapter(index: Int) {
         val current = _uiState as? ReaderScreenUiState.Success ?: return
         val spineSize = current.bookSession.book.spine.size
         if (index in 0 until spineSize) {
             _uiState = current.copy(currentChapterIndex = index)
         }
+    }
+
+    // go to another chapter by href
+    fun goToChapter(href: String) {
+        val current = _uiState as? ReaderScreenUiState.Success ?: return
+
+        // look through all the spine items, and find the one that matches the href
+        val index = current.bookSession.book.spine.indexOfFirst { item ->
+            item.href.equals(href, ignoreCase = true)
+        }
+
+        if (index == -1) {
+            Log.w(TAG, "No spine entry found for href: $href")
+            return
+        }
+
+        goToChapter(index)
     }
 
     override fun onCleared() {

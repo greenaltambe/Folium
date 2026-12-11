@@ -77,6 +77,9 @@ fun ReaderScreen(
                 chapterIndex = state.currentChapterIndex,
                 onPrevButtonClicked = { viewModel.goToChapter(state.currentChapterIndex - 1) },
                 onNextButtonClicked = { viewModel.goToChapter(state.currentChapterIndex + 1) },
+                onInternalLinkClicked = { href, fragment ->
+                    viewModel.goToChapter(href)
+                }
             )
         }
     }
@@ -89,6 +92,7 @@ fun ReaderContent(
     chapterIndex: Int,
     onPrevButtonClicked: () -> Unit,
     onNextButtonClicked: () -> Unit,
+    onInternalLinkClicked: (String, String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val spine = bookSession.book.spine // the spine is read order, it is not actual table of content
@@ -146,6 +150,7 @@ fun ReaderContent(
                 EpubWebView(
                     assetLoader = assessLoader,
                     chapterUrl = chapterUrl,
+                    onInternalLinkClicked = onInternalLinkClicked,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
@@ -159,6 +164,7 @@ fun ReaderContent(
 private fun EpubWebView(
     assetLoader: WebViewAssetLoader,
     chapterUrl: String,
+    onInternalLinkClicked: (String, String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     AndroidView(
@@ -170,7 +176,7 @@ private fun EpubWebView(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
 
-                webViewClient = BookWebViewClient(assetLoader)
+                webViewClient = BookWebViewClient(assetLoader, onInternalLinkClicked)
 
                 settings.apply {
                     javaScriptEnabled = false
