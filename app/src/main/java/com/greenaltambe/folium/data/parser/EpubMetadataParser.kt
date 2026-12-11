@@ -9,7 +9,6 @@ import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.archivers.zip.ZipFile
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
@@ -18,15 +17,6 @@ import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
 
-/**
- * The extension function to find a entry inside a zip file with a path (Normal path not uri)
- */
-fun ZipFile.findEntry(path: String): ZipArchiveEntry? {
-    val cleanPath = path.removePrefix("/")
-    return getEntry(cleanPath) ?: entries.asSequence().firstOrNull {
-        it.name.equals(cleanPath, ignoreCase = true)
-    }
-}
 
 /**
  * This is the book metadata parser for epub files.
@@ -76,6 +66,7 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
         } ?: throw IOException("Could not open zip file")
     }
 
+    // This function will extract the cover from the zip file and save it to the coverPath (in the directory accessible to app)
     private fun extractAndSaveCover(zipFile: ZipFile, entryPath: String, bookUri: String, targetWidthPx: Int = 400) : String? {
         val entry = zipFile.findEntry(entryPath) ?: return null
         val bytes = zipFile.getInputStream(entry).use { it.readBytes() }

@@ -67,6 +67,9 @@ dependencies {
 
     implementation(libs.commons.compress)
     implementation(libs.coil.compose)
+    implementation(libs.androidx.datastore.preferences)
+
+    implementation(libs.androidx.webkit)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.navigation.compose)

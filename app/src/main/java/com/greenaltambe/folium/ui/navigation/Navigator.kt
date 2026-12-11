@@ -71,7 +71,7 @@ fun Navigator(navController: NavHostController) {
         composable<FoliumAppScreen.Reader> {
             backStackEntry ->
             val readerRoute = backStackEntry.toRoute<FoliumAppScreen.Reader>() // Obtain the current route
-            ReaderScreen(readerRoute.bookId, modifier = Modifier.fillMaxSize())
+            ReaderScreen(readerRoute.bookId, modifier = Modifier.fillMaxSize(),)
         }
 
         composable<FoliumAppScreen.LibrarySettings> {

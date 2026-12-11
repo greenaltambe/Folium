@@ -13,40 +13,83 @@ import java.io.InputStream
 import java.net.URLDecoder
 
 class EpubParser(private val contentResolver: ContentResolver) {
+    data class ParsedEpub(
+        val book: EpubBook,
+        val mimeByEntry: Map<String, String>,
+        val languageTag: String?,
+    )
+
+    fun parseZip(zipFile: ZipFile) : ParsedEpub {
+        val containerEntry = zipFile.findEntry("META-INF/container.xml")
+            ?: throw IOException("Could not find container.xml")
+        val opfPath = zipFile.getInputStream(containerEntry).use(::parseContainer)
+            ?: throw IOException("Could not parse container.xml")
+
+        // from the opf path, obtain the opf data having manifest, spine
+        val opfEntry =
+            zipFile.findEntry(opfPath) ?: throw IOException("Could not find $opfPath")
+        val opfData = zipFile.getInputStream(opfEntry).use(::parseOpf)
+            ?: throw IOException("Could not parse $opfPath")
+
+        // from the opfPath and opf data obtain table of content
+        val toc = parseTOC(zipFile, opfPath, opfData)
+
+        // and from the opf data we already have spine order, now we need to construct
+        // epub book object, having table of content and spine file (having which order to display everything)
+        val spine = opfData.spine.mapNotNull { spineItem ->
+            val manifestItem = opfData.manifest[spineItem.idref] ?: return@mapNotNull null
+            SpineFile(
+                id = spineItem.idref,
+                href = resolvePath(opfPath, manifestItem.href),
+                linear = spineItem.linear
+            )
+        }
+
+        val book = EpubBook(spine, toc)
+
+        val mimeBook = opfData.manifest.values.associate { item ->
+            resolvePath(opfPath, item.href).removePrefix("/").lowercase() to item.mediaType
+        }
+
+        return ParsedEpub(book, mimeBook, opfData.languageTag)
+    }
 
     /**
      * Parses an epub file and returns its contents.
      */
     suspend fun parse(uri: String): EpubBook = withContext(Dispatchers.IO) {
         withEpubZip(uri) { zipFile ->
-            // find the container.xml file, then parse it to get opf file path
-            val containerEntry = zipFile.findEntry("META-INF/container.xml")
-                ?: throw IOException("Could not find container.xml")
-            val opfPath = zipFile.getInputStream(containerEntry).use(::parseContainer)
-                ?: throw IOException("Could not parse container.xml")
-
-            // from the opf path, obtain the opf data having manifest, spine
-            val opfEntry =
-                zipFile.findEntry(opfPath) ?: throw IOException("Could not find $opfPath")
-            val opfData = zipFile.getInputStream(opfEntry).use(::parseOpf)
-                ?: throw IOException("Could not parse $opfPath")
-
-            // from the opfPath and opf data obtain table of content
-            val toc = parseTOC(zipFile, opfPath, opfData)
-
-            // and from the opf data we already have spine order, now we need to construct
-            // epub book object, having table of content and spine file (having which order to display everything)
-            val spine = opfData.spine.mapNotNull { spineItem ->
-                val manifestItem = opfData.manifest[spineItem.idref] ?: return@mapNotNull null
-                SpineFile(
-                    id = spineItem.idref,
-                    href = resolvePath(opfPath, manifestItem.href),
-                    linear = spineItem.linear
-                )
-            }
-
-            return@withEpubZip EpubBook(spine, toc)
+            val epubBook = parseZip(zipFile)
+            return@withEpubZip epubBook.book
         } ?: throw IOException("Could not parse $uri")
+    }
+
+    // this function will open a ebook session
+    suspend fun openSession(uri: String): BookSession = withContext(Dispatchers.IO) {
+        val pfd = contentResolver.openFileDescriptor(uri.toUri(), "r")
+            ?: throw IOException("Could not open file: $uri")
+        var stream: FileInputStream? = null
+        var zipFile: ZipFile? = null
+
+        try {
+            stream = FileInputStream(pfd.fileDescriptor)
+            zipFile = ZipFile.builder().setSeekableByteChannel(stream.channel).get()
+            val parsed = parseZip(zipFile)
+
+            BookSession(
+                pfd = pfd,
+                stream = stream,
+                zipFile = zipFile,
+                book = parsed.book,
+                mimeByEntry = parsed.mimeByEntry,
+                languageTag = parsed.languageTag,
+            )
+        } catch (e: Throwable) {
+            runCatching { zipFile?.close() }
+            runCatching { stream?.close() }
+            runCatching { pfd.close() }
+            throw e
+        }
     }
 
     // next, function to actually read chapters
@@ -105,7 +148,8 @@ class EpubParser(private val contentResolver: ContentResolver) {
     private data class OpfData(
         val manifest: Map<String, ManifestItem>, // mainfest item id, manifestitem
         val spine: List<SpineItem>, // spine item id, spine item
-        val tocId: String? // in epub 2, the table of content is in a separate file, toc.ncx pointed by this id
+        val tocId: String?, // in epub 2, the table of content is in a separate file, toc.ncx pointed by this id
+        val languageTag: String?,
     )
 
     private data class ManifestItem(
@@ -132,6 +176,7 @@ class EpubParser(private val contentResolver: ContentResolver) {
         val spine = mutableListOf<SpineItem>()
         var tocId: String? =
             null // in epub 2, the table of content is in a separate file, toc.ncx pointed by this id
+        var language : String? = null
 
         while (event != XmlPullParser.END_DOCUMENT) {
             if (event == XmlPullParser.START_TAG) {
@@ -162,11 +207,16 @@ class EpubParser(private val contentResolver: ContentResolver) {
                             tocId = cfa
                         }
                     }
+                    "language" -> {
+                        if (language == null) {
+                            language = parser.nextText().trim().ifEmpty { null }
+                        }
+                    }
                 }
             }
             event = parser.next()
         }
-        return OpfData(manifest, spine, tocId)
+        return OpfData(manifest, spine, tocId, language)
     }
 
     data class TocItem(

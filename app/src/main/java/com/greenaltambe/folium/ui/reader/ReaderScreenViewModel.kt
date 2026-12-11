@@ -1,0 +1,98 @@
+package com.greenaltambe.folium.ui.reader
+
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.greenaltambe.folium.FoliumApplication
+import com.greenaltambe.folium.data.parser.BookSession
+import com.greenaltambe.folium.data.parser.EpubParser
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+// This is the ui state that will store the state of the reader screen
+sealed class ReaderScreenUiState {
+    object Loading : ReaderScreenUiState()
+    data class Error(val exception: Throwable) : ReaderScreenUiState()
+    data class Success(
+        val bookSession: BookSession,
+        val currentChapterIndex: Int = 0,
+    ) : ReaderScreenUiState()
+}
+
+class ReaderScreenViewModel(
+    private val epubParser: EpubParser
+) : ViewModel() {
+
+    private var _uiState by mutableStateOf<ReaderScreenUiState>(ReaderScreenUiState.Loading)
+    val uiState: ReaderScreenUiState
+        get() = _uiState
+
+    private var currentBookId: String? = null // The id is so confusing man, i should have just called it uri
+    private var loadJob: Job? = null // This is the job that will load the book
+    private var bookSession: BookSession? = null // Intance of book session
+
+    companion object {
+        private const val TAG = "ReaderScreenViewModel"
+
+        // Viewmodel factory for dependency injection
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val container = (this[APPLICATION_KEY] as FoliumApplication).container
+                ReaderScreenViewModel(epubParser = container.epubParser)
+            }
+        }
+    }
+
+    // The main function that calls epub parser, to open a epub session
+    fun parseBook(bookId: String) {
+        if (currentBookId == bookId && _uiState !is ReaderScreenUiState.Error) return
+        currentBookId = bookId
+        loadJob?.cancel()
+        _uiState = ReaderScreenUiState.Loading
+
+        loadJob = viewModelScope.launch {
+            try {
+                bookSession?.close() // close any previous session
+                bookSession = null
+
+                val session = epubParser.openSession(bookId)
+                // This isActive returns true when current job is still active
+                if (!isActive) {
+                    session.close()
+                    return@launch // cancel the job if the current job is not active
+                }
+
+                bookSession = session
+                _uiState = ReaderScreenUiState.Success(bookSession = session)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to open book: $bookId", e)
+                _uiState = ReaderScreenUiState.Error(e)
+            }
+        }
+    }
+
+    fun goToChapter(index: Int) {
+        val current = _uiState as? ReaderScreenUiState.Success ?: return
+        val spineSize = current.bookSession.book.spine.size
+        if (index in 0 until spineSize) {
+            _uiState = current.copy(currentChapterIndex = index)
+        }
+    }
+
+    override fun onCleared() {
+        loadJob?.cancel()
+        bookSession?.close()
+        bookSession = null
+    }
+}

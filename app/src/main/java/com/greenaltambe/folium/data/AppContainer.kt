@@ -1,6 +1,7 @@
 package com.greenaltambe.folium.data
 
 import android.content.Context
+import androidx.datastore.dataStore
 import com.greenaltambe.folium.data.db.BookRepository
 import com.greenaltambe.folium.data.db.DefaultBookRepository
 import com.greenaltambe.folium.data.db.DefaultScanDirectoryRepository
@@ -8,6 +9,9 @@ import com.greenaltambe.folium.data.db.FoliumDatabase
 import com.greenaltambe.folium.data.db.ScanDirectoryRepository
 import com.greenaltambe.folium.data.parser.BookMetadataParser
 import com.greenaltambe.folium.data.parser.EpubMetadataParser
+import com.greenaltambe.folium.data.parser.EpubParser
+import com.greenaltambe.folium.data.preferences.ReaderPreferencesRepository
+import com.greenaltambe.folium.data.preferences.readerDataStore
 import java.io.File
 
 class AppContainer(context: Context) {
@@ -23,5 +27,13 @@ class AppContainer(context: Context) {
 
     val epubMetadataParser : BookMetadataParser by lazy {
         EpubMetadataParser(contentResolver = context.contentResolver, coverPath = File(context.filesDir, "covers"))
+    }
+
+    val epubParser: EpubParser by lazy {
+        EpubParser(contentResolver = context.contentResolver)
+    }
+
+    val readerPreferencesRepository : ReaderPreferencesRepository by lazy {
+        ReaderPreferencesRepository(dataStore = context.readerDataStore)
     }
 }
