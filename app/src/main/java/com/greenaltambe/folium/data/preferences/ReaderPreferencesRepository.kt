@@ -55,24 +55,30 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
             )
         }
 
-    // This function is used to update the preferences
+    // Updates a preference; a null value removes the key so the epub's own style is preserved
     private suspend fun <T> updatePreferences(
-        key: Preferences.Key<T>, value: T
+        key: Preferences.Key<T>, value: T?
     ) {
-        dataStore.edit { it[key] = value }
+        dataStore.edit { preferences ->
+            if (value == null) {
+                preferences.remove(key)
+            } else {
+                preferences[key] = value
+            }
+        }
     }
 
-    suspend fun setFontScale(scale: Int) = updatePreferences(FONT_SCALE, scale)
-    suspend fun setFontFamily(family: String) = updatePreferences(FONT_FAMILY, family)
-    suspend fun setTextColor(color: Int) = updatePreferences(TEXT_COLOR, color)
-    suspend fun setBackgroundColor(color: Int) = updatePreferences(BG_COLOR, color)
-    suspend fun setLineHeight(height: Double) = updatePreferences(LINE_HEIGHT, height)
-    suspend fun setParagraphSpacing(spacing: Double) = updatePreferences(PARA_SPACING, spacing)
-    suspend fun setFirstLineIndent(indent: Double) = updatePreferences(FIRST_INDENT, indent)
-    suspend fun setJustify(justify: Boolean) = updatePreferences(JUSTIFY, justify)
-    suspend fun setHyphenate(hyphenate: Boolean) = updatePreferences(HYPHENATE, hyphenate)
-    suspend fun setMarginLeft(left: Int) = updatePreferences(MARGIN_LEFT, left)
-    suspend fun setMarginRight(right: Int) = updatePreferences(MARGIN_RIGHT, right)
-    suspend fun setMarginTop(top: Int) = updatePreferences(MARGIN_TOP, top)
-    suspend fun setMarginBottom(bottom: Int) = updatePreferences(MARGIN_BOTTOM, bottom)
+    suspend fun setFontScale(scale: Int?) = updatePreferences(FONT_SCALE, scale)
+    suspend fun setFontFamily(family: String?) = updatePreferences(FONT_FAMILY, family)
+    suspend fun setTextColor(color: Int?) = updatePreferences(TEXT_COLOR, color)
+    suspend fun setBackgroundColor(color: Int?) = updatePreferences(BG_COLOR, color)
+    suspend fun setLineHeight(height: Double?) = updatePreferences(LINE_HEIGHT, height)
+    suspend fun setParagraphSpacing(spacing: Double?) = updatePreferences(PARA_SPACING, spacing)
+    suspend fun setFirstLineIndent(indent: Double?) = updatePreferences(FIRST_INDENT, indent)
+    suspend fun setJustify(justify: Boolean?) = updatePreferences(JUSTIFY, justify)
+    suspend fun setHyphenate(hyphenate: Boolean?) = updatePreferences(HYPHENATE, hyphenate)
+    suspend fun setMarginLeft(left: Int?) = updatePreferences(MARGIN_LEFT, left)
+    suspend fun setMarginRight(right: Int?) = updatePreferences(MARGIN_RIGHT, right)
+    suspend fun setMarginTop(top: Int?) = updatePreferences(MARGIN_TOP, top)
+    suspend fun setMarginBottom(bottom: Int?) = updatePreferences(MARGIN_BOTTOM, bottom)
 }

@@ -16,65 +16,154 @@ private fun Int.toCssRgba(): String {
 // build css for reader
 // this css is built from reader preferences
 // it is then injected to the webview reader
+// a null preference emits no rule, so the epub's own style is preserved
 fun buildReaderCss(preferences: ReaderPreferences): String {
-    val background = preferences.backgroundColor.toCssRgba()
-    val text = preferences.textColor.toCssRgba()
+    return buildString {
 
-    val alignment = if (preferences.justify) "justify" else "start"
-    val hyphenation = if (preferences.hyphenate) "auto" else "manual"
-
-    return """
-        html, body {
-            background: $background !important;
+        // Background override
+        preferences.backgroundColor?.let { color ->
+            appendLine(
+                """
+                html, body {
+                    background: ${color.toCssRgba()} !important;
+                }
+                """.trimIndent()
+            )
         }
 
-        body {
-            padding:
-                ${preferences.marginTop}px
-                ${preferences.marginRight}px
-                ${preferences.marginBottom}px
-                ${preferences.marginLeft}px !important;
-
-            overflow-wrap: break-word !important;
+        // Text colour override
+        preferences.textColor?.let { color ->
+            appendLine(
+                """
+                body, body * {
+                    color: ${color.toCssRgba()} !important;
+                }
+                """.trimIndent()
+            )
         }
 
-        body, body * {
-            color: $text !important;
-            font-family: '${preferences.fontFamily}' !important;
-            line-height: ${preferences.lineHeight} !important;
+        // Font family override
+        preferences.fontFamily?.let { font ->
+            // generic families must not be quoted, or they read as a specific font name
+            val cssFont = when (font.lowercase()) {
+                "serif", "sans-serif", "monospace",
+                "cursive", "fantasy", "system-ui" -> font
+
+                else -> "'${font.replace("'", "\\'")}'"
+            }
+
+            appendLine(
+                """
+                body, body * {
+                    font-family: $cssFont !important;
+                }
+                """.trimIndent()
+            )
         }
 
-        p, div, li {
-            text-align: $alignment !important;
-            hyphens: $hyphenation !important;
+        // Line height override
+        preferences.lineHeight?.let { height ->
+            appendLine(
+                """
+                body, body * {
+                    line-height: $height !important;
+                }
+                """.trimIndent()
+            )
         }
 
-        p {
-            margin-bottom: ${preferences.paragraphSpacing}em !important;
-            text-indent: ${preferences.firstLineIndent}em !important;
+        // Paragraph spacing
+        preferences.paragraphSpacing?.let { spacing ->
+            appendLine(
+                """
+                p {
+                    margin-bottom: ${spacing}em !important;
+                }
+                """.trimIndent()
+            )
         }
 
-        *, *::before, *::after {
-            box-sizing: border-box !important;
+        // First-line indentation
+        preferences.firstLineIndent?.let { indent ->
+            appendLine(
+                """
+                p {
+                    text-indent: ${indent}em !important;
+                }
+                """.trimIndent()
+            )
         }
 
-        img, svg, video, canvas, figure {
-            max-width: 100% !important;
-            height: auto !important;
+        // Text alignment
+        preferences.justify?.let { justify ->
+            val alignment = if (justify) "justify" else "start"
+
+            appendLine(
+                """
+                p, div, li {
+                    text-align: $alignment !important;
+                }
+                """.trimIndent()
+            )
         }
 
-        pre {
-            white-space: pre-wrap !important;
-            max-width: 100% !important;
-            overflow-wrap: anywhere !important;
+        // Hyphenation
+        preferences.hyphenate?.let { enabled ->
+            val value = if (enabled) "auto" else "manual"
+
+            appendLine(
+                """
+                p, div, li {
+                    hyphens: $value !important;
+                }
+                """.trimIndent()
+            )
         }
 
-        table {
-            max-width: 100% !important;
-            display: block;
-            overflow-x: auto;
-        }
-    """.trimIndent()
+        // Reader-controlled page margins
+        appendLine(
+            """
+            body {
+                margin: 0 !important;
+                padding:
+                    ${preferences.marginTop}px
+                    ${preferences.marginRight}px
+                    ${preferences.marginBottom}px
+                    ${preferences.marginLeft}px !important;
+            }
+            """.trimIndent()
+        )
+
+        // Overflow protection
+        appendLine(
+            """
+            *, *::before, *::after {
+                box-sizing: border-box !important;
+            }
+
+            img, svg, video, canvas, figure {
+                max-width: 100% !important;
+                height: auto !important;
+            }
+
+            body {
+                overflow-wrap: break-word !important;
+            }
+
+            pre {
+                white-space: pre-wrap !important;
+                max-width: 100% !important;
+                overflow-wrap: anywhere !important;
+            }
+
+            table {
+                max-width: 100% !important;
+                display: block;
+                overflow-x: auto;
+            }
+            """.trimIndent()
+        )
+    }
 }
 
 // This is the js that will do the actual job of injecting css into the webview
@@ -104,6 +193,55 @@ fun buildStyleInjectionScript(css: String, languageTag: String): String {
             }
 
             style.textContent = $safeCss;
+        })();
+    """.trimIndent()
+}
+
+fun buildReadProgressScript(): String {
+    return """
+        (function() {
+            const scroller = document.scrollingElement
+                || document.documentElement;
+
+            const maxScroll =
+                scroller.scrollHeight - window.innerHeight;
+
+            return maxScroll > 0
+                ? scroller.scrollTop / maxScroll
+                : 0;
+        })();
+    """.trimIndent()
+}
+
+// returns the book chapter to the progress it was previously
+fun buildRestoreProgressScript(progress: Double): String {
+    val safeProgress = progress.coerceIn(0.0, 1.0)
+
+    return """
+        (function() {
+            const s = document.scrollingElement || document.documentElement;
+            const maxScroll = s.scrollHeight - window.innerHeight;
+
+            s.scrollTop = maxScroll > 0
+                ? maxScroll * $safeProgress
+                : 0;
+        })();
+    """.trimIndent()
+}
+
+fun buildScrollToFragmentScript(fragment: String): String {
+    val safeFragment = JSONObject.quote(fragment)
+
+    return """
+        (function() {
+            const target = document.getElementById($safeFragment);
+
+            if (target) {
+                target.scrollIntoView();
+                return true;
+            }
+
+            return false;
         })();
     """.trimIndent()
 }

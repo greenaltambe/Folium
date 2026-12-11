@@ -41,6 +41,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.webkit.WebViewAssetLoader
@@ -90,6 +93,9 @@ fun ReaderScreen(
             ReaderContent(
                 bookSession = state.bookSession,
                 chapterIndex = state.currentChapterIndex,
+                pendingFragment = state.pendingFragment,
+                initialProgress = state.initialProgress,
+                navigationId = state.navigationId,
                 preferences = preferences,
                 onPrevButtonClicked = { viewModel.goToChapter(state.currentChapterIndex - 1) },
                 onNextButtonClicked = { viewModel.goToChapter(state.currentChapterIndex + 1) },
@@ -97,7 +103,7 @@ fun ReaderScreen(
                 onIncreaseFontClicked = { viewModel.increaseFontScale() },
                 onDecreaseFontClicked = { viewModel.decreaseFontScale() },
                 onInternalLinkClicked = { href, fragment ->
-                    viewModel.goToChapter(href)
+                    viewModel.goToChapter(href, fragment)
                 })
         }
     }
@@ -108,6 +114,9 @@ fun ReaderScreen(
 fun ReaderContent(
     bookSession: BookSession,
     chapterIndex: Int,
+    pendingFragment: String?,
+    initialProgress: Double,
+    navigationId: Int,
     preferences: ReaderPreferences,
     onPrevButtonClicked: () -> Unit,
     onNextButtonClicked: () -> Unit,
@@ -196,9 +205,13 @@ fun ReaderContent(
                 EpubWebView(
                     assetLoader = assessLoader,
                     chapterUrl = chapterUrl,
+                    chapterIndex = chapterIndex,
+                    pendingFragment = pendingFragment,
+                    initialProgress = initialProgress,
+                    navigationId = navigationId,
                     onInternalLinkClicked = onInternalLinkClicked,
                     preferences = preferences,
-                    languageTag = bookSession.languageTag.toString(),
+                    languageTag = bookSession.languageTag.orEmpty(),
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
@@ -212,81 +225,170 @@ private class WebViewBridgeState {
     var loadedUrl: String? = null
     var appliedPreferences: ReaderPreferences? = null
     var isPageLoaded: Boolean = false
+    var handledNavigationId: Int = -1
 }
 
 @Composable
 private fun EpubWebView(
     assetLoader: WebViewAssetLoader,
     chapterUrl: String,
+    chapterIndex: Int,
+    pendingFragment: String?,
+    initialProgress: Double,
+    navigationId: Int,
     onInternalLinkClicked: (String, String?) -> Unit,
     languageTag: String,
     preferences: ReaderPreferences,
     modifier: Modifier = Modifier,
 ) {
     val latestPreferences by rememberUpdatedState(preferences)
+    val latestFragment by rememberUpdatedState(pendingFragment)
+    val latestProgress by rememberUpdatedState(initialProgress)
+    val latestNavigationId by rememberUpdatedState(navigationId)
     val bridgeState = remember { WebViewBridgeState() }
 
-    AndroidView(
-        modifier = modifier,
-        factory = { context ->
-            WebView(context).apply {
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                )
+    var webView by remember {
+        mutableStateOf<WebView?>(null)
+    }
 
-                webViewClient = BookWebViewClient(
-                    assetLoader, onInternalLinkClicked, onPageFinished = { webView ->
-                        bridgeState.isPageLoaded = true
-                        val currentPreferences = latestPreferences
-                        val css = buildReaderCss(currentPreferences)
-
-                        webView.evaluateJavascript(
-                            buildStyleInjectionScript(css, languageTag), null
-                        )
-
-                        bridgeState.appliedPreferences = currentPreferences
-                    })
-
-                settings.apply {
-                    @SuppressLint("SetJavaScriptEnabled") javaScriptEnabled = true
-                    domStorageEnabled = false
-                    loadsImagesAutomatically = true
-                    defaultTextEncodingName = "utf-8"
-                    allowFileAccess = false
-                    allowContentAccess = false
-                    useWideViewPort = false
+    // On ON_PAUSE (Home, app switch, screen off) read the scroll progress and log the location.
+    val latestChapterIndex by rememberUpdatedState(chapterIndex)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                val chapter = latestChapterIndex
+                webView?.evaluateJavascript(buildReadProgressScript()) { result ->
+                    val location = ReaderLocation(
+                        chapterIndex = chapter,
+                        chapterProgress = result?.toDoubleOrNull() ?: 0.0,
+                    )
+                    Log.d("ReaderLocation", "ON_PAUSE: $location")
                 }
             }
-        },
-        update = { webView ->
-            webView.settings.textZoom = preferences.fontScale
-            webView.setBackgroundColor(preferences.backgroundColor)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
-            if (bridgeState.loadedUrl != chapterUrl) {
-                bridgeState.loadedUrl = chapterUrl
-                bridgeState.isPageLoaded = false
-                bridgeState.appliedPreferences = null
+    Column {
+        AndroidView(
+            modifier = modifier,
+            factory = { context ->
+                WebView(context).apply {
+                    webView = this
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
 
-                webView.loadUrl(chapterUrl)
+                    webViewClient = BookWebViewClient(
+                        assetLoader, onInternalLinkClicked, onPageFinished = { webView ->
+                            bridgeState.isPageLoaded = true
+                            val currentPreferences = latestPreferences
+                            val css = buildReaderCss(currentPreferences)
 
-            } else if (bridgeState.isPageLoaded && bridgeState.appliedPreferences != preferences) {
+                            webView.evaluateJavascript(
+                                buildStyleInjectionScript(css, languageTag), null
+                            )
 
-                val css = buildReaderCss(preferences)
+                            bridgeState.appliedPreferences = currentPreferences
 
-                webView.evaluateJavascript(
-                    buildStyleInjectionScript(css, languageTag), null
+                            // style first (it changes scrollHeight), scroll second
+                            applyScrollTarget(
+                                webView,
+                                bridgeState,
+                                latestNavigationId,
+                                latestFragment,
+                                latestProgress
+                            )
+                        })
+
+                    settings.apply {
+                        @SuppressLint("SetJavaScriptEnabled") javaScriptEnabled = true
+                        domStorageEnabled = false
+                        loadsImagesAutomatically = true
+                        defaultTextEncodingName = "utf-8"
+                        allowFileAccess = false
+                        allowContentAccess = false
+                        useWideViewPort = false
+                    }
+                }
+            },
+            update = { view ->
+                // A style change on an already-loaded page reflows the text, so the scroll
+                // position must be read BEFORE changing anything (including textZoom).
+                val needsRestyle =
+                    bridgeState.isPageLoaded && bridgeState.loadedUrl == chapterUrl && bridgeState.appliedPreferences != preferences
+
+                if (!needsRestyle) {
+                    view.settings.textZoom = preferences.fontScale
+                }
+                // null background = keep the epub's own, so leave the webview transparent
+                view.setBackgroundColor(
+                    preferences.backgroundColor ?: android.graphics.Color.TRANSPARENT
                 )
 
-                bridgeState.appliedPreferences = preferences
+                if (bridgeState.loadedUrl != chapterUrl) {
+                    bridgeState.loadedUrl = chapterUrl
+                    bridgeState.isPageLoaded = false
+                    bridgeState.appliedPreferences = null
+
+                    view.loadUrl(chapterUrl)
+
+                } else if (needsRestyle) {
+                    // mark applied now so repeated recompositions don't queue duplicates
+                    bridgeState.appliedPreferences = preferences
+
+                    // read progress -> restyle -> restore progress
+                    view.evaluateJavascript(buildReadProgressScript()) { result ->
+                        val progress = result?.toDoubleOrNull() ?: 0.0
+                        view.settings.textZoom = preferences.fontScale
+                        view.evaluateJavascript(
+                            buildStyleInjectionScript(buildReaderCss(preferences), languageTag),
+                            null
+                        )
+                        view.evaluateJavascript(buildRestoreProgressScript(progress), null)
+                    }
+                }
+
+                // same chapter, new anchor tap: the page is loaded, so just scroll
+                if (bridgeState.isPageLoaded && bridgeState.loadedUrl == chapterUrl && bridgeState.handledNavigationId != navigationId) {
+                    applyScrollTarget(
+                        view, bridgeState, navigationId, pendingFragment, initialProgress
+                    )
+                }
+            },
+            onRelease = { releaseWebView ->
+                webView = null
+                releaseWebView.stopLoading()
+                releaseWebView.removeAllViews()
+                releaseWebView.destroy()
+            },
+        )
+    }
+}
+
+// Scrolls to the fragment if there is one (falling back to the progress if the id is missing),
+// otherwise restores the progress. Marks the navigation request as handled.
+private fun applyScrollTarget(
+    webView: WebView,
+    bridgeState: WebViewBridgeState,
+    navigationId: Int,
+    fragment: String?,
+    progress: Double,
+) {
+    bridgeState.handledNavigationId = navigationId
+
+    if (fragment.isNullOrEmpty()) {
+        webView.evaluateJavascript(buildRestoreProgressScript(progress), null)
+    } else {
+        webView.evaluateJavascript(buildScrollToFragmentScript(fragment)) { found ->
+            if (found != "true") {
+                Log.w("ReaderScroll", "Fragment not found: $fragment")
             }
-        },
-        onRelease = { webView ->
-            webView.stopLoading()
-            webView.removeAllViews()
-            webView.destroy()
-        },
-    )
+        }
+    }
 }
 
 private fun buildBookUrl(href: String): String {

@@ -30,6 +30,12 @@ sealed class ReaderScreenUiState {
     data class Success(
         val bookSession: BookSession,
         val currentChapterIndex: Int = 0,
+        // element id to scroll to once the chapter is loaded (null = none)
+        val pendingFragment: String? = null,
+        // scroll fraction 0.0..1.0 used when there is no fragment
+        val initialProgress: Double = 0.0,
+        // bumped on every navigation, so tapping the same anchor twice is still seen as a new request
+        val navigationId: Int = 0,
     ) : ReaderScreenUiState()
 }
 
@@ -128,17 +134,22 @@ class ReaderScreenViewModel(
         }
     }
 
-    // go to another chapter by index
-    fun goToChapter(index: Int) {
+    // go to another chapter by index, optionally scrolling to a fragment
+    fun goToChapter(index: Int, fragment: String? = null) {
         val current = _uiState as? ReaderScreenUiState.Success ?: return
         val spineSize = current.bookSession.book.spine.size
         if (index in 0 until spineSize) {
-            _uiState = current.copy(currentChapterIndex = index)
+            _uiState = current.copy(
+                currentChapterIndex = index,
+                pendingFragment = fragment,
+                initialProgress = 0.0,
+                navigationId = current.navigationId + 1,
+            )
         }
     }
 
-    // go to another chapter by href
-    fun goToChapter(href: String) {
+    // go to another chapter by href, optionally scrolling to a fragment
+    fun goToChapter(href: String, fragment: String? = null) {
         val current = _uiState as? ReaderScreenUiState.Success ?: return
 
         // look through all the spine items, and find the one that matches the href
@@ -151,7 +162,7 @@ class ReaderScreenViewModel(
             return
         }
 
-        goToChapter(index)
+        goToChapter(index, fragment)
     }
 
     override fun onCleared() {
