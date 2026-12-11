@@ -10,7 +10,8 @@ import java.io.ByteArrayInputStream
 
 class BookWebViewClient(
     private val webViewAssetLoader: WebViewAssetLoader,
-    private val onInternalLinkClicked: (String, String?) -> Unit
+    private val onInternalLinkClicked: (String, String?) -> Unit,
+    private val onPageFinished : (WebView) -> Unit
 ) : WebViewClient() {
     override fun shouldInterceptRequest(
         view: WebView,
@@ -22,6 +23,11 @@ class BookWebViewClient(
         }
 
         return webViewAssetLoader.shouldInterceptRequest(url) ?: forbiddenResponse()
+    }
+
+    override fun onPageFinished(view: WebView, url: String) {
+        super.onPageFinished(view, url)
+        onPageFinished(view)
     }
 
     // whenever a url is clicked, we want to control the url redirecting to epub chapters

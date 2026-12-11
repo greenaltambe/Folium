@@ -13,8 +13,13 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.greenaltambe.folium.FoliumApplication
 import com.greenaltambe.folium.data.parser.BookSession
 import com.greenaltambe.folium.data.parser.EpubParser
+import com.greenaltambe.folium.data.preferences.ReaderPreferences
+import com.greenaltambe.folium.data.preferences.ReaderPreferencesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -29,7 +34,8 @@ sealed class ReaderScreenUiState {
 }
 
 class ReaderScreenViewModel(
-    private val epubParser: EpubParser
+    private val epubParser: EpubParser,
+    private val readerPreferencesRepository: ReaderPreferencesRepository
 ) : ViewModel() {
 
     private var _uiState by mutableStateOf<ReaderScreenUiState>(ReaderScreenUiState.Loading)
@@ -40,6 +46,12 @@ class ReaderScreenViewModel(
     private var loadJob: Job? = null // This is the job that will load the book
     private var bookSession: BookSession? = null // Intance of book session
 
+    val preferences: StateFlow<ReaderPreferences> = readerPreferencesRepository.preferencesFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = ReaderPreferences()
+    )
+
     companion object {
         private const val TAG = "ReaderScreenViewModel"
 
@@ -47,7 +59,8 @@ class ReaderScreenViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as FoliumApplication).container
-                ReaderScreenViewModel(epubParser = container.epubParser)
+                val readerPreferencesRepository = container.readerPreferencesRepository
+                ReaderScreenViewModel(epubParser = container.epubParser, readerPreferencesRepository)
             }
         }
     }
@@ -78,6 +91,39 @@ class ReaderScreenViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to open book: $bookId", e)
                 _uiState = ReaderScreenUiState.Error(e)
+            }
+        }
+    }
+
+    fun increaseFontScale() {
+        viewModelScope.launch {
+            val currentScale = preferences.value.fontScale
+            readerPreferencesRepository.setFontScale(
+                (currentScale + 10).coerceAtMost(200)
+            )
+        }
+    }
+
+    fun decreaseFontScale() {
+        viewModelScope.launch {
+            val currentScale = preferences.value.fontScale
+            readerPreferencesRepository.setFontScale(
+                (currentScale - 10).coerceAtLeast(10)
+            )
+        }
+    }
+
+    fun toggleTheme() {
+        viewModelScope.launch {
+            val isCurrentlyLight =
+                preferences.value.backgroundColor == 0xFFFFFFFF.toInt()
+
+            if (isCurrentlyLight) {
+                readerPreferencesRepository.setBackgroundColor(0xFF121212.toInt())
+                readerPreferencesRepository.setTextColor(0xFFE0E0E0.toInt())
+            } else {
+                readerPreferencesRepository.setBackgroundColor(0xFFFFFFFF.toInt())
+                readerPreferencesRepository.setTextColor(0xFF000000.toInt())
             }
         }
     }
