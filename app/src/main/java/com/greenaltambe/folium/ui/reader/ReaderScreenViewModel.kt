@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader
 
+import com.greenaltambe.folium.data.preferences.StatusBarPreferences
 import com.greenaltambe.folium.data.preferences.ReaderFont
 import com.greenaltambe.folium.data.preferences.FontRepository
 import android.net.Uri
@@ -508,6 +509,17 @@ class ReaderScreenViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = ReaderThemes.builtIn
     )
+
+    val statusBar: StateFlow<StatusBarPreferences> =
+        readerPreferencesRepository.statusBarFlow.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = StatusBarPreferences()
+        )
+
+    fun setStatusBar(statusBar: StatusBarPreferences) {
+        viewModelScope.launch { readerPreferencesRepository.setStatusBar(statusBar) }
+    }
 
     // fonts the user has added
     val importedFonts: StateFlow<List<ReaderFont>> = fontRepository.fonts

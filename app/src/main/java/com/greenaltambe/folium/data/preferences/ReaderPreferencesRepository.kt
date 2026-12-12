@@ -38,6 +38,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val MARGIN_BOTTOM = intPreferencesKey("margin_bottom_px")
         val HIGHLIGHT_COLORS = stringPreferencesKey("highlight_colors") // ARGB ints, comma separated
         val HIGHLIGHT_SLOT = intPreferencesKey("highlight_slot")
+        val STATUS_BAR = stringPreferencesKey("status_bar") // json
         val SEARCH_HISTORY = stringPreferencesKey("search_history") // one per line, newest first
     }
 
@@ -80,6 +81,14 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
                 marginBottom = preferences[MARGIN_BOTTOM] ?: defaults.marginBottom
             )
         }
+
+    val statusBarFlow: Flow<StatusBarPreferences> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { StatusBarPreferences.fromJson(it[STATUS_BAR]) }
+
+    suspend fun setStatusBar(statusBar: StatusBarPreferences) {
+        dataStore.edit { it[STATUS_BAR] = statusBar.toJson() }
+    }
 
     // the highlight colours are kept apart from the reader preferences: they do not restyle the page
     val highlightColorsFlow: Flow<List<Int>> = dataStore.data

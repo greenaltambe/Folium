@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.filled.Search
@@ -39,6 +41,8 @@ fun ReaderScreenBottomBar(
     isSearchOpen: Boolean,
     onSettingsClicked: () -> Unit,
     isSettingsOpen: Boolean,
+    onMoreClicked: () -> Unit,
+    isMoreOpen: Boolean,
     modifier: Modifier = Modifier,
 ) {
     // a pill floating over the page instead of a full-width bar
@@ -89,6 +93,15 @@ fun ReaderScreenBottomBar(
                 contentDescription = "Appearance",
                 selected = isSettingsOpen,
                 onClick = onSettingsClicked,
+            )
+
+            // everything that is not about how the text looks
+            BouncyToolbarButton(
+                icon = Icons.Outlined.Settings,
+                selectedIcon = Icons.Filled.Settings,
+                contentDescription = "Settings",
+                selected = isMoreOpen,
+                onClick = onMoreClicked,
             )
           }
         }

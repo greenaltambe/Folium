@@ -47,7 +47,12 @@ import com.greenaltambe.folium.ui.reader.buildScrollToFragmentScript
 import com.greenaltambe.folium.ui.reader.buildStyleInjectionScript
 
 /** Where the page is scrolled: [progress] 0 to 1, and half a screen in the same units. */
-data class PagePosition(val progress: Double, val halfScreen: Double)
+data class PagePosition(
+    val progress: Double,
+    val halfScreen: Double,
+    val screen: Int, // of the chapter, from 1
+    val screens: Int,
+)
 
 // Plain (non-Compose) state shared between the WebView callbacks and the compose code
 internal class WebViewBridgeState {
@@ -56,6 +61,7 @@ internal class WebViewBridgeState {
     var isPageLoaded: Boolean = false // true after onPageFinished, false while a chapter loads
     var handledNavigationId: Int = -1 // last navigation request whose scroll target was applied
     var edgePullDetector: EdgePullDetector? = null
+    var positionMoved = false
     var isReadingPosition: Boolean = false // a position read is on its way
     var appliedHighlights: Pair<List<Highlight>, List<Int>>? = null // highlights and colours last drawn
 
@@ -422,13 +428,26 @@ internal fun reportPosition(
     bridgeState: WebViewBridgeState,
     onPosition: (PagePosition) -> Unit,
 ) {
-    if (!bridgeState.isPageLoaded || bridgeState.isReadingPosition) return
+    if (!bridgeState.isPageLoaded) return
+    if (bridgeState.isReadingPosition) {
+        bridgeState.positionMoved = true // read again once this one is back
+        return
+    }
     bridgeState.isReadingPosition = true
     webView.evaluateJavascript(buildPagePositionScript()) { result ->
         bridgeState.isReadingPosition = false
+        if (bridgeState.positionMoved) {
+            bridgeState.positionMoved = false
+            reportPosition(webView, bridgeState, onPosition)
+        }
         runCatching {
             val json = JSONObject(result)
-            PagePosition(json.getDouble("progress"), json.getDouble("halfScreen"))
+            PagePosition(
+                json.getDouble("progress"),
+                json.getDouble("halfScreen"),
+                json.getInt("screen"),
+                json.getInt("screens"),
+            )
         }.getOrNull()?.let(onPosition)
     }
 }

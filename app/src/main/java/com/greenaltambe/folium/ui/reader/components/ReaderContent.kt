@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.data.preferences.StatusItem
+import com.greenaltambe.folium.data.preferences.StatusAction
+import com.greenaltambe.folium.data.preferences.StatusBarPreferences
 import com.greenaltambe.folium.data.preferences.ReaderFont
 import java.io.File
 import com.greenaltambe.folium.data.parser.SearchOptions
@@ -101,6 +104,8 @@ fun ReaderContent(
     initialProgress: Double,
     navigationId: Int,
     preferences: ReaderPreferences,
+    statusBar: StatusBarPreferences,
+    onStatusBarChanged: (StatusBarPreferences) -> Unit,
     onPrevButtonClicked: () -> Unit,
     onNextButtonClicked: () -> Unit,
     onInternalLinkClicked: (String, String?) -> Unit,
@@ -133,6 +138,7 @@ fun ReaderContent(
     var showChrome by remember { mutableStateOf(false) } // chrome = bottom bar + system bars
     var showToc by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) } // settings that are not about the text
     var showSaved by remember { mutableStateOf(false) } // bookmarks and highlights
     var savedTab by remember { mutableIntStateOf(0) } // kept for the next opening
     var showSearch by remember { mutableStateOf(false) }
@@ -152,6 +158,7 @@ fun ReaderContent(
         showSaved = false
         showSearch = false
         showSettings = false
+        showMore = false
     }
     val clipboard = LocalClipboardManager.current
     var footnote by remember { mutableStateOf<Footnote?>(null) }
@@ -340,6 +347,35 @@ fun ReaderContent(
                     }
                 }
 
+                // how far into the book: where this chapter starts, plus the way through it
+                val needsBookProgress = statusBar.enabled && (statusBar.progressLine ||
+                        statusBar.slots.any { it.item == StatusItem.BOOK_PERCENT })
+                LaunchedEffect(needsBookProgress, bookSession) {
+                    if (needsBookProgress) onContentsOpened()
+                }
+                val bookFraction = position?.let { here ->
+                    val start = chapterPositions[chapter.href to null] ?: return@let null
+                    val end = spine.getOrNull(chapterIndex + 1)
+                        ?.let { chapterPositions[it.href to null] } ?: 1f
+                    start + (end - start) * here.progress.toFloat()
+                }
+                val statusInfo = StatusInfo(
+                    title = title,
+                    chapter = chapterTitle,
+                    bookFraction = bookFraction,
+                    chapterFraction = position?.progress?.toFloat(),
+                    screen = position?.screen,
+                    screens = position?.screens,
+                    bookFont = preferences.fontFamily,
+                    bookBold = (preferences.fontWeight ?: 400) >= 600,
+                    bookItalic = preferences.italic,
+                    bookUnderline = preferences.underline,
+                    bookShadow = preferences.textShadow,
+                )
+                val pageColor = shownPreferences.backgroundColor?.let { Color(it) } ?: Color.White
+                val textColor = shownPreferences.textColor?.let { Color(it) } ?: Color.Black
+                val statusHeight = if (statusBar.enabled) statusBarHeight(statusBar) else 0.dp
+
                 key(bookSession) {
                     EpubWebView(
                         assetLoader = assessLoader,
@@ -371,6 +407,7 @@ fun ReaderContent(
                             showSearch = false
                             showToc = false
                             showSettings = false
+                            showMore = false
                         },
                         preferences = shownPreferences,
                         languageTag = bookSession.languageTag.orEmpty(),
@@ -387,9 +424,36 @@ fun ReaderContent(
                             .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
                             // fixed top and bottom margins: the text scrolls inside them
                             .padding(
-                                top = preferences.marginTop.dp,
-                                bottom = preferences.marginBottom.dp,
+                                top = preferences.marginTop.dp +
+                                        if (statusBar.atTop) statusHeight else 0.dp,
+                                bottom = preferences.marginBottom.dp +
+                                        if (statusBar.atTop) 0.dp else statusHeight,
                             )
+                    )
+                }
+
+                if (statusBar.enabled) {
+                    ReaderStatusBar(
+                        settings = statusBar,
+                        info = statusInfo,
+                        textColor = textColor,
+                        onAction = { action ->
+                            // nothing opens over the theme editor
+                            if (draft != null) return@ReaderStatusBar
+                            when (action) {
+                                StatusAction.NONE -> Unit
+                                StatusAction.MENU -> showChrome = !showChrome
+                                StatusAction.CONTENTS -> showToc = true
+                                StatusAction.SAVED -> showSaved = true
+                                StatusAction.BOOKMARK -> toggleBookmark()
+                                StatusAction.SEARCH -> showSearch = true
+                                StatusAction.APPEARANCE -> showSettings = true
+                                StatusAction.SETTINGS -> showMore = true
+                            }
+                        },
+                        modifier = Modifier
+                            .align(if (statusBar.atTop) Alignment.TopCenter else Alignment.BottomCenter)
+                            .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility),
                     )
                 }
 
@@ -478,6 +542,17 @@ fun ReaderContent(
                     }
                 }
 
+                ReaderMoreSettings(
+                    visible = showMore,
+                    statusBar = statusBar,
+                    info = statusInfo,
+                    importedFonts = importedFonts,
+                    pageColor = pageColor,
+                    textColor = textColor,
+                    onChange = onStatusBarChanged,
+                    onDismiss = { showMore = false },
+                )
+
                 ReaderImageViewer(
                     visible = showImage,
                     url = imageUrl,
@@ -562,6 +637,7 @@ fun ReaderContent(
                             forDark = forDark,
                         )
                         showSettings = false
+                        showMore = false
                     },
                     onLayoutChanged = onLayoutChanged,
                     onDismiss = { showSettings = false },
@@ -569,7 +645,8 @@ fun ReaderContent(
 
                 // the pill glides up and down with the toolbar, bouncing only on the way up like it does
                 val returnPillBottom by animateDpAsState(
-                    targetValue = if (showChrome) 96.dp else 16.dp,
+                    targetValue = if (showChrome) 96.dp
+                    else 16.dp + if (statusBar.atTop) 0.dp else statusHeight,
                     animationSpec = spring(
                         dampingRatio = if (showChrome) Spring.DampingRatioMediumBouncy
                         else Spring.DampingRatioNoBouncy,
@@ -580,7 +657,7 @@ fun ReaderContent(
 
                 // offered after following a link; sits above the toolbar when that is showing
                 AnimatedVisibility(
-                    visible = canGoBack && !showToc && !showSettings && !showSearch && !showSaved
+                    visible = canGoBack && !showToc && !showSettings && !showMore && !showSearch && !showSaved
                             && !showFootnote && !showHighlight && draft == null,
                     enter = slideInVertically { it } + fadeIn(),
                     exit = fadeOut(),
@@ -639,6 +716,7 @@ fun ReaderContent(
                             showSaved = false
                             showSearch = false
                             showSettings = false
+                            showMore = false
                         },
                         isChaptersOpen = showToc,
                         onSavedClicked = {
@@ -646,6 +724,7 @@ fun ReaderContent(
                             showToc = false
                             showSearch = false
                             showSettings = false
+                            showMore = false
                         },
                         isSavedOpen = showSaved,
                         onSearchClicked = {
@@ -653,6 +732,7 @@ fun ReaderContent(
                             showSaved = false
                             showToc = false
                             showSettings = false
+                            showMore = false
                         },
                         isSearchOpen = showSearch,
                         onSettingsClicked = {
@@ -662,6 +742,14 @@ fun ReaderContent(
                             showToc = false
                         },
                         isSettingsOpen = showSettings,
+                        onMoreClicked = {
+                            showMore = !showMore
+                            showSettings = false
+                            showSaved = false
+                            showSearch = false
+                            showToc = false
+                        },
+                        isMoreOpen = showMore,
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }

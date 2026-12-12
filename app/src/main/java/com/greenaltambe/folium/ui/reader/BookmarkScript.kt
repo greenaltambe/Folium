@@ -35,8 +35,12 @@ fun buildPagePositionScript(): String {
             const scroller = document.scrollingElement || document.documentElement;
             const maxScroll = scroller.scrollHeight - window.innerHeight;
             // a page too short to scroll is one screen: everything on it is "here"
-            if (maxScroll <= 0) return { progress: 0, halfScreen: 1 };
+            if (maxScroll <= 0) return { progress: 0, halfScreen: 1, screen: 1, screens: 1 };
+            const screens = Math.ceil(maxScroll / window.innerHeight - 0.01) + 1;
             return {
+                screen: scroller.scrollTop >= maxScroll - 1 ? screens
+                    : Math.min(screens, Math.floor(scroller.scrollTop / window.innerHeight + 0.01) + 1),
+                screens: screens,
                 progress: scroller.scrollTop / maxScroll,
                 halfScreen: window.innerHeight / 2 / maxScroll
             };

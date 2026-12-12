@@ -620,7 +620,7 @@ private fun OptionalStepper(
 
 // One line: icon and name, then minus, the value (tap to reset) and plus
 @Composable
-private fun Stepper(
+internal fun Stepper(
     icon: ImageVector,
     label: String,
     valueText: String,
@@ -874,7 +874,7 @@ private fun ThemeLabel(theme: ReaderTheme) {
 
 // A titled card that keeps related controls together
 @Composable
-private fun SettingsGroup(title: String, icon: ImageVector, content: @Composable () -> Unit) {
+internal fun SettingsGroup(title: String, icon: ImageVector, content: @Composable () -> Unit) {
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
