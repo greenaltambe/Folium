@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -18,13 +19,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
- * The reader's top bar: a back button and the book title.
+ * The reader's top bar: a back button, the book title and the current chapter.
  * Shown and hidden together with the bottom bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderScreenTopBar(
     title: String,
+    chapterTitle: String?,
     onBackClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -50,11 +52,22 @@ fun ReaderScreenTopBar(
             }
         },
         title = {
-            Text(
-                text = title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column {
+                Text(
+                    text = title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (chapterTitle != null) {
+                    Text(
+                        text = chapterTitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         },
     )
 }

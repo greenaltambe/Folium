@@ -246,7 +246,7 @@ private fun ancestorsOf(index: Int, parents: List<Int>): Set<Int> =
 
 // The row to highlight: the first entry of the nearest toc file at or before the current chapter
 // (a chapter split over several files only lists the first one). -1 if there is none.
-private fun findActiveEntry(
+internal fun findActiveEntry(
     book: EpubParser.EpubBook,
     entries: List<EpubParser.TocItem>,
     currentChapterIndex: Int,

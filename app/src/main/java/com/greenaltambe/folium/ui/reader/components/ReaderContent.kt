@@ -1,5 +1,11 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import kotlin.math.roundToInt
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Column
 import com.greenaltambe.folium.data.preferences.ReaderThemes
 import com.greenaltambe.folium.data.preferences.ReaderTheme
 import com.greenaltambe.folium.ui.theme.FoliumTheme
@@ -89,6 +95,19 @@ fun ReaderContent(
     val shownDark = draft?.forDark ?: useDarkTheme
     val view = LocalView.current
     val window = (view.context as? Activity)?.window
+
+    // where the reader is: the toc entry for this chapter, and how far down it
+    val chapterTitle = remember(bookSession, chapterIndex) {
+        val toc = bookSession.book.toc
+        toc.getOrNull(findActiveEntry(bookSession.book, toc, chapterIndex))?.title
+    }
+    var chapterProgress by remember(chapterIndex) { mutableDoubleStateOf(0.0) }
+
+    // the screen stays on while a book is open
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
 
     // show or hide the system bars together with the bottom bar
     LaunchedEffect(showChrome, window) {
@@ -192,6 +211,7 @@ fun ReaderContent(
                         hasPreviousChapter = hasPrevChapter,
                         onPreviousChapter = onPrevButtonClicked,
                         onNextChapter = onNextButtonClicked,
+                        onProgressChanged = { chapterProgress = it },
                         modifier = Modifier
                             .fillMaxSize()
                             .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
@@ -254,6 +274,7 @@ fun ReaderContent(
                     exit = slideOutVertically { -it } + fadeOut()) {
                     ReaderScreenTopBar(
                         title = title,
+                        chapterTitle = chapterTitle,
                         onBackClicked = onBackClicked,
                     )
                 }
@@ -270,20 +291,29 @@ fun ReaderContent(
                         )
                     ) { it } + fadeIn(),
                     exit = slideOutVertically { it } + fadeOut()) {
-                    ReaderScreenBottomBar(
-                        // only one popup at a time
-                        onChaptersClicked = {
-                            showToc = !showToc
-                            showSettings = false
-                        },
-                        isChaptersOpen = showToc,
-                        onSettingsClicked = {
-                            showSettings = !showSettings
-                            showToc = false
-                        },
-                        isSettingsOpen = showSettings,
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        // an open popup needs this space
+                        if (!showToc && !showSettings) {
+                            ReaderPosition(
+                                chapterIndex = chapterIndex,
+                                chapterCount = spine.size,
+                                chapterProgress = chapterProgress,
+                            )
+                        }
+                        ReaderScreenBottomBar(
+                            // only one popup at a time
+                            onChaptersClicked = {
+                                showToc = !showToc
+                                showSettings = false
+                            },
+                            isChaptersOpen = showToc,
+                            onSettingsClicked = {
+                                showSettings = !showSettings
+                                showToc = false
+                            },
+                            isSettingsOpen = showSettings,
+                        )
+                    }
                 }
 
                 // the last draft is kept so the panel still has content while it slides away
@@ -317,6 +347,24 @@ fun ReaderContent(
 
             }
         }
+    }
+}
+
+// "4 of 22 · 18%": the file being read, and how far through the whole book. Files differ in
+// length, so the percentage is approximate.
+@Composable
+private fun ReaderPosition(chapterIndex: Int, chapterCount: Int, chapterProgress: Double) {
+    val percent = ((chapterIndex + chapterProgress) / chapterCount * 100).roundToInt()
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = 4.dp,
+    ) {
+        Text(
+            text = "${chapterIndex + 1} of $chapterCount · $percent%",
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        )
     }
 }
 
