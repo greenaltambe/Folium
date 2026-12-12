@@ -31,6 +31,8 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val MARGIN_RIGHT = intPreferencesKey("margin_right_px")
         val MARGIN_TOP = intPreferencesKey("margin_top_px")
         val MARGIN_BOTTOM = intPreferencesKey("margin_bottom_px")
+        val HIGHLIGHT_COLORS = stringPreferencesKey("highlight_colors") // ARGB ints, comma separated
+        val HIGHLIGHT_SLOT = intPreferencesKey("highlight_slot")
     }
 
     // create the flow to read the preferences
@@ -67,6 +69,25 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
                 marginBottom = preferences[MARGIN_BOTTOM] ?: defaults.marginBottom
             )
         }
+
+    // the highlight colours are kept apart from the reader preferences: they do not restyle the page
+    val highlightColorsFlow: Flow<List<Int>> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { preferences ->
+            preferences[HIGHLIGHT_COLORS]?.split(",")?.mapNotNull { it.toIntOrNull() }
+                ?.takeIf { it.size == HighlightColors.defaults.size }
+                ?: HighlightColors.defaults
+        }
+
+    // the slot new highlights get: whichever was chosen last
+    val highlightSlotFlow: Flow<Int> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[HIGHLIGHT_SLOT] ?: 0 }
+
+    suspend fun setHighlightColors(colors: List<Int>) =
+        updatePreferences(HIGHLIGHT_COLORS, colors.joinToString(","))
+
+    suspend fun setHighlightSlot(slot: Int) = updatePreferences(HIGHLIGHT_SLOT, slot)
 
     // Updates a preference; a null value removes the key so the epub's own style is preserved
     private suspend fun <T> updatePreferences(

@@ -189,12 +189,13 @@ fun ReaderThemeEditor(
 }
 
 @Composable
-private fun LabelledSlider(
+internal fun LabelledSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     note: String? = null, // shown opposite the label
     warn: Boolean = false,
+    onFinished: (() -> Unit)? = null, // the finger lifted
     onChange: (Float) -> Unit,
 ) {
     Column {
@@ -213,13 +214,18 @@ private fun LabelledSlider(
                 )
             }
         }
-        Slider(value = value, onValueChange = onChange, valueRange = range)
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            onValueChangeFinished = onFinished,
+            valueRange = range,
+        )
     }
 }
 
 // shows the colour as a swatch and as hex; a complete, valid code is applied as it is typed
 @Composable
-private fun HexField(label: String, color: Int, modifier: Modifier, onColor: (Int) -> Unit) {
+internal fun HexField(label: String, color: Int, modifier: Modifier, onColor: (Int) -> Unit) {
     var typed by remember(color) { mutableStateOf(color.toHex()) }
     ThemeField(
         value = typed,

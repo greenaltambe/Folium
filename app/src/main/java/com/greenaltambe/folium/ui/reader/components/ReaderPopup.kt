@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.isImeVisible
@@ -49,6 +50,8 @@ internal fun ReaderPopup(
     originX: Float,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    // Dp.Unspecified lets long lists use all the height there is
+    maxHeight: Dp = 520.dp,
     content: @Composable () -> Unit,
 ) {
     // only composed while open, so it is registered last and gets Back before the reader does
@@ -99,7 +102,7 @@ internal fun ReaderPopup(
                     // nearly the whole screen width, but not stretched out on tablets
                     .widthIn(max = 600.dp)
                     .fillMaxWidth()
-                    .heightIn(max = 520.dp)
+                    .heightIn(max = maxHeight)
                     .shadow(
                         elevation = 12.dp,
                         shape = RoundedCornerShape(28.dp),

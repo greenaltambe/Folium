@@ -79,10 +79,30 @@ fun ReaderScreen(
 
         is ReaderScreenUiState.Success -> {
             val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+            val highlights by viewModel.highlights.collectAsStateWithLifecycle()
+            val highlightColors by viewModel.highlightColors.collectAsStateWithLifecycle()
             ReaderContent(
                 bookSession = state.bookSession,
                 title = state.title,
                 bookmarks = bookmarks,
+                highlights = highlights,
+                onAddHighlight = { chapter, start, end, text, onAdded ->
+                    viewModel.addHighlight(chapter, start, end, text, onAdded)
+                },
+                highlightColors = highlightColors,
+                onHighlightSlotSelected = { highlight, slot ->
+                    viewModel.setHighlightSlot(highlight.id, slot)
+                },
+                onSlotColorChanged = { slot, color -> viewModel.setSlotColor(slot, color) },
+                onHighlightNoteChanged = { highlight, note ->
+                    viewModel.setHighlightNote(highlight.id, note)
+                },
+                onHighlightSelected = {
+                    viewModel.goToChapter(
+                        it.chapterIndex, search = SearchTarget(highlightId = it.id)
+                    )
+                },
+                onDeleteHighlight = { viewModel.deleteHighlight(it.id) },
                 onAddBookmark = { location, snippet -> viewModel.addBookmark(location, snippet) },
                 onDeleteBookmark = { viewModel.deleteBookmark(it.id) },
                 onBookmarkSelected = {
@@ -91,6 +111,10 @@ fun ReaderScreen(
                 onBackClicked = { backDispatcher?.onBackPressed() },
                 chapterIndex = state.currentChapterIndex,
                 pendingFragment = state.pendingFragment,
+                pendingSearch = state.pendingSearch,
+                searchState = viewModel.searchState,
+                onSearchQueryChange = { viewModel.search(it) },
+                onSearchResultSelected = { result, from -> viewModel.openSearchResult(result, from) },
                 initialProgress = state.initialProgress,
                 navigationId = state.navigationId,
                 preferences = preferences,

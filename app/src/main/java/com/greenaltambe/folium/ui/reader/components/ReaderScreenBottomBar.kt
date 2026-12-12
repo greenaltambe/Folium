@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material.icons.filled.BorderColor
+import androidx.compose.material.icons.outlined.BorderColor
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * The reader's floating toolbar: opens the chapter list, the bookmarks and the appearance settings
+ * The reader's floating toolbar: opens the chapter list, the bookmarks, the highlights, search and the appearance settings
  * (chapters are changed by pulling past the page edge).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
@@ -36,6 +39,10 @@ fun ReaderScreenBottomBar(
     isChaptersOpen: Boolean,
     onBookmarksClicked: () -> Unit,
     isBookmarksOpen: Boolean,
+    onSearchClicked: () -> Unit,
+    isSearchOpen: Boolean,
+    onHighlightsClicked: () -> Unit,
+    isHighlightsOpen: Boolean,
     onSettingsClicked: () -> Unit,
     isSettingsOpen: Boolean,
     modifier: Modifier = Modifier,
@@ -74,6 +81,21 @@ fun ReaderScreenBottomBar(
                 contentDescription = "Bookmarks",
                 selected = isBookmarksOpen,
                 onClick = onBookmarksClicked,
+            )
+
+            BouncyToolbarButton(
+                icon = Icons.Outlined.BorderColor,
+                selectedIcon = Icons.Filled.BorderColor,
+                contentDescription = "Highlights",
+                selected = isHighlightsOpen,
+                onClick = onHighlightsClicked,
+            )
+
+            BouncyToolbarButton(
+                icon = Icons.Default.Search,
+                contentDescription = "Search",
+                selected = isSearchOpen,
+                onClick = onSearchClicked,
             )
 
             BouncyToolbarButton(

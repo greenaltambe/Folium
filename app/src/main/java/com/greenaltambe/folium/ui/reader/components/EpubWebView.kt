@@ -1,5 +1,17 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.reader.buildScrollToHighlightScript
+import com.greenaltambe.folium.data.preferences.HighlightColors
+import com.greenaltambe.folium.ui.reader.buildReadSelectionScript
+import com.greenaltambe.folium.ui.reader.buildHighlightAtScript
+import com.greenaltambe.folium.ui.reader.buildApplyHighlightsScript
+import com.greenaltambe.folium.data.db.Highlight
+import org.json.JSONArray
+import android.widget.Toast
+import android.content.Intent
+import android.app.SearchManager
+import com.greenaltambe.folium.ui.reader.buildShowMatchScript
+import com.greenaltambe.folium.ui.reader.SearchTarget
 import com.greenaltambe.folium.ui.reader.buildPagePositionScript
 import org.json.JSONObject
 import com.greenaltambe.folium.ui.reader.buildFootnoteScript
@@ -45,6 +57,7 @@ internal class WebViewBridgeState {
     var handledNavigationId: Int = -1 // last navigation request whose scroll target was applied
     var edgePullDetector: EdgePullDetector? = null
     var isReadingPosition: Boolean = false // a position read is on its way
+    var appliedHighlights: Pair<List<Highlight>, List<Int>>? = null // highlights and colours last drawn
 
     // plain field (not Compose state): only read from callbacks, so setting it must not recompose
     var webView: WebView? = null
@@ -59,6 +72,7 @@ internal fun EpubWebView(
     chapterUrl: String,
     chapterIndex: Int,
     pendingFragment: String?,
+    pendingSearch: SearchTarget?,
     initialProgress: Double,
     navigationId: Int,
     onInternalLinkClicked: (String, String?) -> Unit,
@@ -75,6 +89,10 @@ internal fun EpubWebView(
     // passed in by a caller that needs to ask the page something, such as where it is scrolled
     bridgeState: WebViewBridgeState = remember { WebViewBridgeState() },
     onPositionChanged: (PagePosition) -> Unit = {},
+    highlights: List<Highlight> = emptyList(), // this chapter's
+    highlightColors: List<Int> = HighlightColors.defaults,
+    onHighlightSelection: (start: Int, end: Int, text: String, lower: Boolean) -> Unit = { _, _, _, _ -> },
+    onHighlightTapped: (id: Long, lower: Boolean) -> Unit = { _, _ -> },
     // optional: only needed if something wants to draw feedback while the user pulls
     onEdgePullStateChanged: (EdgePullState) -> Unit = {},
 ) {
@@ -83,7 +101,12 @@ internal fun EpubWebView(
     val latestOnInternalLinkClicked by rememberUpdatedState(onInternalLinkClicked)
     val latestOnFootnote by rememberUpdatedState(onFootnote)
     val latestOnPositionChanged by rememberUpdatedState(onPositionChanged)
+    val latestHighlights by rememberUpdatedState(highlights)
+    val latestHighlightColors by rememberUpdatedState(highlightColors)
+    val latestOnHighlightSelection by rememberUpdatedState(onHighlightSelection)
+    val latestOnHighlightTapped by rememberUpdatedState(onHighlightTapped)
     val latestFragment by rememberUpdatedState(pendingFragment)
+    val latestSearch by rememberUpdatedState(pendingSearch)
     val latestProgress by rememberUpdatedState(initialProgress)
     val latestNavigationId by rememberUpdatedState(navigationId)
     val latestOnToggleChrome by rememberUpdatedState(onToggleChrome)
@@ -146,7 +169,7 @@ internal fun EpubWebView(
     AndroidView(
         modifier = modifier,
         factory = { context ->
-            WebView(context).apply {
+            ReaderWebView(context).apply {
                 bridgeState.webView = this
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -182,9 +205,16 @@ internal fun EpubWebView(
 
                         bridgeState.appliedPreferences = currentPreferences
 
+                        // before scrolling to a search match, which wraps text too
+                        webView.evaluateJavascript(
+                            buildApplyHighlightsScript(latestHighlights, latestHighlightColors), null
+                        )
+                        bridgeState.appliedHighlights = latestHighlights to latestHighlightColors
+
                         // style first (it changes scrollHeight), scroll second
                         applyScrollTarget(
-                            webView, bridgeState, latestNavigationId, latestFragment, latestProgress
+                            webView, bridgeState, latestNavigationId, latestFragment, latestProgress,
+                            latestSearch
                         )
                         // a page that needed no scrolling fires no scroll event, so report once here
                         reportPosition(webView, bridgeState) { latestOnPositionChanged(it) }
@@ -211,9 +241,18 @@ internal fun EpubWebView(
                                 WebView.HitTestResult.GEO_TYPE,
                             )
 
-                            if (isLink) return false
+                            // a tap while text is selected only clears the selection
+                            if (isLink || isSelecting) return false
 
-                            latestOnToggleChrome()
+                            // a tap on a highlight opens it; anywhere else shows the bars
+                            val density = resources.displayMetrics.density
+                            evaluateJavascript(
+                                buildHighlightAtScript(e.x / density, e.y / density)
+                            ) { result ->
+                                val id = result?.toLongOrNull()
+                                if (id != null) latestOnHighlightTapped(id, e.y > height / 2)
+                                else latestOnToggleChrome()
+                            }
 
                             return true
                         }
@@ -241,10 +280,43 @@ internal fun EpubWebView(
 
                 bridgeState.edgePullDetector = edgePullDetector
 
+                // dragging to select must not also count as pulling to the next chapter
+                onSelectionStarted = {
+                    val cancel = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+                    edgePullDetector.onTouchEvent(this, cancel)
+                    cancel.recycle()
+                }
+                onHighlight = {
+                    evaluateJavascript(buildReadSelectionScript()) { result ->
+                        runCatching {
+                            val json = JSONObject(result)
+                            latestOnHighlightSelection(
+                                json.getInt("start"), json.getInt("end"), json.getString("text"),
+                                json.getBoolean("lower")
+                            )
+                        }
+                    }
+                }
+                onWebSearch = {
+                    evaluateJavascript("window.getSelection().toString()") { result ->
+                        // the result is a json string
+                        val selected = runCatching { JSONArray("[$result]").getString(0) }
+                            .getOrDefault("")
+                        if (selected.isNotBlank()) {
+                            val intent = Intent(Intent.ACTION_WEB_SEARCH)
+                                .putExtra(SearchManager.QUERY, selected.trim())
+                            runCatching { context.startActivity(intent) }.onFailure {
+                                Toast.makeText(context, "No app can search", Toast.LENGTH_SHORT)
+                                    .show()
+                            }
+                        }
+                    }
+                }
+
                 // feed every touch to both detectors, but never consume it so the page still scrolls
                 setOnTouchListener { view, event ->
                     gestureDetector.onTouchEvent(event)
-                    edgePullDetector.onTouchEvent(view, event)
+                    if (!isSelecting) edgePullDetector.onTouchEvent(view, event)
                     false
                 }
 
@@ -285,6 +357,7 @@ internal fun EpubWebView(
                 bridgeState.loadedUrl = chapterUrl
                 bridgeState.isPageLoaded = false
                 bridgeState.appliedPreferences = null
+                bridgeState.appliedHighlights = null
 
                 view.loadUrl(chapterUrl)
 
@@ -313,10 +386,17 @@ internal fun EpubWebView(
                 }
             }
 
+            // highlights added or removed (or only now loaded) on the page being shown
+            val drawn = highlights to highlightColors
+            if (bridgeState.isPageLoaded && bridgeState.loadedUrl == chapterUrl && bridgeState.appliedHighlights != drawn) {
+                bridgeState.appliedHighlights = drawn
+                view.evaluateJavascript(buildApplyHighlightsScript(highlights, highlightColors), null)
+            }
+
             // same chapter, new anchor tap: the page is loaded, so just scroll
             if (bridgeState.isPageLoaded && bridgeState.loadedUrl == chapterUrl && bridgeState.handledNavigationId != navigationId) {
                 applyScrollTarget(
-                    view, bridgeState, navigationId, pendingFragment, initialProgress
+                    view, bridgeState, navigationId, pendingFragment, initialProgress, pendingSearch
                 )
             }
         },
@@ -355,8 +435,26 @@ private fun applyScrollTarget(
     navigationId: Int,
     fragment: String?,
     progress: Double,
+    search: SearchTarget?,
 ) {
     bridgeState.handledNavigationId = navigationId
+
+    // always runs: with no query it just removes an old search highlight
+    val match = search?.takeIf { it.highlightId == null }
+    webView.evaluateJavascript(buildShowMatchScript(match)) { found ->
+        // if the match cannot be located, at least start the chapter from the top
+        if (match != null && found != "true") {
+            webView.evaluateJavascript(buildRestoreProgressScript(progress), null)
+        }
+    }
+    search?.highlightId?.let { id ->
+        webView.evaluateJavascript(buildScrollToHighlightScript(id)) { found ->
+            if (found != "true") {
+                webView.evaluateJavascript(buildRestoreProgressScript(progress), null)
+            }
+        }
+    }
+    if (search != null) return
 
     if (fragment.isNullOrEmpty()) {
         webView.evaluateJavascript(buildRestoreProgressScript(progress), null)

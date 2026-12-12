@@ -86,7 +86,7 @@ fun ReaderSettingsPopup(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf("Text", "Layout", "Page")
 
-    ReaderPopup(visible = visible, originX = 0.62f, onDismiss = onDismiss, modifier = modifier) {
+    ReaderPopup(visible = visible, originX = 0.7f, onDismiss = onDismiss, modifier = modifier) {
         Column {
             SlidingTabs(
                 titles = tabs,

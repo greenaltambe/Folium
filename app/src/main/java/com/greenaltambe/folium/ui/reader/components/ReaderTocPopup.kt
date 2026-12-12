@@ -94,7 +94,7 @@ fun ReaderTocPopup(
         }
     }
 
-    ReaderPopup(visible = visible, originX = 0.38f, onDismiss = onDismiss, modifier = modifier) {
+    ReaderPopup(visible = visible, originX = 0.3f, onDismiss = onDismiss, modifier = modifier) {
         Column {
             Text(
                 text = "Chapters",

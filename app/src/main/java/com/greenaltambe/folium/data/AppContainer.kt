@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data
 
+import com.greenaltambe.folium.data.db.HighlightDao
 import com.greenaltambe.folium.data.db.BookmarkDao
 import com.greenaltambe.folium.data.db.ReaderThemeRepository
 import com.greenaltambe.folium.data.db.DefaultReaderThemeRepository
@@ -28,6 +29,10 @@ class AppContainer(context: Context) {
 
     val bookmarkDao: BookmarkDao by lazy {
         database.bookmarkDao()
+    }
+
+    val highlightDao: HighlightDao by lazy {
+        database.highlightDao()
     }
 
     val readingProgressRepository: ReadingProgressRepository by lazy {

@@ -1,0 +1,81 @@
+package com.greenaltambe.folium.ui.reader
+
+import com.greenaltambe.folium.data.db.Highlight
+import org.json.JSONArray
+
+/** Redraws the chapter's highlights. */
+fun buildApplyHighlightsScript(highlights: List<Highlight>, colors: List<Int>): String {
+    // last first: wrapping splits a text node, which leaves the earlier positions valid
+    val ranges = JSONArray(
+        highlights.sortedByDescending { it.start }.map {
+            val color = colors[it.color.coerceIn(colors.indices)]
+            JSONArray(listOf(it.id, it.start, it.end, cssColor(color)))
+        }
+    )
+
+    return """
+        (function() {
+            $PAGE_TEXT_JS
+            removeMarks('data-folium-highlight');
+            const ranges = $ranges;
+            if (!ranges.length) return;
+            const from = pageText().from;
+            ranges.forEach(([id, start, end, color]) => {
+                wrapRange(from, start, end, mark => {
+                    mark.setAttribute('data-folium-highlight', id);
+                    mark.style.setProperty('background-color', color, 'important');
+                    mark.style.setProperty('color', 'inherit', 'important');
+                });
+            });
+        })();
+    """.trimIndent()
+}
+
+private fun cssColor(argb: Int): String {
+    val alpha = (argb ushr 24) / 255.0
+    return "rgba(${(argb shr 16) and 0xFF}, ${(argb shr 8) and 0xFF}, ${argb and 0xFF}, $alpha)"
+}
+
+/**
+ * Returns {start, end, text, lower} for the selected text (and clears the selection), or null.
+ * lower is true when the selection is in the lower half of the screen.
+ */
+fun buildReadSelectionScript(): String {
+    return """
+        (function() {
+            $PAGE_TEXT_JS
+            const selection = window.getSelection();
+            if (!selection.rangeCount || selection.isCollapsed) return null;
+            const range = selection.getRangeAt(0);
+            const page = pageText();
+            let start = -1;
+            let end = -1;
+            page.from.forEach(([node, offset], i) => {
+                // the character is selected when both of its edges are inside the selection
+                if (node && range.isPointInRange(node, offset) && range.isPointInRange(node, offset + 1)) {
+                    if (start < 0) start = i;
+                    end = i + 1;
+                }
+            });
+            if (start < 0) return null;
+            while (start < end && page.text[start] === ' ') start++;
+            while (end > start && page.text[end - 1] === ' ') end--;
+            if (start === end) return null;
+            const box = range.getBoundingClientRect();
+            const lower = box.top + box.height / 2 > window.innerHeight / 2;
+            selection.removeAllRanges();
+            return { start: start, end: end, text: page.text.slice(start, end), lower: lower };
+        })();
+    """.trimIndent()
+}
+
+/** The id of the highlight at a point (in CSS pixels), or null. */
+fun buildHighlightAtScript(x: Float, y: Float): String {
+    return """
+        (function() {
+            const element = document.elementFromPoint($x, $y);
+            const mark = element && element.closest('mark[data-folium-highlight]');
+            return mark ? Number(mark.getAttribute('data-folium-highlight')) : null;
+        })();
+    """.trimIndent()
+}

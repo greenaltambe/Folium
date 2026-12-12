@@ -1,5 +1,18 @@
 package com.greenaltambe.folium.ui.reader
 
+import kotlinx.coroutines.flow.first
+import com.greenaltambe.folium.data.preferences.HighlightColors
+import com.greenaltambe.folium.data.db.HighlightDao
+import com.greenaltambe.folium.data.db.Highlight
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import com.greenaltambe.folium.data.parser.normalizeForSearch
+import com.greenaltambe.folium.data.parser.findMatches
+import com.greenaltambe.folium.data.parser.chapterText
+import com.greenaltambe.folium.data.parser.SearchResult
+import com.greenaltambe.folium.ui.reader.components.MAX_SEARCH_RESULTS
+import com.greenaltambe.folium.ui.reader.components.SearchUiState
 import androidx.compose.runtime.mutableStateListOf
 import kotlin.math.abs
 import kotlinx.coroutines.flow.flowOf
@@ -49,6 +62,7 @@ sealed class ReaderScreenUiState {
         val currentChapterIndex: Int = 0,
         // element id to scroll to once the chapter is loaded (null = none)
         val pendingFragment: String? = null,
+        val pendingSearch: SearchTarget? = null, // a search match to highlight and scroll to
         // scroll fraction 0.0..1.0 used when there is no fragment
         val initialProgress: Double = 0.0,
         // bumped on every navigation, so tapping the same anchor twice is still seen as a new request
@@ -63,6 +77,7 @@ class ReaderScreenViewModel(
     private val bookRepository: BookRepository,
     private val readerThemeRepository: ReaderThemeRepository,
     private val bookmarkDao: BookmarkDao,
+    private val highlightDao: HighlightDao,
 ) : ViewModel() {
 
     private var _uiState by mutableStateOf<ReaderScreenUiState>(ReaderScreenUiState.Loading)
@@ -94,12 +109,53 @@ class ReaderScreenViewModel(
                     bookRepository = container.bookRepository,
                     readerThemeRepository = container.readerThemeRepository,
                     bookmarkDao = container.bookmarkDao,
+                    highlightDao = container.highlightDao,
                 )
             }
         }
     }
 
     private val openBookHash = MutableStateFlow<String?>(null)
+
+    var searchState by mutableStateOf(SearchUiState())
+        private set
+    private var searchJob: Job? = null
+    private val chapterTexts = mutableMapOf<Int, String>() // read once per book, on first search
+
+    fun search(query: String) {
+        searchJob?.cancel()
+        val wanted = normalizeForSearch(query).trim()
+        val session = bookSession
+        if (wanted.length < 2 || session == null) {
+            searchState = SearchUiState(query = query)
+            return
+        }
+        searchState = SearchUiState(query = query, isSearching = true)
+        searchJob = viewModelScope.launch {
+            delay(300) // wait for typing to pause
+            val results = withContext(Dispatchers.Default) {
+                val found = mutableListOf<SearchResult>()
+                for ((index, file) in session.book.spine.withIndex()) {
+                    ensureActive()
+                    val text = chapterTexts.getOrPut(index) {
+                        session.read(file.href)?.decodeToString()?.let(::chapterText).orEmpty()
+                    }
+                    found += findMatches(text, wanted, index, MAX_SEARCH_RESULTS - found.size)
+                    if (found.size >= MAX_SEARCH_RESULTS) break
+                }
+                found
+            }
+            searchState = SearchUiState(query = query, results = results)
+        }
+    }
+
+    // jump to a search result; the place searched from is kept, so it can be returned to
+    fun openSearchResult(result: SearchResult, from: ReaderLocation) {
+        // hopping between results should not pile up places to go back through
+        if (linkHistory.isEmpty()) linkHistory.add(from)
+        val target = SearchTarget(normalizeForSearch(searchState.query).trim(), result.ordinal)
+        goToChapter(result.chapterIndex, search = target)
+    }
 
     // places the reader jumped away from by following a link, newest last
     private val linkHistory = mutableStateListOf<ReaderLocation>()
@@ -130,6 +186,91 @@ class ReaderScreenViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList()
     )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val highlights: StateFlow<List<Highlight>> = openBookHash.flatMapLatest { hash ->
+        if (hash == null) flowOf(emptyList()) else highlightDao.observeForBook(hash)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
+
+    // a selection that overlaps existing highlights is merged with them into one
+    fun addHighlight(
+        chapterIndex: Int, start: Int, end: Int, text: String, onAdded: (Long) -> Unit
+    ) {
+        val hash = bookSession?.contentHash ?: return
+        val overlapping = highlights.value.filter {
+            it.chapterIndex == chapterIndex && it.start < end && it.end > start
+        }
+        var from = start
+        var to = end
+        var merged = text
+        overlapping.forEach { old ->
+            if (old.start < from) {
+                merged = old.text.take(from - old.start) + merged
+                from = old.start
+            }
+            if (old.end > to) {
+                merged += old.text.takeLast(old.end - to)
+                to = old.end
+            }
+        }
+        val notes = overlapping.mapNotNull { it.note }.joinToString("\n").ifEmpty { null }
+        viewModelScope.launch {
+            overlapping.forEach { highlightDao.deleteById(it.id) }
+            val id = highlightDao.insert(
+                Highlight(
+                    bookHash = hash,
+                    chapterIndex = chapterIndex,
+                    start = from,
+                    end = to,
+                    text = merged,
+                    color = readerPreferencesRepository.highlightSlotFlow.first(),
+                    note = notes,
+                    createdAt = System.currentTimeMillis(),
+                )
+            )
+            onAdded(id)
+        }
+    }
+
+    val highlightColors: StateFlow<List<Int>> =
+        readerPreferencesRepository.highlightColorsFlow.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = HighlightColors.defaults
+        )
+
+    // recolours one highlight, and makes that slot the one new highlights get
+    fun setHighlightSlot(id: Long, slot: Int) {
+        viewModelScope.launch {
+            highlightDao.setColor(id, slot)
+            readerPreferencesRepository.setHighlightSlot(slot)
+        }
+    }
+
+    // changes a slot's colour, and so every highlight using it
+    fun setSlotColor(slot: Int, color: Int) {
+        val colors = highlightColors.value.toMutableList()
+        colors[slot] = color
+        viewModelScope.launch {
+            readerPreferencesRepository.setHighlightColors(colors)
+        }
+    }
+
+    fun setHighlightNote(id: Long, note: String?) {
+        viewModelScope.launch {
+            highlightDao.setNote(id, note)
+        }
+    }
+
+    fun deleteHighlight(id: Long) {
+        viewModelScope.launch {
+            highlightDao.deleteById(id)
+        }
+    }
 
     // ignores a place already saved, e.g. from a quick double tap
     fun addBookmark(location: ReaderLocation, snippet: String) {
@@ -163,6 +304,8 @@ class ReaderScreenViewModel(
         if (currentBookId == bookId && _uiState !is ReaderScreenUiState.Error) return
         currentBookId = bookId
         linkHistory.clear()
+        searchJob?.cancel()
+        searchState = SearchUiState()
         loadJob?.cancel()
         _uiState = ReaderScreenUiState.Loading
 
@@ -179,6 +322,7 @@ class ReaderScreenViewModel(
                 }
 
                 bookSession = session
+                chapterTexts.clear()
                 openBookHash.value = session.contentHash
 
                 // the book id is the file uri, which is also the key of the books table
@@ -281,13 +425,19 @@ class ReaderScreenViewModel(
 
     // go to another chapter by index, optionally scrolling to a fragment
     // [progress] is where in the chapter to start (0.0 = top, 1.0 = bottom); a fragment wins over it
-    fun goToChapter(index: Int, fragment: String? = null, progress: Double = 0.0) {
+    fun goToChapter(
+        index: Int,
+        fragment: String? = null,
+        progress: Double = 0.0,
+        search: SearchTarget? = null,
+    ) {
         val current = _uiState as? ReaderScreenUiState.Success ?: return
         val spineSize = current.bookSession.book.spine.size
         if (index in 0 until spineSize) {
             _uiState = current.copy(
                 currentChapterIndex = index,
                 pendingFragment = fragment,
+                pendingSearch = search,
                 initialProgress = progress,
                 navigationId = current.navigationId + 1,
             )
