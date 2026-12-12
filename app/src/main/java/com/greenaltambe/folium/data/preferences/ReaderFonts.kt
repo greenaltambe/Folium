@@ -1,18 +1,19 @@
 package com.greenaltambe.folium.data.preferences
 
 data class FontFaceSpec(
-    val assetPath: String, // relative to assets/, e.g. "fonts/lora/Lora-Variable.ttf"
+    val path: String, // under assets/, e.g. "fonts/lora/Lora-Variable.ttf"; a file name if imported
     val weight: String,    // "400 700" for a variable font, "400" or "700" for a static one
     val style: String,     // "normal" or "italic"
+    val imported: Boolean = false, // added by the user, not bundled
 )
 
-/** A bundled font: the CSS family name plus the files that make it up. */
+/** A font: the CSS family name plus the files that make it up. */
 data class ReaderFont(
     val cssName: String,
     val faces: List<FontFaceSpec>,
 )
 
-/** The fonts bundled in assets/fonts. A font picker can list [all] directly. */
+/** The fonts bundled in assets/fonts ([all]), and the ones the user added ([imported]). */
 object ReaderFonts {
     private fun variable(dir: String, base: String, weight: String) = listOf(
         FontFaceSpec("fonts/$dir/$base-Variable.ttf", weight, "normal"),
@@ -35,5 +36,10 @@ object ReaderFonts {
         ),
     )
 
-    fun find(cssName: String?): ReaderFont? = all.firstOrNull { it.cssName == cssName }
+    /** Kept up to date by [FontRepository]. */
+    @Volatile
+    var imported: List<ReaderFont> = emptyList()
+
+    fun find(cssName: String?): ReaderFont? =
+        all.firstOrNull { it.cssName == cssName } ?: imported.firstOrNull { it.cssName == cssName }
 }

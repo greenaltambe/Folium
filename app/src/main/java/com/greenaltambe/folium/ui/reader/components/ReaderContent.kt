@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.data.preferences.ReaderFont
+import java.io.File
 import com.greenaltambe.folium.data.parser.SearchOptions
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.mutableIntStateOf
@@ -117,6 +119,9 @@ fun ReaderContent(
     onIncreaseFontClicked: () -> Unit,
     onDecreaseFontClicked: () -> Unit,
     onFontFamilySelected: (String?) -> Unit,
+    importedFonts: List<ReaderFont>,
+    onImportFonts: (List<Uri>) -> Unit,
+    onDeleteFont: (ReaderFont) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -151,6 +156,8 @@ fun ReaderContent(
     val clipboard = LocalClipboardManager.current
     var footnote by remember { mutableStateOf<Footnote?>(null) }
     var showFootnote by remember { mutableStateOf(false) } // the text is kept while it closes
+    var imageUrl by remember { mutableStateOf<String?>(null) }
+    var showImage by remember { mutableStateOf(false) } // the url is kept while it closes
     var draft by remember { mutableStateOf<ThemeDraft?>(null) } // the theme being edited, if any
 
     // while editing, the page and the bars show the draft instead of the saved theme
@@ -234,6 +241,12 @@ fun ReaderContent(
         WebViewAssetLoader.Builder().addPathHandler("/book/", BookPathHandler(bookSession))
             .addPathHandler(
                 "/assets/", WebViewAssetLoader.AssetsPathHandler(context)
+            )
+            .addPathHandler(
+                "/userfonts/",
+                WebViewAssetLoader.InternalStoragePathHandler(
+                    context, File(context.filesDir, "fonts").apply { mkdirs() }
+                )
             ).build()
     }
 
@@ -337,6 +350,10 @@ fun ReaderContent(
                             onAddHighlight(chapterIndex, start, end, text) { openHighlight(it, lower) }
                         },
                         onHighlightTapped = ::openHighlight,
+                        onImageTapped = {
+                            imageUrl = it
+                            showImage = true
+                        },
                         bridgeState = pageState,
                         onPositionChanged = { position = it },
                         chapterUrl = chapterUrl,
@@ -461,6 +478,14 @@ fun ReaderContent(
                     }
                 }
 
+                ReaderImageViewer(
+                    visible = showImage,
+                    url = imageUrl,
+                    bookSession = bookSession,
+                    background = shownPreferences.backgroundColor?.let { Color(it) } ?: Color.White,
+                    onDismiss = { showImage = false },
+                )
+
                 ReaderNotePopup(
                     visible = showFootnote,
                     note = footnote,
@@ -518,6 +543,9 @@ fun ReaderContent(
                     onDecreaseFontClicked = onDecreaseFontClicked,
                     onIncreaseFontClicked = onIncreaseFontClicked,
                     onFontFamilySelected = onFontFamilySelected,
+                    importedFonts = importedFonts,
+                    onImportFonts = onImportFonts,
+                    onDeleteFont = onDeleteFont,
                     onThemeModeSelected = onThemeModeSelected,
                     onThemeSelected = onThemeSelected,
                     onThemeDeleted = onThemeDeleted,
@@ -569,7 +597,14 @@ fun ReaderContent(
                 AnimatedVisibility(
                     visible = showChrome && draft == null,
                     modifier = Modifier.align(Alignment.TopCenter),
-                    enter = slideInVertically { -it } + fadeIn(),
+                    // bounces in from above like the toolbar from below. No fade on the way in:
+                    // a fading layer would cut off what the bar draws above itself
+                    enter = slideInVertically(
+                        spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        )
+                    ) { -it },
                     exit = slideOutVertically { -it } + fadeOut()) {
                     ReaderScreenTopBar(
                         title = title,

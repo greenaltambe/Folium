@@ -7,6 +7,7 @@ package com.greenaltambe.folium.data.preferences
 data class ReaderPreferences(
     val fontScale: Int = 100,
     val fontFamily: String? = null,
+    val fontWeight: Int? = null, // of ordinary text; bold stays bolder than this
     // the two colours are not stored: the reader fills them in from the active theme
     val textColor: Int? = null,
     val backgroundColor: Int? = null,
@@ -14,6 +15,11 @@ data class ReaderPreferences(
     val lightThemeId: String = ReaderThemes.PUBLISHER_ID,
     val darkThemeId: String = ReaderThemes.DARK_ID,
     val lineHeight: Double? = null,
+    // extra styles for all the text; off leaves the book's own
+    val italic: Boolean = false,
+    val underline: Boolean = false,
+    val textShadow: Boolean = false,
+    val letterSpacing: Double? = null, // extra space between letters, in em
     val paragraphSpacing: Double? = null,
     val firstLineIndent: Double? = null,
     val justify: Boolean? = null,

@@ -35,7 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -147,21 +146,36 @@ fun ReaderThemeEditor(
                     }
                 }
 
-                LabelledSlider("Warmth", warmth, -1f..1f) {
+                // each track shows what its slider does
+                GradientSlider(
+                    label = "Warmth",
+                    value = warmth,
+                    range = -1f..1f,
+                    // stronger than the real tints, which are too faint to tell apart here
+                    track = listOf(Color(0xFF6FA8DC), Color(0xFFBDBDBD), Color(0xFFF2B45A)),
+                ) {
                     warmth = it
                     applySliders()
                 }
-                LabelledSlider("Lightness", lightness, 0f..1f) {
+                GradientSlider(
+                    label = "Lightness",
+                    value = lightness,
+                    range = 0f..1f,
+                    // the actual backgrounds, at the chosen warmth
+                    track = List(5) { Color(backgroundFor(warmth, it / 4f, darkRange)) },
+                ) {
                     lightness = it
                     applySliders()
                 }
                 // the readability score sits with the slider that controls it;
                 // only the ink changes here, so a hand picked background survives
                 val ratio = contrastOf(draft.text, draft.background)
-                LabelledSlider(
+                GradientSlider(
                     label = "Ink contrast",
                     value = contrast,
                     range = 4.5f..15f,
+                    // the actual text colours, from faintest to strongest
+                    track = List(4) { Color(inkFor(draft.background, 4.5f + it * 3.5f)) },
                     note = "%.1f:1 · %s".format(ratio, if (ratio < 4.5f) "Hard to read" else "Comfortable"),
                     warn = ratio < 4.5f,
                 ) {
@@ -185,41 +199,6 @@ fun ReaderThemeEditor(
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun LabelledSlider(
-    label: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    note: String? = null, // shown opposite the label
-    warn: Boolean = false,
-    onFinished: (() -> Unit)? = null, // the finger lifted
-    onChange: (Float) -> Unit,
-) {
-    Column {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.weight(1f),
-            )
-            if (note != null) {
-                Text(
-                    text = note,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (warn) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Slider(
-            value = value,
-            onValueChange = onChange,
-            onValueChangeFinished = onFinished,
-            valueRange = range,
-        )
     }
 }
 

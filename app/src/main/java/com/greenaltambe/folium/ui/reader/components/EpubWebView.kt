@@ -93,6 +93,7 @@ internal fun EpubWebView(
     highlightColors: List<Int> = HighlightColors.defaults,
     onHighlightSelection: (start: Int, end: Int, text: String, lower: Boolean) -> Unit = { _, _, _, _ -> },
     onHighlightTapped: (id: Long, lower: Boolean) -> Unit = { _, _ -> },
+    onImageTapped: (url: String) -> Unit = {},
     // optional: only needed if something wants to draw feedback while the user pulls
     onEdgePullStateChanged: (EdgePullState) -> Unit = {},
 ) {
@@ -105,6 +106,7 @@ internal fun EpubWebView(
     val latestHighlightColors by rememberUpdatedState(highlightColors)
     val latestOnHighlightSelection by rememberUpdatedState(onHighlightSelection)
     val latestOnHighlightTapped by rememberUpdatedState(onHighlightTapped)
+    val latestOnImageTapped by rememberUpdatedState(onImageTapped)
     val latestFragment by rememberUpdatedState(pendingFragment)
     val latestSearch by rememberUpdatedState(pendingSearch)
     val latestProgress by rememberUpdatedState(initialProgress)
@@ -250,7 +252,11 @@ internal fun EpubWebView(
                                 buildHighlightAtScript(e.x / density, e.y / density)
                             ) { result ->
                                 val id = result?.toLongOrNull()
+                                // a picture's address arrives as a quoted json string
+                                val picture = result?.takeIf { it.startsWith("\"") }
+                                    ?.let { JSONArray("[$it]").getString(0) }
                                 if (id != null) latestOnHighlightTapped(id, e.y > height / 2)
+                                else if (picture != null) latestOnImageTapped(picture)
                                 else latestOnToggleChrome()
                             }
 

@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader
 
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
 import android.util.Log
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -81,6 +83,8 @@ fun ReaderScreen(
             val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
             val highlights by viewModel.highlights.collectAsStateWithLifecycle()
             val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
+            val importedFonts by viewModel.importedFonts.collectAsStateWithLifecycle()
+            val context = LocalContext.current
             val highlightColors by viewModel.highlightColors.collectAsStateWithLifecycle()
             ReaderContent(
                 bookSession = state.bookSession,
@@ -150,6 +154,16 @@ fun ReaderScreen(
                 onIncreaseFontClicked = { viewModel.increaseFontScale() },
                 onDecreaseFontClicked = { viewModel.decreaseFontScale() },
                 onFontFamilySelected = { viewModel.setFontFamily(it) },
+                importedFonts = importedFonts,
+                onImportFonts = { uris ->
+                    viewModel.importFonts(uris) { failed ->
+                        if (failed > 0) {
+                            val message = "Couldn't add $failed of ${uris.size}: use .ttf or .otf fonts"
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
+                onDeleteFont = { viewModel.deleteFont(it) },
                 onSaveProgress = { viewModel.saveProgress(it) },
                 onInternalLinkClicked = { href, fragment ->
                     viewModel.goToChapter(href, fragment)

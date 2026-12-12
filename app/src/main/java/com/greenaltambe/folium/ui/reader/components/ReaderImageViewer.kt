@@ -1,0 +1,146 @@
+package com.greenaltambe.folium.ui.reader.components
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import coil3.compose.AsyncImage
+import com.greenaltambe.folium.data.parser.BookSession
+import com.greenaltambe.folium.ui.reader.BookPathHandler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val MAX_ZOOM = 6f
+
+/**
+ * A picture from the book, full screen: pinch or double tap to zoom, drag to move around.
+ *
+ * @param url the picture's address on the page
+ * @param background the page colour, so drawings on a clear background stay visible
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun ReaderImageViewer(
+    visible: Boolean,
+    url: String?,
+    bookSession: BookSession,
+    background: Color,
+    onDismiss: () -> Unit,
+) {
+    if (visible) BackHandler(onBack = onDismiss)
+
+    AnimatedVisibility(
+        visible = visible,
+        modifier = Modifier.zIndex(2f),
+        enter = fadeIn() + scaleIn(
+            spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow), initialScale = 0.85f
+        ),
+        exit = fadeOut() + scaleOut(targetScale = 0.9f),
+    ) {
+        // the same bytes the page was served
+        val bytes by produceState<ByteArray?>(null, url) {
+            value = withContext(Dispatchers.IO) {
+                url?.substringAfter("/book/")
+                    ?.let { BookPathHandler(bookSession).handle(it) }
+                    ?.data?.readBytes()
+            }
+        }
+        var scale by remember { mutableFloatStateOf(1f) }
+        var offset by remember { mutableStateOf(Offset.Zero) }
+        val scope = rememberCoroutineScope()
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(background)
+                .clipToBounds()
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        scale = (scale * zoom).coerceIn(1f, MAX_ZOOM)
+                        // no further than the picture's own edges
+                        val x = size.width * (scale - 1) / 2
+                        val y = size.height * (scale - 1) / 2
+                        val moved = offset + pan
+                        offset = Offset(moved.x.coerceIn(-x, x), moved.y.coerceIn(-y, y))
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            val from = scale
+                            val start = offset
+                            val to = if (scale > 1f) 1f else 2.5f
+                            scope.launch {
+                                animate(0f, 1f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { t, _ ->
+                                    scale = from + (to - from) * t
+                                    offset = start * (1 - t)
+                                }
+                            }
+                        }
+                    )
+                },
+        ) {
+            AsyncImage(
+                model = bytes,
+                contentDescription = "Picture from the book",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    },
+            )
+            FilledTonalIconButton(
+                onClick = onDismiss,
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
+                    .padding(16.dp),
+            ) {
+                Icon(Icons.Default.Close, contentDescription = "Close picture")
+            }
+        }
+    }
+}

@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.border
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.ui.graphics.Brush
@@ -129,23 +131,41 @@ internal fun HighlightColorEditor(
 
 // a slider over a gradient: the slider's own track is made see-through
 @Composable
-private fun GradientSlider(
+internal fun GradientSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     track: List<Color>,
-    onFinished: () -> Unit,
+    note: String? = null, // shown opposite the label
+    warn: Boolean = false,
+    onFinished: () -> Unit = {},
     onChange: (Float) -> Unit,
 ) {
     Column {
-        Text(text = label, style = MaterialTheme.typography.labelMedium)
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.weight(1f),
+            )
+            if (note != null) {
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (warn) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Box(contentAlignment = Alignment.Center) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(16.dp)
                     .clip(CircleShape)
-                    .background(Brush.horizontalGradient(track)),
+                    .background(Brush.horizontalGradient(track))
+                    // so a track in the panel's own colour can still be seen
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
             )
             Slider(
                 value = value,

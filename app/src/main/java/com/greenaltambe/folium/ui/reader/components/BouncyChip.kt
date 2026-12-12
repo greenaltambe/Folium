@@ -33,6 +33,7 @@ internal fun BouncyChip(
     pressedScale: Float = 0.9f,
     contentAlignment: Alignment = Alignment.Center,
     horizontalPadding: Dp = 20.dp,
+    minHeight: Dp = 56.dp,
     content: @Composable () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -73,13 +74,13 @@ internal fun BouncyChip(
         color = container,
         contentColor = contentColor,
         modifier = modifier
-            .heightIn(min = 56.dp) // grows for long chapter titles
+            .heightIn(min = minHeight) // grows for long chapter titles
             .scale(scale),
     ) {
         Box(
             contentAlignment = contentAlignment,
             modifier = Modifier
-                .heightIn(min = 56.dp)
+                .heightIn(min = minHeight)
                 .padding(horizontal = horizontalPadding),
         ) {
             content()

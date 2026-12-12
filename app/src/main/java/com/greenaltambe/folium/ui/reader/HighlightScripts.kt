@@ -69,13 +69,27 @@ fun buildReadSelectionScript(): String {
     """.trimIndent()
 }
 
-/** The id of the highlight at a point (in CSS pixels), or null. */
+/**
+ * What was tapped at a point (in CSS pixels): a highlight's id, a picture's address, or null.
+ * Small pictures are ornaments, linked ones are followed, and SVG files cannot be shown enlarged.
+ */
 fun buildHighlightAtScript(x: Float, y: Float): String {
     return """
         (function() {
             const element = document.elementFromPoint($x, $y);
             const mark = element && element.closest('mark[data-folium-highlight]');
-            return mark ? Number(mark.getAttribute('data-folium-highlight')) : null;
+            if (mark) return Number(mark.getAttribute('data-folium-highlight'));
+
+            const picture = element && element.closest('img, image');
+            if (!picture || picture.closest('a[href]')) return null;
+            const box = picture.getBoundingClientRect();
+            if (box.width < 64 || box.height < 64) return null;
+            // <img src>, or <image href> inside an svg (often the cover)
+            const source = picture.currentSrc || picture.getAttribute('href') ||
+                picture.getAttribute('xlink:href');
+            if (!source) return null;
+            const address = new URL(source, location.href).href;
+            return /\.svg(\?|#|$)/i.test(address) || !address.includes('/book/') ? null : address;
         })();
     """.trimIndent()
 }

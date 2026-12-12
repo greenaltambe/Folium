@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader
 
+import android.net.Uri
 import com.greenaltambe.folium.data.preferences.ReaderFonts
 import com.greenaltambe.folium.data.preferences.ReaderPreferences
 import org.json.JSONObject
@@ -29,15 +30,16 @@ private fun Int.isLightColor(): Boolean {
 fun buildReaderCss(preferences: ReaderPreferences): String {
     return buildString {
 
-        // Register @font-face rules, only for the selected bundled font.
-        // The files are served from app assets via the /assets/ path handler.
+        // Register @font-face rules, only for the selected font. Bundled files are served from
+        // the app's assets (/assets/), imported ones from its storage (/userfonts/).
         ReaderFonts.find(preferences.fontFamily)?.faces?.forEach { face ->
+            val source =
+                if (face.imported) "userfonts/${Uri.encode(face.path)}" else "assets/${face.path}"
             appendLine(
                 """
                 @font-face {
                     font-family: '${preferences.fontFamily}';
-                    src: url('https://appassets.androidplatform.net/assets/${face.assetPath}')
-                         format('truetype');
+                    src: url('https://appassets.androidplatform.net/$source');
                     font-weight: ${face.weight};
                     font-style: ${face.style};
                     font-display: swap;
@@ -112,12 +114,54 @@ fun buildReaderCss(preferences: ReaderPreferences): String {
             )
         }
 
+        // Font weight override. The injection script marks the book's bold text, which is kept
+        // heavier than the rest. Highlight and search marks inherit from the text around them.
+        preferences.fontWeight?.let { weight ->
+            appendLine(
+                """
+                body, body *:not([data-folium-bold]):not(mark) {
+                    font-weight: $weight !important;
+                }
+                [data-folium-bold] {
+                    font-weight: ${(weight + 300).coerceAtMost(900)} !important;
+                }
+                """.trimIndent()
+            )
+        }
+
+        // Extra styles for all the text
+        if (preferences.italic) {
+            appendLine("body, body * { font-style: italic !important; }")
+        }
+        if (preferences.underline) {
+            // on the body alone: the line carries through to the text inside it
+            appendLine("body { text-decoration: underline !important; }")
+        }
+        if (preferences.textShadow) {
+            // a faded copy of each element's own colour, so it shows on light and dark pages
+            appendLine(
+                "body, body * { text-shadow: 0.05em 0.07em 0.1em " +
+                        "color-mix(in srgb, currentColor 45%, transparent) !important; }"
+            )
+        }
+
         // Line height override
         preferences.lineHeight?.let { height ->
             appendLine(
                 """
                 body, body * {
                     line-height: $height !important;
+                }
+                """.trimIndent()
+            )
+        }
+
+        // Letter spacing
+        preferences.letterSpacing?.let { spacing ->
+            appendLine(
+                """
+                body, body * {
+                    letter-spacing: ${spacing}em !important;
                 }
                 """.trimIndent()
             )
@@ -245,6 +289,13 @@ fun buildStyleInjectionScript(css: String, languageTag: String): String {
                 document.querySelectorAll('p, div, li').forEach(function(element) {
                     if (/center|right|end/.test(getComputedStyle(element).textAlign)) {
                         element.setAttribute('data-folium-align', '');
+                    }
+                });
+
+                // and which text it makes bold, so a chosen weight does not flatten it
+                document.querySelectorAll('body *').forEach(function(element) {
+                    if (parseInt(getComputedStyle(element).fontWeight, 10) >= 600) {
+                        element.setAttribute('data-folium-bold', '');
                     }
                 });
 

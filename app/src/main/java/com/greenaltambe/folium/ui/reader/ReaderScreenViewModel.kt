@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.reader
 
+import com.greenaltambe.folium.data.preferences.ReaderFont
+import com.greenaltambe.folium.data.preferences.FontRepository
+import android.net.Uri
 import com.greenaltambe.folium.data.parser.anchorPosition
 import kotlinx.coroutines.coroutineScope
 import java.util.concurrent.ConcurrentHashMap
@@ -83,6 +86,7 @@ class ReaderScreenViewModel(
     private val readingProgressRepository: ReadingProgressRepository,
     private val bookRepository: BookRepository,
     private val readerThemeRepository: ReaderThemeRepository,
+    private val fontRepository: FontRepository,
     private val bookmarkDao: BookmarkDao,
     private val highlightDao: HighlightDao,
 ) : ViewModel() {
@@ -115,6 +119,7 @@ class ReaderScreenViewModel(
                     readingProgressRepository = container.readingProgressRepository,
                     bookRepository = container.bookRepository,
                     readerThemeRepository = container.readerThemeRepository,
+                    fontRepository = container.fontRepository,
                     bookmarkDao = container.bookmarkDao,
                     highlightDao = container.highlightDao,
                 )
@@ -503,6 +508,23 @@ class ReaderScreenViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = ReaderThemes.builtIn
     )
+
+    // fonts the user has added
+    val importedFonts: StateFlow<List<ReaderFont>> = fontRepository.fonts
+
+    fun importFonts(uris: List<Uri>, onDone: (failed: Int) -> Unit) {
+        viewModelScope.launch { onDone(fontRepository.import(uris)) }
+    }
+
+    fun deleteFont(font: ReaderFont) {
+        viewModelScope.launch {
+            // the page goes back to the book's own font before the files go
+            if (preferences.value.fontFamily == font.cssName) {
+                readerPreferencesRepository.setFontFamily(null)
+            }
+            fontRepository.delete(font)
+        }
+    }
 
     // saves the theme and puts it in the given slot; [showMode] switches the reader so it is visible
     fun saveTheme(

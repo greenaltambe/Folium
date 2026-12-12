@@ -18,11 +18,16 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
     private companion object {
         val FONT_SCALE = intPreferencesKey("font_scale_percent")
         val FONT_FAMILY = stringPreferencesKey("font_family")
+        val FONT_WEIGHT = intPreferencesKey("font_weight")
+        val ITALIC = booleanPreferencesKey("italic")
+        val UNDERLINE = booleanPreferencesKey("underline")
+        val TEXT_SHADOW = booleanPreferencesKey("text_shadow")
         val BG_COLOR = intPreferencesKey("background_color") // old setting, only read to carry it over
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val LIGHT_THEME = stringPreferencesKey("light_theme_id")
         val DARK_THEME = stringPreferencesKey("dark_theme_id")
         val LINE_HEIGHT = doublePreferencesKey("line_height")
+        val LETTER_SPACING = doublePreferencesKey("letter_spacing_em")
         val PARA_SPACING = doublePreferencesKey("paragraph_spacing_em")
         val FIRST_INDENT = doublePreferencesKey("first_line_indent_em")
         val JUSTIFY = booleanPreferencesKey("justify")
@@ -55,11 +60,16 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
             ReaderPreferences(
                 fontScale = preferences[FONT_SCALE] ?: defaults.fontScale,
                 fontFamily = preferences[FONT_FAMILY] ?: defaults.fontFamily,
+                fontWeight = preferences[FONT_WEIGHT] ?: defaults.fontWeight,
+                italic = preferences[ITALIC] ?: defaults.italic,
+                underline = preferences[UNDERLINE] ?: defaults.underline,
+                textShadow = preferences[TEXT_SHADOW] ?: defaults.textShadow,
                 themeMode = ThemeMode.entries.firstOrNull { it.name == preferences[THEME_MODE] }
                     ?: oldMode,
                 lightThemeId = preferences[LIGHT_THEME] ?: oldLightTheme,
                 darkThemeId = preferences[DARK_THEME] ?: defaults.darkThemeId,
                 lineHeight = preferences[LINE_HEIGHT] ?: defaults.lineHeight,
+                letterSpacing = preferences[LETTER_SPACING] ?: defaults.letterSpacing,
                 paragraphSpacing = preferences[PARA_SPACING] ?: defaults.paragraphSpacing,
                 firstLineIndent = preferences[FIRST_INDENT] ?: defaults.firstLineIndent,
                 justify = preferences[JUSTIFY] ?: defaults.justify,
@@ -128,7 +138,12 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
             fun <T> put(key: Preferences.Key<T>, value: T?) {
                 if (value == null) preferences.remove(key) else preferences[key] = value
             }
+            put(FONT_WEIGHT, layout.fontWeight)
+            put(ITALIC, layout.italic.takeIf { it })
+            put(UNDERLINE, layout.underline.takeIf { it })
+            put(TEXT_SHADOW, layout.textShadow.takeIf { it })
             put(LINE_HEIGHT, layout.lineHeight)
+            put(LETTER_SPACING, layout.letterSpacing)
             put(PARA_SPACING, layout.paragraphSpacing)
             put(FIRST_INDENT, layout.firstLineIndent)
             put(JUSTIFY, layout.justify)

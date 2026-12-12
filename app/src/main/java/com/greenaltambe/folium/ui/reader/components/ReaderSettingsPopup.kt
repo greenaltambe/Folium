@@ -1,5 +1,64 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.data.preferences.ReaderFont
+import androidx.compose.runtime.key
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import java.io.File
+import android.graphics.Typeface
+import android.net.Uri
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.filled.FormatIndentIncrease
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Margin
+import androidx.compose.material.icons.filled.FormatAlignJustify
+import androidx.compose.material.icons.filled.Height
+import androidx.compose.material.icons.filled.SpaceBar
+import androidx.compose.material.icons.filled.FormatLineSpacing
+import androidx.compose.material.icons.filled.FontDownload
+import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.FormatUnderlined
+import androidx.compose.material.icons.filled.FormatItalic
+import androidx.compose.material.icons.filled.FormatBold
+import androidx.compose.material.icons.filled.LineWeight
+import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.TextFields
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -30,7 +89,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.remember
@@ -50,8 +108,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.TextDecrease
-import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,6 +131,9 @@ fun ReaderSettingsPopup(
     onDecreaseFontClicked: () -> Unit,
     onIncreaseFontClicked: () -> Unit,
     onFontFamilySelected: (String?) -> Unit,
+    importedFonts: List<ReaderFont>,
+    onImportFonts: (List<Uri>) -> Unit,
+    onDeleteFont: (ReaderFont) -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
     onThemeSelected: (darkSlot: Boolean, id: String) -> Unit,
     onThemeDeleted: (String) -> Unit,
@@ -85,7 +144,6 @@ fun ReaderSettingsPopup(
 ) {
     // kept outside the popup so it reopens on the tab last used
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("Text", "Layout", "Page")
 
     // lightly dimmed, so theme changes can still be judged on the page behind
     ReaderSheet(
@@ -97,99 +155,72 @@ fun ReaderSettingsPopup(
     ) {
         Column {
             SlidingTabs(
-                titles = tabs,
+                titles = listOf("Text", "Layout", "Theme"),
+                icons = listOf(Icons.Default.TextFields, Icons.Default.Tune, Icons.Default.Palette),
                 selected = tab,
                 onSelected = { tab = it },
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
 
-            // each tab scrolls on its own and starts at its top
-            key(tab) {
+            // the tabs slide past each other, in the direction of the one picked
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    val towards = if (targetState > initialState) 1 else -1
+                    val slide = spring(
+                        Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow,
+                        IntOffset.VisibilityThreshold,
+                    )
+                    (slideInHorizontally(slide) { it / 3 * towards } + fadeIn()) togetherWith
+                            (slideOutHorizontally(slide) { -it / 3 * towards } + fadeOut())
+                },
+                label = "tab",
+            ) { shown ->
+                // each tab scrolls on its own and starts at its top
                 Column(
-                    // groups are separate cards with a gap between them
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
+                        .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .padding(16.dp),
                 ) {
-                    when (tab) {
-                        // the letters themselves
+                    when (shown) {
                         0 -> {
-                            // text size: smaller / current / bigger
-                            SettingsGroup(title = "Text size") {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    BouncyChip(onClick = onDecreaseFontClicked, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Default.TextDecrease, contentDescription = "Decrease Font Size")
-                                    }
-                                    Text(
-                                        text = "${preferences.fontScale}%",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.width(64.dp),
-                                    )
-                                    BouncyChip(onClick = onIncreaseFontClicked, modifier = Modifier.weight(1f)) {
-                                        Icon(Icons.Default.TextIncrease, contentDescription = "Increase Font Size")
-                                    }
-                                }
-                            }
-
-                            // font: one big chip each, written in its own typeface; null = the book's own font
-                            SettingsGroup(title = "Font") {
-                                val assets = LocalContext.current.assets
-                                val typefaces = remember(assets) {
-                                    ReaderFonts.all.associate { font ->
-                                        // the first face of each bundled font is the upright one
-                                        font.cssName to FontFamily(Font(font.faces.first().assetPath, assets))
-                                    }
-                                }
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    BouncyChip(
-                                        selected = preferences.fontFamily == null,
-                                        onClick = { onFontFamilySelected(null) },
-                                    ) {
-                                        ChipLabel("Publisher default")
-                                    }
-                                    ReaderFonts.all.forEach { font ->
-                                        BouncyChip(
-                                            selected = preferences.fontFamily == font.cssName,
-                                            onClick = { onFontFamilySelected(font.cssName) },
-                                        ) {
-                                            ChipLabel(font.cssName, typefaces[font.cssName])
-                                        }
-                                    }
-                                }
-                            }
+                            SizeAndStyle(
+                                preferences, onDecreaseFontClicked, onIncreaseFontClicked,
+                                onLayoutChanged,
+                            )
+                            FontGroup(preferences.fontFamily, onFontFamilySelected)
+                            YourFontsGroup(
+                                preferences.fontFamily, importedFonts, onFontFamilySelected,
+                                onImportFonts, onDeleteFont,
+                            )
                         }
-                        // how the text is arranged
-                        1 -> TextLayoutGroups(preferences, onLayoutChanged)
-                        // the page around it
+
+                        1 -> {
+                            SpacingGroup(preferences, onLayoutChanged)
+                            AlignmentGroup(preferences, onLayoutChanged)
+                            MarginGroup(preferences, onLayoutChanged)
+                        }
+
                         else -> {
                             // which slot is in use: fixed light, fixed dark, or following the phone
-                            SettingsGroup(title = "Mode") {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    ThemeMode.entries.forEach { mode ->
-                                        BouncyChip(
-                                            selected = preferences.themeMode == mode,
-                                            onClick = { onThemeModeSelected(mode) },
-                                            modifier = Modifier.weight(1f),
-                                            horizontalPadding = 4.dp,
-                                        ) {
-                                            ChipLabel(mode.name.lowercase().replaceFirstChar { it.uppercase() })
+                            SettingsGroup(title = "Mode", icon = Icons.Default.Contrast) {
+                                SlidingTabs(
+                                    titles = ThemeMode.entries.map { mode ->
+                                        mode.name.lowercase().replaceFirstChar { it.uppercase() }
+                                    },
+                                    icons = ThemeMode.entries.map { mode ->
+                                        when (mode) {
+                                            ThemeMode.LIGHT -> Icons.Default.LightMode
+                                            ThemeMode.SYSTEM -> Icons.Default.PhoneAndroid
+                                            ThemeMode.DARK -> Icons.Default.DarkMode
                                         }
-                                    }
-                                }
+                                    },
+                                    selected = preferences.themeMode.ordinal,
+                                    onSelected = { onThemeModeSelected(ThemeMode.entries[it]) },
+                                )
                             }
-
                             ThemeGroup(
                                 preferences = preferences,
                                 themes = themes,
@@ -198,8 +229,6 @@ fun ReaderSettingsPopup(
                                 onThemeDeleted = onThemeDeleted,
                                 onEditTheme = onEditTheme,
                             )
-
-                            MarginGroup(preferences, onLayoutChanged)
                         }
                     }
                 }
@@ -208,18 +237,20 @@ fun ReaderSettingsPopup(
     }
 }
 
-// Tabs as one rounded track with a filled pill that slides to the selected title
+// Tabs as one rounded track with a filled pill that slides to the selected title.
+// Also used to pick one of a few values.
 @Composable
 internal fun SlidingTabs(
     titles: List<String>,
     selected: Int,
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    icons: List<ImageVector>? = null, // one per title
 ) {
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(48.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(4.dp),
@@ -260,54 +291,257 @@ internal fun SlidingTabs(
                             onClick = { onSelected(index) },
                         ),
                 ) {
-                    Text(text = title, color = color, style = MaterialTheme.typography.titleSmall)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (icons != null) {
+                            Icon(icons[index], null, tint = color, modifier = Modifier.size(18.dp))
+                        }
+                        Text(text = title, color = color, style = MaterialTheme.typography.titleSmall)
+                    }
                 }
             }
         }
     }
 }
 
-// Spacing and alignment cards. Every change hands back an updated copy of the preferences.
 @Composable
-private fun TextLayoutGroups(
+private fun SizeAndStyle(
+    preferences: ReaderPreferences,
+    onDecreaseSize: () -> Unit,
+    onIncreaseSize: () -> Unit,
+    onLayoutChanged: (ReaderPreferences) -> Unit,
+) {
+    SettingsGroup(title = "Text", icon = Icons.Default.TextFields) {
+        Stepper(
+            icon = Icons.Default.FormatSize,
+            label = "Size",
+            valueText = "${preferences.fontScale}%",
+            number = preferences.fontScale.toDouble(),
+            onDecrease = onDecreaseSize,
+            onIncrease = onIncreaseSize,
+        )
+
+        // from the book's own, the first tap steps from regular (400)
+        fun stepWeight(by: Int) = onLayoutChanged(
+            preferences.copy(
+                fontWeight = ((preferences.fontWeight ?: 400) + by).coerceIn(200, 900)
+            )
+        )
+        Stepper(
+            icon = Icons.Default.LineWeight,
+            label = "Weight",
+            valueText = preferences.fontWeight?.toString() ?: "Default",
+            number = (preferences.fontWeight ?: 400).toDouble(),
+            onDecrease = { stepWeight(-50) },
+            onIncrease = { stepWeight(50) },
+            onReset = { onLayoutChanged(preferences.copy(fontWeight = null)) },
+        )
+
+        val bold = (preferences.fontWeight ?: 0) >= 700
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            StyleToggle(Icons.Default.FormatBold, "Bold", bold) {
+                // bold is a shortcut to the weight above
+                onLayoutChanged(preferences.copy(fontWeight = if (bold) null else 700))
+            }
+            StyleToggle(Icons.Default.FormatItalic, "Italic", preferences.italic) {
+                onLayoutChanged(preferences.copy(italic = !preferences.italic))
+            }
+            StyleToggle(Icons.Default.FormatUnderlined, "Underline", preferences.underline) {
+                onLayoutChanged(preferences.copy(underline = !preferences.underline))
+            }
+            StyleToggle(Icons.Default.BlurOn, "Shadow", preferences.textShadow) {
+                onLayoutChanged(preferences.copy(textShadow = !preferences.textShadow))
+            }
+        }
+    }
+}
+
+// An icon over its name, filled while on
+@Composable
+private fun RowScope.StyleToggle(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    BouncyChip(
+        selected = selected,
+        onClick = onClick,
+        modifier = Modifier.weight(1f),
+        horizontalPadding = 2.dp,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, contentDescription = null)
+            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
+    }
+}
+
+// Each font's name in its own typeface; null = the book's own font
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FontGroup(selected: String?, onSelected: (String?) -> Unit) {
+    val assets = LocalContext.current.assets
+    val typefaces = remember(assets) {
+        ReaderFonts.all.associate { font ->
+            // the first face of each bundled font is the upright one
+            font.cssName to FontFamily(Font(font.faces.first().path, assets))
+        }
+    }
+
+    SettingsGroup(title = "Font", icon = Icons.Default.FontDownload) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BouncyChip(
+                selected = selected == null,
+                onClick = { onSelected(null) },
+                horizontalPadding = 14.dp,
+                minHeight = 48.dp,
+            ) {
+                ChipLabel("Default")
+            }
+            ReaderFonts.all.forEach { font ->
+                BouncyChip(
+                    selected = selected == font.cssName,
+                    onClick = { onSelected(font.cssName) },
+                    horizontalPadding = 14.dp,
+                    minHeight = 48.dp,
+                ) {
+                    ChipLabel(font.cssName, typefaces[font.cssName])
+                }
+            }
+        }
+    }
+}
+
+// Fonts added from the phone: pick one, delete it, or add more
+@Composable
+private fun YourFontsGroup(
+    selected: String?,
+    fonts: List<ReaderFont>,
+    onSelected: (String?) -> Unit,
+    onImport: (List<Uri>) -> Unit,
+    onDelete: (ReaderFont) -> Unit,
+) {
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris -> if (uris.isNotEmpty()) onImport(uris) }
+    val directory = File(LocalContext.current.filesDir, "fonts")
+    // deleting takes a second tap
+    var confirming by remember { mutableStateOf<String?>(null) }
+
+    SettingsGroup(title = "Your fonts", icon = Icons.Default.FolderOpen) {
+        fonts.forEach { font ->
+            key(font.cssName, font.faces.size) {
+                val typeface = remember(font) {
+                    // a file the preview cannot read falls back to the usual typeface
+                    runCatching {
+                        FontFamily(Typeface.createFromFile(File(directory, font.faces.first().path)))
+                    }.getOrNull()
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BouncyChip(
+                        selected = selected == font.cssName,
+                        onClick = { onSelected(font.cssName) },
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                        horizontalPadding = 14.dp,
+                        minHeight = 48.dp,
+                    ) {
+                        ChipLabel(font.cssName, typeface)
+                    }
+                    if (confirming == font.cssName) {
+                        TextButton(onClick = { onDelete(font) }) { Text("Delete?") }
+                    } else {
+                        IconButton(onClick = { confirming = font.cssName }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete ${font.cssName}")
+                        }
+                    }
+                }
+            }
+        }
+
+        BouncyChip(
+            // many apps report font files as plain data, so any file can be picked and is checked
+            onClick = { picker.launch(arrayOf("*/*")) },
+            modifier = Modifier.fillMaxWidth(),
+            minHeight = 48.dp,
+        ) {
+            IconLabel(Icons.Default.Add, "Add .ttf or .otf files")
+        }
+    }
+}
+
+// Every change hands back an updated copy of the preferences
+@Composable
+private fun SpacingGroup(
     preferences: ReaderPreferences,
     onLayoutChanged: (ReaderPreferences) -> Unit,
 ) {
-    SettingsGroup(title = "Spacing") {
-        // for these, tapping the value goes back to the publisher's own style
+    SettingsGroup(title = "Spacing", icon = Icons.Default.FormatLineSpacing) {
+        // for these, tapping the value goes back to the book's own style
         OptionalStepper(
-            label = "Line height",
+            icon = Icons.Default.FormatLineSpacing,
+            label = "Lines",
             value = preferences.lineHeight,
             start = 1.4, step = 0.01, range = 1.0..2.4,
             onChange = { onLayoutChanged(preferences.copy(lineHeight = it)) },
         )
         OptionalStepper(
-            label = "Paragraph gap",
+            icon = Icons.Default.SpaceBar,
+            label = "Letters",
+            value = preferences.letterSpacing,
+            start = 0.01, step = 0.01, range = -0.05..0.3,
+            onChange = { onLayoutChanged(preferences.copy(letterSpacing = it)) },
+        )
+        OptionalStepper(
+            icon = Icons.Default.Height,
+            label = "Paragraphs",
             value = preferences.paragraphSpacing,
             start = 1.0, step = 0.01, range = 0.0..2.0,
             onChange = { onLayoutChanged(preferences.copy(paragraphSpacing = it)) },
         )
         OptionalStepper(
-            label = "First line indent",
+            icon = Icons.AutoMirrored.Filled.FormatIndentIncrease,
+            label = "Indent",
             value = preferences.firstLineIndent,
             start = 1.5, step = 0.01, range = 0.0..3.0,
             onChange = { onLayoutChanged(preferences.copy(firstLineIndent = it)) },
         )
     }
+}
 
-    SettingsGroup(title = "Alignment") {
-        ChoiceRow(
-            options = listOf("Default" to null, "Left" to false, "Justify" to true),
-            selected = preferences.justify,
-            onSelected = { onLayoutChanged(preferences.copy(justify = it)) },
+@Composable
+private fun AlignmentGroup(
+    preferences: ReaderPreferences,
+    onLayoutChanged: (ReaderPreferences) -> Unit,
+) {
+    SettingsGroup(title = "Alignment", icon = Icons.AutoMirrored.Filled.FormatAlignLeft) {
+        val alignments = listOf(null, false, true) // justify
+        SlidingTabs(
+            titles = listOf("Default", "Left", "Justify"),
+            icons = listOf(
+                Icons.AutoMirrored.Filled.MenuBook,
+                Icons.AutoMirrored.Filled.FormatAlignLeft,
+                Icons.Default.FormatAlignJustify,
+            ),
+            selected = alignments.indexOf(preferences.justify),
+            onSelected = { onLayoutChanged(preferences.copy(justify = alignments[it])) },
         )
-    }
 
-    SettingsGroup(title = "Hyphenation") {
-        ChoiceRow(
-            options = listOf("Default" to null, "Off" to false, "On" to true),
-            selected = preferences.hyphenate,
-            onSelected = { onLayoutChanged(preferences.copy(hyphenate = it)) },
+        Text("Hyphenation", style = MaterialTheme.typography.bodyMedium)
+        val hyphenation = listOf(null, false, true)
+        SlidingTabs(
+            titles = listOf("Default", "Off", "On"),
+            selected = hyphenation.indexOf(preferences.hyphenate),
+            onSelected = { onLayoutChanged(preferences.copy(hyphenate = hyphenation[it])) },
         )
         // the WebView misplaces the selection handles on hyphenated text: say so when it is on
         AnimatedVisibility(visible = preferences.hyphenate == true) {
@@ -320,7 +554,6 @@ private fun TextLayoutGroups(
             )
         }
     }
-
 }
 
 @Composable
@@ -328,18 +561,18 @@ private fun MarginGroup(
     preferences: ReaderPreferences,
     onLayoutChanged: (ReaderPreferences) -> Unit,
 ) {
-    SettingsGroup(title = "Margins") {
+    SettingsGroup(title = "Margins", icon = Icons.Default.Margin) {
         // tapping a value goes back to 16
-        MarginStepper("Left", preferences.marginLeft) {
+        MarginStepper(Icons.AutoMirrored.Filled.ArrowBack, "Left", preferences.marginLeft) {
             onLayoutChanged(preferences.copy(marginLeft = it))
         }
-        MarginStepper("Right", preferences.marginRight) {
+        MarginStepper(Icons.AutoMirrored.Filled.ArrowForward, "Right", preferences.marginRight) {
             onLayoutChanged(preferences.copy(marginRight = it))
         }
-        MarginStepper("Top", preferences.marginTop) {
+        MarginStepper(Icons.Default.ArrowUpward, "Top", preferences.marginTop) {
             onLayoutChanged(preferences.copy(marginTop = it))
         }
-        MarginStepper("Bottom", preferences.marginBottom) {
+        MarginStepper(Icons.Default.ArrowDownward, "Bottom", preferences.marginBottom) {
             onLayoutChanged(preferences.copy(marginBottom = it))
         }
     }
@@ -347,19 +580,22 @@ private fun MarginGroup(
 
 // A stepper for one margin, 1 at a time between 0 and 64
 @Composable
-private fun MarginStepper(label: String, value: Int, onChange: (Int) -> Unit) {
+private fun MarginStepper(icon: ImageVector, label: String, value: Int, onChange: (Int) -> Unit) {
     Stepper(
+        icon = icon,
         label = label,
         valueText = "$value",
+        number = value.toDouble(),
         onDecrease = { onChange((value - 1).coerceAtLeast(0)) },
         onIncrease = { onChange((value + 1).coerceAtMost(64)) },
         onReset = { onChange(16) },
     )
 }
 
-// A stepper for a setting that can be left to the publisher (null)
+// A stepper for a setting that can be left to the book (null)
 @Composable
 private fun OptionalStepper(
+    icon: ImageVector,
     label: String,
     value: Double?,
     start: Double,
@@ -372,53 +608,102 @@ private fun OptionalStepper(
         (((value?.plus(delta) ?: start).coerceIn(range) * 100).roundToInt()) / 100.0
 
     Stepper(
+        icon = icon,
         label = label,
-        valueText = value?.toString() ?: "Default",
+        valueText = value?.let { "%.2f".format(it) } ?: "Default",
+        number = value ?: start,
         onDecrease = { onChange(stepped(-step)) },
         onIncrease = { onChange(stepped(step)) },
         onReset = { onChange(null) },
     )
 }
 
-// label, then: minus / current value (tap to reset) / plus
+// One line: icon and name, then minus, the value (tap to reset) and plus
 @Composable
 private fun Stepper(
+    icon: ImageVector,
     label: String,
     valueText: String,
+    number: Double, // which way the value moved decides which way it rolls
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
-    onReset: () -> Unit,
+    onReset: (() -> Unit)? = null,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(text = label, style = MaterialTheme.typography.bodyMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            BouncyChip(onClick = onDecrease, modifier = Modifier.weight(1f)) { ChipLabel("−") }
-            BouncyChip(onClick = onReset, modifier = Modifier.weight(1.4f), horizontalPadding = 4.dp) {
-                ChipLabel(valueText)
-            }
-            BouncyChip(onClick = onIncrease, modifier = Modifier.weight(1f)) { ChipLabel("+") }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp),
+        )
+
+        RepeatingButton(Icons.Default.Remove, "Less $label", onDecrease)
+        AnimatedContent(
+            targetState = number to valueText,
+            transitionSpec = {
+                val up = if (targetState.first >= initialState.first) 1 else -1
+                (slideInVertically { it * up } + fadeIn()) togetherWith
+                        (slideOutVertically { -it * up } + fadeOut())
+            },
+            contentAlignment = Alignment.Center,
+            label = "value",
+            modifier = Modifier
+                .width(72.dp)
+                .clip(CircleShape)
+                .clickable(enabled = onReset != null, onClickLabel = "Reset") { onReset?.invoke() }
+                .padding(vertical = 12.dp),
+        ) { (_, text) ->
+            Text(
+                text = text,
+                style = MaterialTheme.typography.titleSmall,
+                textAlign = TextAlign.Center,
+                // the book's own value reads quieter than a chosen one
+                color = if (text == "Default") MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
+        RepeatingButton(Icons.Default.Add, "More $label", onIncrease)
     }
 }
 
-// A row of equal buttons where exactly one value is selected
+// A round button that changes shape when pressed, and keeps stepping while held
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ChoiceRow(
-    options: List<Pair<String, Boolean?>>,
-    selected: Boolean?,
-    onSelected: (Boolean?) -> Unit,
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        options.forEach { (label, value) ->
-            BouncyChip(
-                selected = selected == value,
-                onClick = { onSelected(value) },
-                modifier = Modifier.weight(1f),
-                horizontalPadding = 4.dp,
-            ) {
-                ChipLabel(label)
+private fun RepeatingButton(icon: ImageVector, description: String, onStep: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val step by rememberUpdatedState(onStep) // always steps from the newest value
+    var repeated by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pressed) {
+        if (pressed) {
+            repeated = false
+            delay(400)
+            while (true) {
+                repeated = true
+                step()
+                delay(120)
             }
         }
+    }
+
+    FilledTonalIconButton(
+        // after a hold, lifting the finger must not add one more step
+        onClick = { if (!repeated) step() },
+        shapes = IconButtonDefaults.shapes(),
+        interactionSource = interactionSource,
+        modifier = Modifier.size(44.dp),
+    ) {
+        Icon(icon, contentDescription = description)
     }
 }
 
@@ -444,7 +729,7 @@ private fun ThemeGroup(
 
     fun themeFor(id: String) = themes.firstOrNull { it.id == id } ?: ReaderThemes.find(id)
 
-    SettingsGroup(title = "Themes") {
+    SettingsGroup(title = "Colours", icon = Icons.Default.Palette) {
         // two previews, each painted in its own theme: they show what is assigned, and picking
         // one decides which of the two the list below changes
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -481,24 +766,39 @@ private fun ThemeGroup(
                 BouncyChip(
                     selected = theme.id == selectedId,
                     onClick = { onThemeSelected(darkSlot, theme.id) },
-                    horizontalPadding = 12.dp,
+                    horizontalPadding = 10.dp,
+                    minHeight = 48.dp,
                 ) {
                     ThemeLabel(theme)
                 }
             }
-            BouncyChip(onClick = { onEditTheme(null, darkSlot) }) { ChipLabel("+ New $slotName theme") }
+            BouncyChip(
+                onClick = { onEditTheme(null, darkSlot) },
+                horizontalPadding = 14.dp,
+                minHeight = 48.dp,
+            ) {
+                IconLabel(Icons.Default.Add, "New $slotName theme")
+            }
         }
 
-        if (custom != null) {
+        AnimatedVisibility(visible = custom != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                BouncyChip(onClick = { onEditTheme(custom, darkSlot) }, modifier = Modifier.weight(1f)) {
-                    ChipLabel("Edit")
+                BouncyChip(
+                    onClick = { custom?.let { onEditTheme(it, darkSlot) } },
+                    modifier = Modifier.weight(1f),
+                    minHeight = 48.dp,
+                ) {
+                    IconLabel(Icons.Default.Edit, "Edit")
                 }
                 BouncyChip(
-                    onClick = { if (confirmDelete) onThemeDeleted(custom.id) else confirmDelete = true },
+                    onClick = {
+                        if (confirmDelete) custom?.let { onThemeDeleted(it.id) }
+                        else confirmDelete = true
+                    },
                     modifier = Modifier.weight(1f),
+                    minHeight = 48.dp,
                 ) {
-                    ChipLabel(if (confirmDelete) "Tap to confirm" else "Delete")
+                    IconLabel(Icons.Default.Delete, if (confirmDelete) "Tap to confirm" else "Delete")
                 }
             }
         }
@@ -557,7 +857,7 @@ private fun ThemeLabel(theme: ReaderTheme) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(32.dp)
+                .size(28.dp)
                 .clip(CircleShape)
                 .background(theme.backgroundColor?.let { Color(it) } ?: MaterialTheme.colorScheme.surface)
                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
@@ -574,23 +874,48 @@ private fun ThemeLabel(theme: ReaderTheme) {
 
 // A titled card that keeps related controls together
 @Composable
-private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
+private fun SettingsGroup(title: String, icon: ImageVector, content: @Composable () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            // cards grow and shrink smoothly when something in them appears
+            modifier = Modifier
+                .animateContentSize()
+                .padding(16.dp),
         ) {
-            Text(text = title, style = MaterialTheme.typography.labelLarge)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(text = title, style = MaterialTheme.typography.titleSmall)
+            }
             content()
         }
     }
 }
 
 @Composable
+private fun IconLabel(icon: ImageVector, text: String) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(text = text, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+@Composable
 private fun ChipLabel(text: String, fontFamily: FontFamily? = null) {
-    Text(text = text, fontFamily = fontFamily, style = MaterialTheme.typography.titleMedium)
+    Text(text = text, fontFamily = fontFamily, style = MaterialTheme.typography.titleSmall)
 }

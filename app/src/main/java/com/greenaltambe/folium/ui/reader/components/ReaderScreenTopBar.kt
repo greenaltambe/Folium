@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.foundation.layout.Column
@@ -7,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -34,8 +36,14 @@ fun ReaderScreenTopBar(
     onBookmarkClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val barColor = MaterialTheme.colorScheme.surfaceContainer
     TopAppBar(
         modifier = modifier
+            // more of the bar above the screen's edge, so no gap opens when it bounces down
+            .drawBehind {
+                val extra = 64.dp.toPx()
+                drawRect(barColor, topLeft = Offset(0f, -extra), size = Size(size.width, extra))
+            }
             // room for the shadow, so it is not cut off while the bar fades in and out
             .padding(bottom = 12.dp)
             .shadow(
@@ -45,24 +53,28 @@ fun ReaderScreenTopBar(
                 spotColor = Color.Black.copy(alpha = 0.5f),
             ),
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
+            containerColor = barColor
         ),
+        // the same buttons as the bottom toolbar, so both bars respond alike
         navigationIcon = {
-            IconButton(onClick = onBackClicked) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            Box(modifier = Modifier.padding(start = 8.dp, end = 4.dp)) {
+                BouncyToolbarButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
+                    onClick = onBackClicked,
                 )
             }
         },
         actions = {
-            IconButton(onClick = onBookmarkClicked) {
-                // filled when this screen has a bookmark; tapping again removes it
-                Icon(
-                    imageVector = if (isBookmarked) Icons.Default.Bookmark
-                    else Icons.Default.BookmarkBorder,
+            Box(modifier = Modifier.padding(start = 4.dp, end = 8.dp)) {
+                // filled and wider when this screen has a bookmark; tapping again removes it
+                BouncyToolbarButton(
+                    icon = Icons.Default.BookmarkBorder,
+                    selectedIcon = Icons.Default.Bookmark,
                     contentDescription = if (isBookmarked) "Remove bookmark"
                     else "Bookmark this place",
+                    selected = isBookmarked,
+                    onClick = onBookmarkClicked,
                 )
             }
         },
