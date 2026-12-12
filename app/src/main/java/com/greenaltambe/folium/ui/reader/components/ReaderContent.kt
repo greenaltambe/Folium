@@ -1,5 +1,10 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.data.preferences.ReaderThemes
+import com.greenaltambe.folium.data.preferences.ReaderTheme
+import com.greenaltambe.folium.ui.theme.FoliumTheme
+import com.greenaltambe.folium.data.preferences.ThemeMode
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.setValue
@@ -54,7 +59,12 @@ fun ReaderContent(
     onNextButtonClicked: () -> Unit,
     onInternalLinkClicked: (String, String?) -> Unit,
     onSaveProgress: (ReaderLocation) -> Unit,
-    onThemeSelected: (Boolean) -> Unit,
+    useDarkTheme: Boolean,
+    themes: List<ReaderTheme>,
+    onThemeModeSelected: (ThemeMode) -> Unit,
+    onThemeSelected: (darkSlot: Boolean, id: String) -> Unit,
+    onThemeSaved: (ThemeDraft) -> Unit,
+    onThemeDeleted: (String) -> Unit,
     onLayoutChanged: (ReaderPreferences) -> Unit,
     onIncreaseFontClicked: () -> Unit,
     onDecreaseFontClicked: () -> Unit,
@@ -70,7 +80,13 @@ fun ReaderContent(
     var showChrome by remember { mutableStateOf(false) } // chrome = bottom bar + system bars
     var showToc by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
-    val isDarkTheme = preferences.backgroundColor == 0xFF121212.toInt()
+    var draft by remember { mutableStateOf<ThemeDraft?>(null) } // the theme being edited, if any
+
+    // while editing, the page and the bars show the draft instead of the saved theme
+    val shownPreferences = draft?.let {
+        preferences.copy(backgroundColor = it.background, textColor = it.text)
+    } ?: preferences
+    val shownDark = draft?.forDark ?: useDarkTheme
     val view = LocalView.current
     val window = (view.context as? Activity)?.window
 
@@ -99,6 +115,17 @@ fun ReaderContent(
     }
 
     // leaving the reader always brings the system bars back
+    // status and navigation bar icons must contrast with our bars, which follow the reader mode
+    val systemDark = isSystemInDarkTheme()
+    LaunchedEffect(shownDark, window) {
+        window?.let {
+            WindowInsetsControllerCompat(it, view).apply {
+                isAppearanceLightStatusBars = !shownDark
+                isAppearanceLightNavigationBars = !shownDark
+            }
+        }
+    }
+
     DisposableEffect(window, view) {
         onDispose {
             window?.let {
@@ -109,6 +136,9 @@ fun ReaderContent(
                 controller.show(
                     WindowInsetsCompat.Type.systemBars()
                 )
+                // back to what the rest of the app uses
+                controller.isAppearanceLightStatusBars = !systemDark
+                controller.isAppearanceLightNavigationBars = !systemDark
             }
         }
     }
@@ -126,120 +156,169 @@ fun ReaderContent(
 
     // Paint the reader's background behind the WebView (no flash while a chapter loads, and it fills any area the page does not cover). null = publisher default: draw nothing.
     val backgroundModifier =
-        preferences.backgroundColor?.let { Modifier.background(Color(it)) } ?: Modifier
+        shownPreferences.backgroundColor?.let { Modifier.background(Color(it)) } ?: Modifier
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .then(backgroundModifier)
-    ) {
-        if (chapter == null) {
-            Text("No Readable chapters found")
-        } else {
-            val chapterUrl = remember(chapter.href) {
-                buildBookUrl(chapter.href)
-            }
+    // bars and popups follow the reader's mode, not the phone's (they stay monochrome)
+    FoliumTheme(darkTheme = shownDark) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .then(backgroundModifier)
+        ) {
+            if (chapter == null) {
+                Text("No Readable chapters found")
+            } else {
+                val chapterUrl = remember(chapter.href) {
+                    buildBookUrl(chapter.href)
+                }
 
-            key(bookSession) {
-                EpubWebView(
-                    assetLoader = assessLoader,
-                    chapterUrl = chapterUrl,
-                    chapterIndex = chapterIndex,
-                    pendingFragment = pendingFragment,
-                    initialProgress = initialProgress,
-                    navigationId = navigationId,
-                    onInternalLinkClicked = onInternalLinkClicked,
-                    onSaveProgress = onSaveProgress,
-                    preferences = preferences,
-                    languageTag = bookSession.languageTag.orEmpty(),
-                    onToggleChrome = {
-                        showChrome = !showChrome
-                    },
-                    hasNextChapter = hasNextChapter,
-                    hasPreviousChapter = hasPrevChapter,
-                    onPreviousChapter = onPrevButtonClicked,
-                    onNextChapter = onNextButtonClicked,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
-                        // fixed top and bottom margins: the text scrolls inside them
-                        .padding(
-                            top = preferences.marginTop.dp,
-                            bottom = preferences.marginBottom.dp,
-                        )
-                )
-            }
-
-            // chapter list; declared before the bars so they stay on top of its scrim
-            ReaderTocPopup(
-                visible = showToc,
-                book = bookSession.book,
-                currentChapterIndex = chapterIndex,
-                onChapterSelected = { href, fragment ->
-                    // a toc entry is just an internal link
-                    onInternalLinkClicked(href, fragment)
-                    showToc = false
-                    showChrome = false
-                },
-                onDismiss = { showToc = false },
-            )
-
-            ReaderSettingsPopup(
-                visible = showSettings,
-                preferences = preferences,
-                isDarkTheme = isDarkTheme,
-                onDecreaseFontClicked = onDecreaseFontClicked,
-                onIncreaseFontClicked = onIncreaseFontClicked,
-                onFontFamilySelected = onFontFamilySelected,
-                onThemeSelected = onThemeSelected,
-                onLayoutChanged = onLayoutChanged,
-                onDismiss = { showSettings = false },
-            )
-
-            // tap-to-toggle chrome: the top bar floats over the page
-            AnimatedVisibility(
-                visible = showChrome,
-                modifier = Modifier.align(Alignment.TopCenter),
-                enter = slideInVertically { -it } + fadeIn(),
-                exit = slideOutVertically { -it } + fadeOut()) {
-                ReaderScreenTopBar(
-                    title = title,
-                    onBackClicked = onBackClicked,
-                )
-            }
-
-            // tap-to-toggle chrome: the bottom bar floats over the page
-            AnimatedVisibility(
-                visible = showChrome,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                // the toolbar bounces in from below
-                enter = slideInVertically(
-                    spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
+                key(bookSession) {
+                    EpubWebView(
+                        assetLoader = assessLoader,
+                        chapterUrl = chapterUrl,
+                        chapterIndex = chapterIndex,
+                        pendingFragment = pendingFragment,
+                        initialProgress = initialProgress,
+                        navigationId = navigationId,
+                        onInternalLinkClicked = onInternalLinkClicked,
+                        onSaveProgress = onSaveProgress,
+                        preferences = shownPreferences,
+                        languageTag = bookSession.languageTag.orEmpty(),
+                        onToggleChrome = {
+                            // tapping the page does nothing while the theme editor is open
+                            if (draft == null) showChrome = !showChrome
+                        },
+                        hasNextChapter = hasNextChapter,
+                        hasPreviousChapter = hasPrevChapter,
+                        onPreviousChapter = onPrevButtonClicked,
+                        onNextChapter = onNextButtonClicked,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
+                            // fixed top and bottom margins: the text scrolls inside them
+                            .padding(
+                                top = preferences.marginTop.dp,
+                                bottom = preferences.marginBottom.dp,
+                            )
                     )
-                ) { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut()) {
-                ReaderScreenBottomBar(
-                    // only one popup at a time
-                    onChaptersClicked = {
-                        showToc = !showToc
+                }
+
+                // chapter list; declared before the bars so they stay on top of its scrim
+                ReaderTocPopup(
+                    visible = showToc,
+                    book = bookSession.book,
+                    currentChapterIndex = chapterIndex,
+                    onChapterSelected = { href, fragment ->
+                        // a toc entry is just an internal link
+                        onInternalLinkClicked(href, fragment)
+                        showToc = false
+                        showChrome = false
+                    },
+                    onDismiss = { showToc = false },
+                )
+
+                ReaderSettingsPopup(
+                    visible = showSettings,
+                    preferences = preferences,
+                    themes = themes,
+                    useDarkSlot = useDarkTheme,
+                    onDecreaseFontClicked = onDecreaseFontClicked,
+                    onIncreaseFontClicked = onIncreaseFontClicked,
+                    onFontFamilySelected = onFontFamilySelected,
+                    onThemeModeSelected = onThemeModeSelected,
+                    onThemeSelected = onThemeSelected,
+                    onThemeDeleted = onThemeDeleted,
+                    onEditTheme = { theme, forDark ->
+                        // a new theme starts from a plain light or dark page
+                        val base = theme ?: ReaderThemes.find(
+                            if (forDark) ReaderThemes.DARK_ID else ReaderThemes.LIGHT_ID
+                        )
+                        draft = ThemeDraft(
+                            id = theme?.id,
+                            name = theme?.name ?: "My theme",
+                            background = base.backgroundColor!!,
+                            text = base.textColor!!,
+                            forDark = forDark,
+                        )
                         showSettings = false
                     },
-                    isChaptersOpen = showToc,
-                    onSettingsClicked = {
-                        showSettings = !showSettings
-                        showToc = false
-                    },
-                    isSettingsOpen = showSettings,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    onLayoutChanged = onLayoutChanged,
+                    onDismiss = { showSettings = false },
                 )
-            }
 
+                // tap-to-toggle chrome: the top bar floats over the page
+                AnimatedVisibility(
+                    visible = showChrome && draft == null,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    enter = slideInVertically { -it } + fadeIn(),
+                    exit = slideOutVertically { -it } + fadeOut()) {
+                    ReaderScreenTopBar(
+                        title = title,
+                        onBackClicked = onBackClicked,
+                    )
+                }
+
+                // tap-to-toggle chrome: the bottom bar floats over the page
+                AnimatedVisibility(
+                    visible = showChrome && draft == null,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    // the toolbar bounces in from below
+                    enter = slideInVertically(
+                        spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        )
+                    ) { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut()) {
+                    ReaderScreenBottomBar(
+                        // only one popup at a time
+                        onChaptersClicked = {
+                            showToc = !showToc
+                            showSettings = false
+                        },
+                        isChaptersOpen = showToc,
+                        onSettingsClicked = {
+                            showSettings = !showSettings
+                            showToc = false
+                        },
+                        isSettingsOpen = showSettings,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+
+                // the last draft is kept so the panel still has content while it slides away
+                var lastDraft by remember { mutableStateOf<ThemeDraft?>(null) }
+                draft?.let { lastDraft = it }
+
+                AnimatedVisibility(
+                    visible = draft != null,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    enter = slideInVertically(
+                        spring(
+                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        )
+                    ) { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut(),
+                ) {
+                    lastDraft?.let { current ->
+                        ReaderThemeEditor(
+                            draft = current,
+                            // taps on the panel while it is leaving are ignored
+                            onDraftChange = { if (draft != null) draft = it },
+                            onSave = {
+                                if (draft != null) onThemeSaved(current)
+                                draft = null
+                            },
+                            onCancel = { draft = null },
+                        )
+                    }
+                }
+
+            }
         }
     }
 }
-
 
 // turns an epub-relative path into the url the asset loader serves it from
 private fun buildBookUrl(href: String): String {

@@ -1,5 +1,15 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.runtime.mutableStateOf
+import com.greenaltambe.folium.data.preferences.ThemeMode
+import com.greenaltambe.folium.data.preferences.ReaderThemes
+import com.greenaltambe.folium.data.preferences.ReaderTheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
@@ -59,11 +69,15 @@ import com.greenaltambe.folium.data.preferences.ReaderPreferences
 fun ReaderSettingsPopup(
     visible: Boolean,
     preferences: ReaderPreferences,
-    isDarkTheme: Boolean,
+    themes: List<ReaderTheme>,
+    useDarkSlot: Boolean,
     onDecreaseFontClicked: () -> Unit,
     onIncreaseFontClicked: () -> Unit,
     onFontFamilySelected: (String?) -> Unit,
-    onThemeSelected: (dark: Boolean) -> Unit,
+    onThemeModeSelected: (ThemeMode) -> Unit,
+    onThemeSelected: (darkSlot: Boolean, id: String) -> Unit,
+    onThemeDeleted: (String) -> Unit,
+    onEditTheme: (ReaderTheme?, forDark: Boolean) -> Unit, // null = create a new one
     onLayoutChanged: (ReaderPreferences) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -149,41 +163,33 @@ fun ReaderSettingsPopup(
                         1 -> TextLayoutGroups(preferences, onLayoutChanged)
                         // the page around it
                         else -> {
-                            SettingsGroup(title = "Theme") {
+                            // which slot is in use: fixed light, fixed dark, or following the phone
+                            SettingsGroup(title = "Mode") {
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    BouncyChip(
-                                        selected = preferences.backgroundColor != null && !isDarkTheme,
-                                        onClick = { onThemeSelected(false) },
-                                        modifier = Modifier.weight(1f),
-                                    ) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
+                                    ThemeMode.entries.forEach { mode ->
+                                        BouncyChip(
+                                            selected = preferences.themeMode == mode,
+                                            onClick = { onThemeModeSelected(mode) },
+                                            modifier = Modifier.weight(1f),
+                                            horizontalPadding = 4.dp,
                                         ) {
-                                            // decorative: the label next to it already says it
-                                            Icon(Icons.Default.LightMode, contentDescription = null)
-                                            ChipLabel("Light")
-                                        }
-                                    }
-                                    BouncyChip(
-                                        selected = isDarkTheme,
-                                        onClick = { onThemeSelected(true) },
-                                        modifier = Modifier.weight(1f),
-                                    ) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            // decorative: the label next to it already says it
-                                            Icon(Icons.Default.DarkMode, contentDescription = null)
-                                            ChipLabel("Dark")
+                                            ChipLabel(mode.name.lowercase().replaceFirstChar { it.uppercase() })
                                         }
                                     }
                                 }
                             }
+
+                            ThemeGroup(
+                                preferences = preferences,
+                                themes = themes,
+                                useDarkSlot = useDarkSlot,
+                                onThemeSelected = onThemeSelected,
+                                onThemeDeleted = onThemeDeleted,
+                                onEditTheme = onEditTheme,
+                            )
 
                             MarginGroup(preferences, onLayoutChanged)
                         }
@@ -395,6 +401,156 @@ private fun ChoiceRow(
                 ChipLabel(label)
             }
         }
+    }
+}
+
+// Assigns themes to the light and dark slots, and creates, edits or deletes custom ones
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThemeGroup(
+    preferences: ReaderPreferences,
+    themes: List<ReaderTheme>,
+    useDarkSlot: Boolean,
+    onThemeSelected: (darkSlot: Boolean, id: String) -> Unit,
+    onThemeDeleted: (String) -> Unit,
+    onEditTheme: (ReaderTheme?, forDark: Boolean) -> Unit,
+) {
+    // which mode's theme is being chosen; starts on the one showing now
+    var darkSlot by remember(useDarkSlot) { mutableStateOf(useDarkSlot) }
+    val selectedId = if (darkSlot) preferences.darkThemeId else preferences.lightThemeId
+    val custom = themes.firstOrNull { theme ->
+        theme.id == selectedId && ReaderThemes.builtIn.none { it.id == theme.id }
+    }
+    // deleting takes a second tap
+    var confirmDelete by remember(selectedId) { mutableStateOf(false) }
+
+    fun themeFor(id: String) = themes.firstOrNull { it.id == id } ?: ReaderThemes.find(id)
+
+    SettingsGroup(title = "Themes") {
+        // two previews, each painted in its own theme: they show what is assigned, and picking
+        // one decides which of the two the list below changes
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            SlotCard(
+                label = "Light mode",
+                icon = Icons.Default.LightMode,
+                theme = themeFor(preferences.lightThemeId),
+                selected = !darkSlot,
+                onClick = { darkSlot = false },
+                modifier = Modifier.weight(1f),
+            )
+            SlotCard(
+                label = "Dark mode",
+                icon = Icons.Default.DarkMode,
+                theme = themeFor(preferences.darkThemeId),
+                selected = darkSlot,
+                onClick = { darkSlot = true },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        val slotName = if (darkSlot) "dark" else "light"
+        Text(
+            text = "Choose the $slotName mode theme",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            themes.forEach { theme ->
+                BouncyChip(
+                    selected = theme.id == selectedId,
+                    onClick = { onThemeSelected(darkSlot, theme.id) },
+                    horizontalPadding = 12.dp,
+                ) {
+                    ThemeLabel(theme)
+                }
+            }
+            BouncyChip(onClick = { onEditTheme(null, darkSlot) }) { ChipLabel("+ New $slotName theme") }
+        }
+
+        if (custom != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                BouncyChip(onClick = { onEditTheme(custom, darkSlot) }, modifier = Modifier.weight(1f)) {
+                    ChipLabel("Edit")
+                }
+                BouncyChip(
+                    onClick = { if (confirmDelete) onThemeDeleted(custom.id) else confirmDelete = true },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    ChipLabel(if (confirmDelete) "Tap to confirm" else "Delete")
+                }
+            }
+        }
+    }
+}
+
+// One of the two modes, drawn in the colours of the theme assigned to it
+@Composable
+private fun SlotCard(
+    label: String,
+    icon: ImageVector,
+    theme: ReaderTheme,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        // the publisher theme has no colours of its own
+        color = theme.backgroundColor?.let { Color(it) } ?: MaterialTheme.colorScheme.surface,
+        contentColor = theme.textColor?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface,
+        border = if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
+        else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier,
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(12.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                Text(label, style = MaterialTheme.typography.labelMedium)
+            }
+            Text(
+                text = theme.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+// A colour sample and the name
+@Composable
+private fun ThemeLabel(theme: ReaderTheme) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(theme.backgroundColor?.let { Color(it) } ?: MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+        ) {
+            Text(
+                text = "Aa",
+                style = MaterialTheme.typography.labelMedium,
+                color = theme.textColor?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        ChipLabel(theme.name)
     }
 }
 

@@ -14,6 +14,14 @@ private fun Int.toCssRgba(): String {
     return "rgba($red, $green, $blue, ${alpha / 255.0})"
 }
 
+// rough perceived brightness, enough to tell a light page from a dark one
+private fun Int.isLightColor(): Boolean {
+    val red = (this shr 16) and 0xFF
+    val green = (this shr 8) and 0xFF
+    val blue = this and 0xFF
+    return 0.299 * red + 0.587 * green + 0.114 * blue > 128
+}
+
 // build css for reader
 // this css is built from reader preferences
 // it is then injected to the webview reader
@@ -67,6 +75,19 @@ fun buildReaderCss(preferences: ReaderPreferences): String {
                 """
                 body, body * {
                     color: ${color.toCssRgba()} !important;
+                }
+                """.trimIndent()
+            )
+        }
+
+        // Links: the rule above would make them look like plain text, so give them their own
+        // colour, chosen to suit a light or a dark page
+        preferences.backgroundColor?.let { background ->
+            val link = if (background.isLightColor()) 0xFF1A5FB4.toInt() else 0xFF8AB4F8.toInt()
+            appendLine(
+                """
+                body a[href], body a[href] * {
+                    color: ${link.toCssRgba()} !important;
                 }
                 """.trimIndent()
             )

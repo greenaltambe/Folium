@@ -2,6 +2,7 @@ package com.greenaltambe.folium.ui.reader
 
 import android.util.Log
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.greenaltambe.folium.data.preferences.ReaderPreferences
+import com.greenaltambe.folium.data.preferences.ReaderThemes
+import com.greenaltambe.folium.data.preferences.ThemeMode
 import com.greenaltambe.folium.ui.reader.components.ReaderContent
 
 // Entry point of the reader: opens the book and shows loading, error or the reader itself
@@ -27,7 +29,22 @@ fun ReaderScreen(
 ) {
     // the back button goes through the system back handling, so progress is saved first
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-    val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val storedPreferences by viewModel.preferences.collectAsStateWithLifecycle()
+
+    // pick the slot from the mode, then fill in that theme's colours
+    val useDarkSlot = when (storedPreferences.themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
+    val themes by viewModel.themes.collectAsStateWithLifecycle()
+    val themeId =
+        if (useDarkSlot) storedPreferences.darkThemeId else storedPreferences.lightThemeId
+    val theme = themes.firstOrNull { it.id == themeId } ?: ReaderThemes.find(themeId)
+    val preferences = storedPreferences.copy(
+        backgroundColor = theme.backgroundColor,
+        textColor = theme.textColor,
+    )
     LaunchedEffect(bookId) {
         viewModel.parseBook(bookId)
     }
@@ -72,7 +89,22 @@ fun ReaderScreen(
                 preferences = preferences,
                 onPrevButtonClicked = { viewModel.goToPreviousChapter() },
                 onNextButtonClicked = { viewModel.goToChapter(state.currentChapterIndex + 1) },
-                onThemeSelected = { dark -> viewModel.setDarkTheme(dark) },
+                useDarkTheme = useDarkSlot,
+                themes = themes,
+                onThemeModeSelected = { viewModel.setThemeMode(it) },
+                onThemeSelected = { dark, id -> viewModel.setSlotTheme(dark, id) },
+                onThemeDeleted = { viewModel.deleteTheme(it) },
+                onThemeSaved = { draft ->
+                    // if the other slot is showing, switch to this theme's mode so it can be seen
+                    val showMode = when {
+                        draft.forDark == useDarkSlot -> null
+                        draft.forDark -> ThemeMode.DARK
+                        else -> ThemeMode.LIGHT
+                    }
+                    viewModel.saveTheme(
+                        draft.id, draft.name, draft.background, draft.text, draft.forDark, showMode
+                    )
+                },
                 onLayoutChanged = { viewModel.setLayout(it) },
                 onIncreaseFontClicked = { viewModel.increaseFontScale() },
                 onDecreaseFontClicked = { viewModel.decreaseFontScale() },

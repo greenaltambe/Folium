@@ -18,8 +18,10 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
     private companion object {
         val FONT_SCALE = intPreferencesKey("font_scale_percent")
         val FONT_FAMILY = stringPreferencesKey("font_family")
-        val TEXT_COLOR = intPreferencesKey("text_color")
-        val BG_COLOR = intPreferencesKey("background_color")
+        val BG_COLOR = intPreferencesKey("background_color") // old setting, only read to carry it over
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val LIGHT_THEME = stringPreferencesKey("light_theme_id")
+        val DARK_THEME = stringPreferencesKey("dark_theme_id")
         val LINE_HEIGHT = doublePreferencesKey("line_height")
         val PARA_SPACING = doublePreferencesKey("paragraph_spacing_em")
         val FIRST_INDENT = doublePreferencesKey("first_line_indent_em")
@@ -38,11 +40,22 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         }
         .map { preferences ->
             val defaults = ReaderPreferences()
+            // someone who picked Light or Dark before themes existed keeps that choice
+            val oldBackground = preferences[BG_COLOR]
+            val oldMode = when (oldBackground) {
+                0xFFFFFFFF.toInt() -> ThemeMode.LIGHT
+                0xFF121212.toInt() -> ThemeMode.DARK
+                else -> defaults.themeMode
+            }
+            val oldLightTheme = if (oldMode == ThemeMode.LIGHT) ReaderThemes.LIGHT_ID
+            else defaults.lightThemeId
             ReaderPreferences(
                 fontScale = preferences[FONT_SCALE] ?: defaults.fontScale,
                 fontFamily = preferences[FONT_FAMILY] ?: defaults.fontFamily,
-                textColor = preferences[TEXT_COLOR] ?: defaults.textColor,
-                backgroundColor = preferences[BG_COLOR] ?: defaults.backgroundColor,
+                themeMode = ThemeMode.entries.firstOrNull { it.name == preferences[THEME_MODE] }
+                    ?: oldMode,
+                lightThemeId = preferences[LIGHT_THEME] ?: oldLightTheme,
+                darkThemeId = preferences[DARK_THEME] ?: defaults.darkThemeId,
                 lineHeight = preferences[LINE_HEIGHT] ?: defaults.lineHeight,
                 paragraphSpacing = preferences[PARA_SPACING] ?: defaults.paragraphSpacing,
                 firstLineIndent = preferences[FIRST_INDENT] ?: defaults.firstLineIndent,
@@ -88,16 +101,12 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         }
     }
 
-    // Writes both colours in ONE DataStore edit, so collectors never see a mismatched pair
-    suspend fun setColors(background: Int?, text: Int?) {
-        dataStore.edit { preferences ->
-            if (background == null) preferences.remove(BG_COLOR) else preferences[BG_COLOR] = background
-            if (text == null) preferences.remove(TEXT_COLOR) else preferences[TEXT_COLOR] = text
-        }
-    }
+    suspend fun setThemeMode(mode: ThemeMode) = updatePreferences(THEME_MODE, mode.name)
 
-    suspend fun setTextColor(color: Int?) = updatePreferences(TEXT_COLOR, color)
-    suspend fun setBackgroundColor(color: Int?) = updatePreferences(BG_COLOR, color)
+    // puts a theme into the dark or the light slot
+    suspend fun setSlotTheme(darkSlot: Boolean, themeId: String) =
+        updatePreferences(if (darkSlot) DARK_THEME else LIGHT_THEME, themeId)
+
     suspend fun setLineHeight(height: Double?) = updatePreferences(LINE_HEIGHT, height)
     suspend fun setParagraphSpacing(spacing: Double?) = updatePreferences(PARA_SPACING, spacing)
     suspend fun setFirstLineIndent(indent: Double?) = updatePreferences(FIRST_INDENT, indent)

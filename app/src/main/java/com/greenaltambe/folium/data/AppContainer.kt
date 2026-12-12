@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.data
 
+import com.greenaltambe.folium.data.db.ReaderThemeRepository
+import com.greenaltambe.folium.data.db.DefaultReaderThemeRepository
 import android.content.Context
 import androidx.datastore.dataStore
 import com.greenaltambe.folium.data.db.BookRepository
@@ -25,6 +27,10 @@ class AppContainer(context: Context) {
 
     val readingProgressRepository: ReadingProgressRepository by lazy {
         DefaultReadingProgressRepository(database.readingProgressDao())
+    }
+
+    val readerThemeRepository: ReaderThemeRepository by lazy {
+        DefaultReaderThemeRepository(database.customReaderThemeDao())
     }
 
     val scanDirectoryRepository: ScanDirectoryRepository by lazy {

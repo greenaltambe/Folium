@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.reader
 
+import com.greenaltambe.folium.data.preferences.ReaderThemes
+import com.greenaltambe.folium.data.preferences.ReaderTheme
+import com.greenaltambe.folium.data.db.ReaderThemeRepository
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +20,7 @@ import com.greenaltambe.folium.data.parser.BookSession
 import com.greenaltambe.folium.data.parser.EpubParser
 import com.greenaltambe.folium.data.preferences.ReaderPreferences
 import com.greenaltambe.folium.data.preferences.ReaderPreferencesRepository
+import com.greenaltambe.folium.data.preferences.ThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -49,6 +53,7 @@ class ReaderScreenViewModel(
     private val readerPreferencesRepository: ReaderPreferencesRepository,
     private val readingProgressRepository: ReadingProgressRepository,
     private val bookRepository: BookRepository,
+    private val readerThemeRepository: ReaderThemeRepository,
 ) : ViewModel() {
 
     private var _uiState by mutableStateOf<ReaderScreenUiState>(ReaderScreenUiState.Loading)
@@ -78,6 +83,7 @@ class ReaderScreenViewModel(
                     readerPreferencesRepository = readerPreferencesRepository,
                     readingProgressRepository = container.readingProgressRepository,
                     bookRepository = container.bookRepository,
+                    readerThemeRepository = container.readerThemeRepository,
                 )
             }
         }
@@ -159,13 +165,46 @@ class ReaderScreenViewModel(
         }
     }
 
-    fun setDarkTheme(dark: Boolean) {
+    // built-in and custom themes
+    val themes: StateFlow<List<ReaderTheme>> = readerThemeRepository.observeThemes().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = ReaderThemes.builtIn
+    )
+
+    // saves the theme and puts it in the given slot; [showMode] switches the reader so it is visible
+    fun saveTheme(
+        id: String?, name: String, background: Int, text: Int, darkSlot: Boolean, showMode: ThemeMode?
+    ) {
         viewModelScope.launch {
-            if (dark) {
-                readerPreferencesRepository.setColors(0xFF121212.toInt(), 0xFFE0E0E0.toInt())
-            } else {
-                readerPreferencesRepository.setColors(0xFFFFFFFF.toInt(), 0xFF000000.toInt())
+            val savedId = readerThemeRepository.save(id, name.trim(), background, text)
+            readerPreferencesRepository.setSlotTheme(darkSlot, savedId)
+            if (showMode != null) readerPreferencesRepository.setThemeMode(showMode)
+        }
+    }
+
+    fun deleteTheme(id: String) {
+        viewModelScope.launch {
+            // a slot pointing at the deleted theme goes back to its default
+            if (preferences.value.lightThemeId == id) {
+                readerPreferencesRepository.setSlotTheme(false, ReaderThemes.PUBLISHER_ID)
             }
+            if (preferences.value.darkThemeId == id) {
+                readerPreferencesRepository.setSlotTheme(true, ReaderThemes.DARK_ID)
+            }
+            readerThemeRepository.delete(id)
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch {
+            readerPreferencesRepository.setThemeMode(mode)
+        }
+    }
+
+    fun setSlotTheme(darkSlot: Boolean, themeId: String) {
+        viewModelScope.launch {
+            readerPreferencesRepository.setSlotTheme(darkSlot, themeId)
         }
     }
 

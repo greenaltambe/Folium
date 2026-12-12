@@ -252,6 +252,16 @@ internal fun EpubWebView(
 
                 view.loadUrl(chapterUrl)
 
+            } else if (needsRestyle && bridgeState.appliedPreferences?.copy(
+                    backgroundColor = preferences.backgroundColor,
+                    textColor = preferences.textColor,
+                ) == preferences
+            ) {
+                // only the colours differ: nothing reflows, so just swap the css
+                bridgeState.appliedPreferences = preferences
+                view.evaluateJavascript(
+                    buildStyleInjectionScript(buildReaderCss(preferences), languageTag), null
+                )
             } else if (needsRestyle) {
                 // mark applied now so repeated recompositions don't queue duplicates
                 bridgeState.appliedPreferences = preferences
