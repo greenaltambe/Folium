@@ -68,6 +68,7 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
 
     implementation(libs.commons.compress)
+    implementation(libs.xz) // for .tar.xz dictionaries
     implementation(libs.coil.compose)
     implementation(libs.androidx.datastore.preferences)
 

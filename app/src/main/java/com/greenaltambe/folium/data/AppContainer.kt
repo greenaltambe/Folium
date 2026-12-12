@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data
 
+import com.greenaltambe.folium.data.dictionary.DictionaryRepository
 import com.greenaltambe.folium.data.preferences.FontRepository
 import com.greenaltambe.folium.data.db.HighlightDao
 import com.greenaltambe.folium.data.db.BookmarkDao
@@ -42,6 +43,10 @@ class AppContainer(context: Context) {
 
     val fontRepository: FontRepository by lazy {
         FontRepository(context)
+    }
+
+    val dictionaryRepository: DictionaryRepository by lazy {
+        DictionaryRepository(context)
     }
 
     val readerThemeRepository: ReaderThemeRepository by lazy {

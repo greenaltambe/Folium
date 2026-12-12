@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.LaunchedEffect
@@ -94,6 +96,8 @@ internal fun ReaderHighlightPopup(
     onNoteChanged: (Highlight, String?) -> Unit,
     onRemove: (Highlight) -> Unit,
     onCopy: (Highlight) -> Unit,
+    onSend: (Highlight) -> Unit,
+    onDefine: (Highlight) -> Unit,
     onDismiss: () -> Unit,
 ) {
     // only composed while open, so it gets Back before the reader does
@@ -129,6 +133,7 @@ internal fun ReaderHighlightPopup(
                 HighlightCard(
                     highlight, colors, pageColor, textColor,
                     onColorSelected, onSlotColorChanged, onNoteChanged, onRemove, onCopy,
+                    onSend, onDefine,
                 )
             }
         }
@@ -149,6 +154,8 @@ private fun HighlightCard(
     onNoteChanged: (Highlight, String?) -> Unit,
     onRemove: (Highlight) -> Unit,
     onCopy: (Highlight) -> Unit,
+    onSend: (Highlight) -> Unit,
+    onDefine: (Highlight) -> Unit,
 ) {
     key(highlight.id) {
         var page by remember { mutableStateOf(CardPage.MAIN) }
@@ -205,7 +212,7 @@ private fun HighlightCard(
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
-                        .width(if (shown == CardPage.MAIN) 264.dp else 312.dp)
+                        .width(312.dp) // room for six buttons
                         .heightIn(max = 440.dp)
                         .verticalScroll(rememberScrollState())
                         .padding(12.dp),
@@ -239,6 +246,12 @@ private fun HighlightCard(
                                 }
                                 IconButton(onClick = { onCopy(highlight) }) {
                                     Icon(Icons.Default.ContentCopy, contentDescription = "Copy")
+                                }
+                                IconButton(onClick = { onDefine(highlight) }) {
+                                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = "Define")
+                                }
+                                IconButton(onClick = { onSend(highlight) }) {
+                                    Icon(Icons.Default.Share, contentDescription = "Send to another app")
                                 }
                                 IconButton(onClick = { onRemove(highlight) }) {
                                     Icon(Icons.Default.Delete, contentDescription = "Remove highlight")

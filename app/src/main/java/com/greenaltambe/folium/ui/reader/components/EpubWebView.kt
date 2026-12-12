@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.data.dictionary.cleanWord
+import androidx.compose.runtime.mutableStateOf
 import com.greenaltambe.folium.ui.reader.buildScrollScreenScript
 import com.greenaltambe.folium.data.preferences.TapPreferences
 import com.greenaltambe.folium.data.preferences.TapAction
@@ -71,6 +73,9 @@ internal class WebViewBridgeState {
     var tapAt: ((x: Float, y: Float) -> Unit)? = null
     var turn: ((step: Int) -> Unit)? = null // one page on or back
 
+    // where the selected text is on the screen, for the bar of actions; this one is Compose state
+    var selection by mutableStateOf<android.graphics.Rect?>(null)
+
     var loadedUrl: String? = null // the chapter url currently loaded (or loading)
     var appliedPreferences: ReaderPreferences? = null // the preferences last injected as css
     var isPageLoaded: Boolean = false // true after onPageFinished, false while a chapter loads
@@ -118,6 +123,8 @@ internal fun EpubWebView(
     onHighlightSelection: (start: Int, end: Int, text: String, lower: Boolean) -> Unit = { _, _, _, _ -> },
     onHighlightTapped: (id: Long, lower: Boolean) -> Unit = { _, _ -> },
     onImageTapped: (url: String) -> Unit = {},
+    onWordPicked: (word: String) -> Unit = {},
+    defineOnLongPress: Boolean = false,
     // optional: only needed if something wants to draw feedback while the user pulls
     onEdgePullStateChanged: (EdgePullState) -> Unit = {},
 ) {
@@ -131,6 +138,8 @@ internal fun EpubWebView(
     val latestOnHighlightSelection by rememberUpdatedState(onHighlightSelection)
     val latestOnHighlightTapped by rememberUpdatedState(onHighlightTapped)
     val latestOnImageTapped by rememberUpdatedState(onImageTapped)
+    val latestOnWordPicked by rememberUpdatedState(onWordPicked)
+    val latestDefineOnLongPress by rememberUpdatedState(defineOnLongPress)
     val latestFragment by rememberUpdatedState(pendingFragment)
     val latestSearch by rememberUpdatedState(pendingSearch)
     val latestProgress by rememberUpdatedState(initialProgress)
@@ -335,6 +344,12 @@ internal fun EpubWebView(
                 }
                 bridgeState.tapAt = ::tapAt
                 bridgeState.turn = ::turnPage
+                onSelectionBounds = { bounds ->
+                    bridgeState.selection = bounds?.let {
+                        val at = IntArray(2).also(::getLocationInWindow)
+                        android.graphics.Rect(it).apply { offset(at[0], at[1]) }
+                    }
+                }
 
                 // a single tap on the page (not on a link) toggles the reader chrome
                 val gestureDetector = GestureDetector(
@@ -431,6 +446,14 @@ internal fun EpubWebView(
                         }
                     }
                 }
+                onDefine = {
+                    evaluateJavascript("window.getSelection().toString()") { result ->
+                        val selected = runCatching { JSONArray("[$result]").getString(0) }
+                            .getOrDefault("")
+                        val word = cleanWord(selected)
+                        if (word.isNotEmpty()) latestOnWordPicked(word)
+                    }
+                }
                 onWebSearch = {
                     evaluateJavascript("window.getSelection().toString()") { result ->
                         // the result is a json string
@@ -481,6 +504,8 @@ internal fun EpubWebView(
                     dragStep = 0
                 }
 
+                var selectedBefore = false // text was already selected as this touch began
+
                 // feed every touch to both detectors; only a page drag is kept from the WebView
                 setOnTouchListener { view, event ->
                     gestureDetector.onTouchEvent(event)
@@ -497,6 +522,7 @@ internal fun EpubWebView(
 
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
+                            selectedBefore = isSelecting
                             lean = 0f
                             downX = event.rawX
                             downY = event.rawY
@@ -511,6 +537,21 @@ internal fun EpubWebView(
                             swiping = false
                             endDrag(finish = false)
                         }
+
+                    }
+                    // a long press that selected one word looks it up, if chosen. The selection
+                    // stays, so it can still be highlighted or stretched afterwards
+                    if (event.actionMasked == MotionEvent.ACTION_UP && dragStep == 0 &&
+                        latestDefineOnLongPress && !selectedBefore
+                    ) {
+                        view.postDelayed({
+                            if (isSelecting) withSelectedText {
+                                val word = cleanWord(it)
+                                if (word.isNotEmpty() && ' ' !in word) latestOnWordPicked(word)
+                            }
+                        }, 80)
+                    }
+                    when (event.actionMasked) {
 
                         MotionEvent.ACTION_MOVE -> {
                             // a long hold starts a selection instead
@@ -570,6 +611,7 @@ internal fun EpubWebView(
                     domStorageEnabled = false
                     loadsImagesAutomatically = true
                     defaultTextEncodingName = "utf-8"
+                    blockNetworkLoads = true // only the book's own files
                     allowFileAccess = false
                     allowContentAccess = false
                     useWideViewPort = false

@@ -90,6 +90,7 @@ internal fun ReaderPageCounter(
                 visibility = View.INVISIBLE
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 settings.javaScriptEnabled = true
+                settings.blockNetworkLoads = true
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
                 settings.useWideViewPort = false

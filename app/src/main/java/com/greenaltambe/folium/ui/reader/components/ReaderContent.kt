@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.greenaltambe.folium.data.dictionary.cleanWord
+import com.greenaltambe.folium.FoliumApplication
+import android.content.Intent
 import com.greenaltambe.folium.MainActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.animation.core.tween
@@ -159,6 +163,16 @@ fun ReaderContent(
     var showToc by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) } // settings that are not about the text
+    var sentText by remember { mutableStateOf("") }
+    var showSend by remember { mutableStateOf(false) } // the text is kept while it closes
+    fun send(text: String) {
+        sentText = text
+        showSend = true
+    }
+    val dictionaries = (context.applicationContext as FoliumApplication).container.dictionaryRepository
+    val defineOnLongPress by dictionaries.defineOnLongPress.collectAsStateWithLifecycle()
+    var definedWord by remember { mutableStateOf("") }
+    var showDictionary by remember { mutableStateOf(false) } // the word is kept while it closes
     var editingTaps by remember { mutableStateOf(false) } // the tap areas, over the page
     var showSaved by remember { mutableStateOf(false) } // bookmarks and highlights
     var savedTab by remember { mutableIntStateOf(0) } // kept for the next opening
@@ -477,7 +491,8 @@ fun ReaderContent(
                 val latestKey by rememberUpdatedState { up: Boolean, pressed: Boolean ->
                     val action = if (up) taps.volumeUp else taps.volumeDown
                     val covered = showToc || showSaved || showSearch || showSettings || showMore ||
-                            showFootnote || showHighlight || showImage || editingTaps || draft != null
+                            showFootnote || showHighlight || showImage || editingTaps || showDictionary || showSend ||
+                            draft != null
                     if (action == TapAction.NONE || covered) false
                     else {
                         if (pressed) runAction(action)
@@ -511,6 +526,16 @@ fun ReaderContent(
                             onAddHighlight(chapterIndex, start, end, text) { openHighlight(it, lower) }
                         },
                         onHighlightTapped = ::openHighlight,
+                        defineOnLongPress = defineOnLongPress,
+                        onWordPicked = {
+                            definedWord = it
+                            showDictionary = true
+                            showSettings = false
+                            showMore = false
+                            showSaved = false
+                            showSearch = false
+                            showToc = false
+                        },
                         onImageTapped = {
                             imageUrl = it
                             showImage = true
@@ -707,6 +732,43 @@ fun ReaderContent(
                     ReaderTapEditor(taps, onTapsChanged, onDone = { editingTaps = false })
                 }
 
+                // our own actions for selected text, in place of the system's menu
+                pageState.selection?.let { selection ->
+                    ReaderSelectionBar(selection) { action ->
+                        val webView = pageState.webView as? ReaderWebView
+                            ?: return@ReaderSelectionBar
+                        when (action) {
+                            SelectionAction.DEFINE -> webView.onDefine()
+                            SelectionAction.HIGHLIGHT -> webView.onHighlight()
+                            SelectionAction.SEARCH -> webView.onWebSearch()
+                            SelectionAction.COPY -> webView.withSelectedText {
+                                clipboard.setText(AnnotatedString(it))
+                            }
+
+                            SelectionAction.SEND -> webView.withSelectedText { send(it) }
+                        }
+                        webView.finishSelection()
+                    }
+                }
+
+                ReaderDictionaryPopup(
+                    visible = showDictionary,
+                    word = definedWord,
+                    language = bookSession.languageTag.orEmpty(),
+                    onDismiss = { showDictionary = false },
+                    onSearchBook = {
+                        showDictionary = false
+                        onSearchQueryChange(it)
+                        showSearch = true
+                    },
+                )
+
+                ReaderSendSheet(
+                    visible = showSend,
+                    text = sentText,
+                    onDismiss = { showSend = false },
+                )
+
                 ReaderImageViewer(
                     visible = showImage,
                     url = imageUrl,
@@ -743,6 +805,19 @@ fun ReaderContent(
                     onCopy = {
                         clipboard.setText(AnnotatedString(it.text))
                         showHighlight = false
+                    },
+                    onDefine = {
+                        showHighlight = false
+                        val word = cleanWord(it.text)
+                        if (word.isNotEmpty()) {
+                            definedWord = word
+                            showDictionary = true
+                        }
+                    },
+                    onSend = {
+                        showHighlight = false
+                        // the note travels with the words it is about
+                        send(listOfNotNull(it.text, it.note?.ifBlank { null }).joinToString("\n\n"))
                     },
                     onDismiss = { showHighlight = false },
                 )
@@ -872,7 +947,7 @@ fun ReaderContent(
                         // out of the way of whatever a sheet is showing
                         AnimatedVisibility(
                             visible = !showToc && !showSettings && !showMore && !showSearch &&
-                                    !showSaved && !showFootnote && !showHighlight,
+                                    !showSaved && !showFootnote && !showHighlight && !showDictionary && !showSend,
                             // sinks towards the toolbar as it goes, and rises back out of it
                             enter = fadeIn(tween(220)) + slideInVertically(
                                 spring(

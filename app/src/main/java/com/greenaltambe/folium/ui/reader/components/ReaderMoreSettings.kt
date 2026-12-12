@@ -128,12 +128,12 @@ internal fun ReaderMoreSettings(
         header = { SheetTitle("Settings") },
     ) {
         SlidingTabs(
-            titles = listOf("Status bar", "Controls"),
+            titles = listOf("Status bar", "Controls", "Dictionary"),
             selected = section,
             onSelected = { section = it },
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         )
-        if (section == 1) {
+        if (section != 0) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
@@ -141,7 +141,8 @@ internal fun ReaderMoreSettings(
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
-                TapSettings(taps, onTapsChange, onEditTapsOnPage)
+                if (section == 1) TapSettings(taps, onTapsChange, onEditTapsOnPage)
+                else DictionarySettings()
             }
             return@ReaderSheet
         }
@@ -547,7 +548,7 @@ private fun Places(
 // A line that squeezes and squares off while pressed, then springs back, like the app's buttons.
 // [action] adds what pressing it does.
 @Composable
-private fun BouncyRow(
+internal fun BouncyRow(
     color: Color,
     action: Modifier.(MutableInteractionSource) -> Modifier,
     content: @Composable RowScope.() -> Unit,
