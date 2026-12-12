@@ -63,6 +63,7 @@ fun ReaderContent(
     val hasPrevChapter = chapterIndex > 0 && spine.isNotEmpty()
     val hasNextChapter = chapterIndex in 0 until spine.lastIndex
     var showChrome by remember { mutableStateOf(false) } // chrome = bottom bar + system bars
+    var showTocSheet by remember { mutableStateOf(false) }
     val view = LocalView.current
     val window = (view.context as? Activity)?.window
 
@@ -181,7 +182,22 @@ fun ReaderContent(
                     onIncreaseFontClicked = onIncreaseFontClicked,
                     onFontFamilySelected = onFontFamilySelected,
                     onToggleThemeClicked = onToggleThemeClicked,
+                    onChaptersClicked = { showTocSheet = true },
                     modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+
+            if (showTocSheet) {
+                ReaderTocSheet(
+                    book = bookSession.book,
+                    currentChapterIndex = chapterIndex,
+                    onChapterSelected = { href, fragment ->
+                        // a toc entry is just an internal link
+                        onInternalLinkClicked(href, fragment)
+                        showTocSheet = false
+                        showChrome = false
+                    },
+                    onDismiss = { showTocSheet = false },
                 )
             }
         }
