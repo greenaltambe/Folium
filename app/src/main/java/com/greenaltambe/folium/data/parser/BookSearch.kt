@@ -55,6 +55,14 @@ fun chapterText(html: String): String {
     return normalizeForSearch(decoded).trim()
 }
 
+/**
+ * Where the element with this id begins, as a position in [chapterText]. Null if there is none.
+ */
+fun anchorPosition(html: String, id: String): Int? {
+    val tag = Regex("<[^>]*\\sid\\s*=\\s*([\"'])${Regex.escape(id)}\\1").find(html) ?: return null
+    return chapterText(html.substring(0, tag.range.first)).length
+}
+
 /** The pattern for a query, or null if it is empty or an invalid regular expression. */
 fun searchPattern(query: String, options: SearchOptions): Regex? {
     // a typed expression keeps its spacing; plain text is tidied like the book's text

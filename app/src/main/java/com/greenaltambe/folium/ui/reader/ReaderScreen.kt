@@ -120,6 +120,8 @@ fun ReaderScreen(
                 onSearchOptionsChange = { viewModel.search(viewModel.searchState.query, it) },
                 onSearchPosition = { viewModel.setSearchPosition(it) },
                 searchHistory = searchHistory,
+                chapterPositions = viewModel.chapterPositions,
+                onContentsOpened = { viewModel.loadChapterPositions() },
                 onSearchSubmitted = { viewModel.rememberSearch() },
                 onClearSearchHistory = { viewModel.clearSearchHistory() },
                 onSearchResultSelected = { result, from -> viewModel.openSearchResult(result, from) },

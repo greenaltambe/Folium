@@ -91,6 +91,8 @@ fun ReaderContent(
     onSearchOptionsChange: (SearchOptions) -> Unit,
     onSearchPosition: (ReaderLocation) -> Unit,
     searchHistory: List<String>,
+    chapterPositions: Map<Pair<String, String?>, Float>,
+    onContentsOpened: () -> Unit,
     onSearchSubmitted: () -> Unit,
     onClearSearchHistory: () -> Unit,
     onSearchResultSelected: (SearchResult, from: ReaderLocation) -> Unit,
@@ -409,8 +411,10 @@ fun ReaderContent(
                     coverPath = coverPath,
                     onDismiss = { showToc = false },
                 ) {
+                    LaunchedEffect(Unit) { onContentsOpened() }
                     ReaderChapterList(
                         book = bookSession.book,
+                        positions = chapterPositions,
                         currentChapterIndex = chapterIndex,
                         onChapterSelected = { href, fragment ->
                             // a toc entry is just an internal link

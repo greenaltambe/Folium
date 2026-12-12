@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.reader
 
+import com.greenaltambe.folium.data.parser.anchorPosition
+import kotlinx.coroutines.coroutineScope
+import java.util.concurrent.ConcurrentHashMap
 import com.greenaltambe.folium.data.parser.searchPattern
 import com.greenaltambe.folium.data.parser.SearchScope
 import com.greenaltambe.folium.data.parser.SearchOptions
@@ -124,7 +127,57 @@ class ReaderScreenViewModel(
     var searchState by mutableStateOf(SearchUiState())
         private set
     private var searchJob: Job? = null
-    private val chapterTexts = mutableMapOf<Int, String>() // read once per book, on first search
+    // read once per book, when first needed
+    private val chapterTexts = ConcurrentHashMap<Int, String>()
+
+    /** How far into the book (0 to 1) each contents entry starts, keyed by file and fragment. */
+    var chapterPositions by mutableStateOf<Map<Pair<String, String?>, Float>>(emptyMap())
+        private set
+    private var positionsJob: Job? = null
+
+    // the text of every chapter, in reading order
+    private suspend fun bookTexts(session: BookSession): List<String> = coroutineScope {
+        session.book.spine.mapIndexed { index, file ->
+            ensureActive()
+            chapterTexts.getOrPut(index) {
+                session.read(file.href)?.decodeToString()?.let(::chapterText).orEmpty()
+            }
+        }
+    }
+
+    // called when the contents are first opened
+    fun loadChapterPositions() {
+        val session = bookSession ?: return
+        if (chapterPositions.isNotEmpty() || positionsJob?.isActive == true) return
+        positionsJob = viewModelScope.launch {
+            chapterPositions = withContext(Dispatchers.Default) {
+                val texts = bookTexts(session)
+                val lengthBefore = texts.runningFold(0) { total, text -> total + text.length }
+                val bookLength = lengthBefore.last().coerceAtLeast(1).toFloat()
+
+                val positions = mutableMapOf<Pair<String, String?>, Float>()
+                val spine = session.book.spine
+                spine.forEachIndexed { index, file ->
+                    positions[file.href to null] = lengthBefore[index] / bookLength
+                }
+                // entries that point into the middle of a file
+                session.book.toc.groupBy { it.href }.forEach { (href, entries) ->
+                    ensureActive()
+                    val index = spine.indexOfFirst { it.href.equals(href, ignoreCase = true) }
+                    if (index == -1) return@forEach
+                    val html = if (entries.any { it.fragment != null }) {
+                        session.read(spine[index].href)?.decodeToString().orEmpty()
+                    } else ""
+                    entries.forEach { entry ->
+                        val inside = entry.fragment?.let { anchorPosition(html, it) } ?: 0
+                        positions[entry.href to entry.fragment] =
+                            (lengthBefore[index] + inside) / bookLength
+                    }
+                }
+                positions
+            }
+        }
+    }
 
     // where the reader was when search was opened, for searching only the read or unread part
     private var searchPosition: ReaderLocation? = null
@@ -168,12 +221,7 @@ class ReaderScreenViewModel(
             delay(300) // wait for typing to pause
             val found = withContext(Dispatchers.Default) {
                 // every chapter's text is needed, to say how far into the book a match is
-                val texts = session.book.spine.mapIndexed { index, file ->
-                    ensureActive()
-                    chapterTexts.getOrPut(index) {
-                        session.read(file.href)?.decodeToString()?.let(::chapterText).orEmpty()
-                    }
-                }
+                val texts = bookTexts(session)
                 val lengthBefore = texts.runningFold(0) { total, text -> total + text.length }
                 val bookLength = lengthBefore.last().coerceAtLeast(1)
                 // the reader's place, as a character position in the whole book
@@ -385,6 +433,8 @@ class ReaderScreenViewModel(
 
                 bookSession = session
                 chapterTexts.clear()
+                positionsJob?.cancel()
+                chapterPositions = emptyMap()
                 openBookHash.value = session.contentHash
 
                 // the book id is the file uri, which is also the key of the books table
