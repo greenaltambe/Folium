@@ -138,15 +138,16 @@ fun buildReaderCss(preferences: ReaderPreferences): String {
             )
         }
 
-        // Reader-controlled page margins
+        // Reader-controlled side margins. Top and bottom are applied around the WebView instead:
+        // as body padding they would scroll away with the text.
         appendLine(
             """
             body {
                 margin: 0 !important;
                 padding:
-                    ${preferences.marginTop}px
+                    0
                     ${preferences.marginRight}px
-                    ${preferences.marginBottom}px
+                    0
                     ${preferences.marginLeft}px !important;
             }
             """.trimIndent()

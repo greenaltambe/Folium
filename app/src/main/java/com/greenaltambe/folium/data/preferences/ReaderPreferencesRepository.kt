@@ -70,6 +70,24 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
 
     suspend fun setFontScale(scale: Int?) = updatePreferences(FONT_SCALE, scale)
     suspend fun setFontFamily(family: String?) = updatePreferences(FONT_FAMILY, family)
+    // Writes spacing, alignment and margins in one edit; null removes the key (publisher default)
+    suspend fun setLayout(layout: ReaderPreferences) {
+        dataStore.edit { preferences ->
+            fun <T> put(key: Preferences.Key<T>, value: T?) {
+                if (value == null) preferences.remove(key) else preferences[key] = value
+            }
+            put(LINE_HEIGHT, layout.lineHeight)
+            put(PARA_SPACING, layout.paragraphSpacing)
+            put(FIRST_INDENT, layout.firstLineIndent)
+            put(JUSTIFY, layout.justify)
+            put(HYPHENATE, layout.hyphenate)
+            put(MARGIN_LEFT, layout.marginLeft)
+            put(MARGIN_RIGHT, layout.marginRight)
+            put(MARGIN_TOP, layout.marginTop)
+            put(MARGIN_BOTTOM, layout.marginBottom)
+        }
+    }
+
     // Writes both colours in ONE DataStore edit, so collectors never see a mismatched pair
     suspend fun setColors(background: Int?, text: Int?) {
         dataStore.edit { preferences ->

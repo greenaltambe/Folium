@@ -1,0 +1,88 @@
+package com.greenaltambe.folium.ui.reader.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.dp
+
+// A large button that shrinks when pressed, springs back, and morphs into a pill when selected.
+// Used by both reader popups.
+@Composable
+internal fun BouncyChip(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    pressedScale: Float = 0.9f,
+    contentAlignment: Alignment = Alignment.Center,
+    horizontalPadding: Dp = 20.dp,
+    content: @Composable () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    // low damping = visible bounce
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
+        label = "scale",
+    )
+    val corner by animateDpAsState(
+        targetValue = when {
+            pressed -> 8.dp
+            selected -> 28.dp
+            else -> 16.dp
+        },
+        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
+        label = "corner",
+    )
+    val container by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.surfaceContainerHighest,
+        label = "container",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.onSurface,
+        label = "content",
+    )
+
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        interactionSource = interactionSource,
+        // the spring can overshoot, and a negative corner size would crash
+        shape = RoundedCornerShape(corner.coerceAtLeast(0.dp)),
+        color = container,
+        contentColor = contentColor,
+        modifier = modifier
+            .heightIn(min = 56.dp) // grows for long chapter titles
+            .scale(scale),
+    ) {
+        Box(
+            contentAlignment = contentAlignment,
+            modifier = Modifier
+                .heightIn(min = 56.dp)
+                .padding(horizontal = horizontalPadding),
+        ) {
+            content()
+        }
+    }
+}

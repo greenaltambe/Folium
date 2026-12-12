@@ -1,10 +1,14 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import android.app.Activity
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -50,7 +54,8 @@ fun ReaderContent(
     onNextButtonClicked: () -> Unit,
     onInternalLinkClicked: (String, String?) -> Unit,
     onSaveProgress: (ReaderLocation) -> Unit,
-    onToggleThemeClicked: () -> Unit,
+    onThemeSelected: (Boolean) -> Unit,
+    onLayoutChanged: (ReaderPreferences) -> Unit,
     onIncreaseFontClicked: () -> Unit,
     onDecreaseFontClicked: () -> Unit,
     onFontFamilySelected: (String?) -> Unit,
@@ -63,7 +68,9 @@ fun ReaderContent(
     val hasPrevChapter = chapterIndex > 0 && spine.isNotEmpty()
     val hasNextChapter = chapterIndex in 0 until spine.lastIndex
     var showChrome by remember { mutableStateOf(false) } // chrome = bottom bar + system bars
-    var showTocSheet by remember { mutableStateOf(false) }
+    var showToc by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    val isDarkTheme = preferences.backgroundColor == 0xFF121212.toInt()
     val view = LocalView.current
     val window = (view.context as? Activity)?.window
 
@@ -155,8 +162,39 @@ fun ReaderContent(
                     modifier = Modifier
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
+                        // fixed top and bottom margins: the text scrolls inside them
+                        .padding(
+                            top = preferences.marginTop.dp,
+                            bottom = preferences.marginBottom.dp,
+                        )
                 )
             }
+
+            // chapter list; declared before the bars so they stay on top of its scrim
+            ReaderTocPopup(
+                visible = showToc,
+                book = bookSession.book,
+                currentChapterIndex = chapterIndex,
+                onChapterSelected = { href, fragment ->
+                    // a toc entry is just an internal link
+                    onInternalLinkClicked(href, fragment)
+                    showToc = false
+                    showChrome = false
+                },
+                onDismiss = { showToc = false },
+            )
+
+            ReaderSettingsPopup(
+                visible = showSettings,
+                preferences = preferences,
+                isDarkTheme = isDarkTheme,
+                onDecreaseFontClicked = onDecreaseFontClicked,
+                onIncreaseFontClicked = onIncreaseFontClicked,
+                onFontFamilySelected = onFontFamilySelected,
+                onThemeSelected = onThemeSelected,
+                onLayoutChanged = onLayoutChanged,
+                onDismiss = { showSettings = false },
+            )
 
             // tap-to-toggle chrome: the top bar floats over the page
             AnimatedVisibility(
@@ -174,32 +212,30 @@ fun ReaderContent(
             AnimatedVisibility(
                 visible = showChrome,
                 modifier = Modifier.align(Alignment.BottomCenter),
-                enter = slideInVertically { it } + fadeIn(),
+                // the toolbar bounces in from below
+                enter = slideInVertically(
+                    spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    )
+                ) { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut()) {
                 ReaderScreenBottomBar(
-                    currentFontFamily = preferences.fontFamily,
-                    onDecreaseFontClicked = onDecreaseFontClicked,
-                    onIncreaseFontClicked = onIncreaseFontClicked,
-                    onFontFamilySelected = onFontFamilySelected,
-                    onToggleThemeClicked = onToggleThemeClicked,
-                    onChaptersClicked = { showTocSheet = true },
+                    // only one popup at a time
+                    onChaptersClicked = {
+                        showToc = !showToc
+                        showSettings = false
+                    },
+                    isChaptersOpen = showToc,
+                    onSettingsClicked = {
+                        showSettings = !showSettings
+                        showToc = false
+                    },
+                    isSettingsOpen = showSettings,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
 
-            if (showTocSheet) {
-                ReaderTocSheet(
-                    book = bookSession.book,
-                    currentChapterIndex = chapterIndex,
-                    onChapterSelected = { href, fragment ->
-                        // a toc entry is just an internal link
-                        onInternalLinkClicked(href, fragment)
-                        showTocSheet = false
-                        showChrome = false
-                    },
-                    onDismiss = { showTocSheet = false },
-                )
-            }
         }
     }
 }
