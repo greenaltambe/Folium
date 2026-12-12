@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.BorderStroke
@@ -308,6 +309,16 @@ private fun TextLayoutGroups(
             selected = preferences.hyphenate,
             onSelected = { onLayoutChanged(preferences.copy(hyphenate = it)) },
         )
+        // the WebView misplaces the selection handles on hyphenated text: say so when it is on
+        AnimatedVisibility(visible = preferences.hyphenate == true) {
+            Text(
+                text = "Highlighting may not work properly with hyphenation on. " +
+                        "Tip: after holding a word, drag right first, then down.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
     }
 
 }
