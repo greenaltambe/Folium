@@ -30,6 +30,9 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val LETTER_SPACING = doublePreferencesKey("letter_spacing_em")
         val PARA_SPACING = doublePreferencesKey("paragraph_spacing_em")
         val FIRST_INDENT = doublePreferencesKey("first_line_indent_em")
+        val PAGED = booleanPreferencesKey("paged")
+        val TURN_VERTICAL = booleanPreferencesKey("turn_vertical")
+        val TURN_ANIMATION = stringPreferencesKey("turn_animation")
         val JUSTIFY = booleanPreferencesKey("justify")
         val HYPHENATE = booleanPreferencesKey("hyphenate")
         val MARGIN_LEFT = intPreferencesKey("margin_left_px")
@@ -39,6 +42,9 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val HIGHLIGHT_COLORS = stringPreferencesKey("highlight_colors") // ARGB ints, comma separated
         val HIGHLIGHT_SLOT = intPreferencesKey("highlight_slot")
         val STATUS_BAR = stringPreferencesKey("status_bar") // json
+        val TAP_ZONES = stringPreferencesKey("tap_zones") // nine names
+        val TAP_IN_SCROLL = booleanPreferencesKey("tap_in_scroll")
+        val TAP_CORNER = booleanPreferencesKey("tap_corner")
         val SEARCH_HISTORY = stringPreferencesKey("search_history") // one per line, newest first
     }
 
@@ -73,6 +79,10 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
                 letterSpacing = preferences[LETTER_SPACING] ?: defaults.letterSpacing,
                 paragraphSpacing = preferences[PARA_SPACING] ?: defaults.paragraphSpacing,
                 firstLineIndent = preferences[FIRST_INDENT] ?: defaults.firstLineIndent,
+                paged = preferences[PAGED] ?: defaults.paged,
+                turnVertical = preferences[TURN_VERTICAL] ?: defaults.turnVertical,
+                turnAnimation = TurnAnimation.entries
+                    .firstOrNull { it.name == preferences[TURN_ANIMATION] } ?: defaults.turnAnimation,
                 justify = preferences[JUSTIFY] ?: defaults.justify,
                 hyphenate = preferences[HYPHENATE] ?: defaults.hyphenate,
                 marginLeft = preferences[MARGIN_LEFT] ?: defaults.marginLeft,
@@ -88,6 +98,18 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
 
     suspend fun setStatusBar(statusBar: StatusBarPreferences) {
         dataStore.edit { it[STATUS_BAR] = statusBar.toJson() }
+    }
+
+    val tapsFlow: Flow<TapPreferences> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { TapPreferences.from(it[TAP_ZONES], it[TAP_IN_SCROLL], it[TAP_CORNER]) }
+
+    suspend fun setTaps(taps: TapPreferences) {
+        dataStore.edit {
+            it[TAP_ZONES] = taps.zonesText()
+            it[TAP_IN_SCROLL] = taps.inScroll
+            it[TAP_CORNER] = taps.corner
+        }
     }
 
     // the highlight colours are kept apart from the reader preferences: they do not restyle the page
@@ -147,6 +169,9 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
             fun <T> put(key: Preferences.Key<T>, value: T?) {
                 if (value == null) preferences.remove(key) else preferences[key] = value
             }
+            put(PAGED, layout.paged.takeIf { it })
+            put(TURN_VERTICAL, layout.turnVertical.takeIf { it })
+            put(TURN_ANIMATION, layout.turnAnimation.name)
             put(FONT_WEIGHT, layout.fontWeight)
             put(ITALIC, layout.italic.takeIf { it })
             put(UNDERLINE, layout.underline.takeIf { it })

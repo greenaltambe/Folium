@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.graphics.Shadow
@@ -86,6 +87,7 @@ data class StatusInfo(
     val chapterFraction: Float?,
     val screen: Int?, // in this chapter, from 1
     val screens: Int?,
+    val bookPage: String, // "12 / 340"; empty when there is nothing to say
     val bookFont: String?, // null = the publisher's own
     val bookBold: Boolean,
     val bookItalic: Boolean,
@@ -101,6 +103,7 @@ internal fun iconOf(item: StatusItem): ImageVector = when (item) {
     StatusItem.BOOK_PERCENT -> Icons.AutoMirrored.Filled.MenuBook
     StatusItem.CHAPTER_PERCENT -> Icons.Default.DonutLarge
     StatusItem.CHAPTER_SCREEN -> Icons.Default.Description
+    StatusItem.BOOK_PAGE -> Icons.Default.AutoStories
     StatusItem.TIME -> Icons.Default.Schedule
     StatusItem.BATTERY, StatusItem.BATTERY_TIME -> Icons.Default.BatteryFull
 }
@@ -208,6 +211,7 @@ internal fun ReaderStatusBar(
                 iconOf(item) to
                         if (info.screen != null) "${info.screen} / ${info.screens}" else ""
             )
+            StatusItem.BOOK_PAGE -> listOf(iconOf(item) to info.bookPage)
             StatusItem.TIME -> listOf(iconOf(item) to time)
             StatusItem.BATTERY -> listOf(batteryIcon(battery) to charge)
             StatusItem.BATTERY_TIME -> listOf(
@@ -357,14 +361,50 @@ internal fun ReaderStatusBar(
             }
         }
         if (settings.progressLine) {
-            Box(
-                modifier = Modifier
-                    // on the edge of the screen side
-                    .align(if (settings.atTop) Alignment.TopStart else Alignment.BottomStart)
-                    .fillMaxWidth(info.bookFraction?.coerceIn(0f, 1f) ?: 0f)
-                    .height(2.dp)
-                    .background(color),
-            )
+            val fraction = info.bookFraction?.coerceIn(0f, 1f) ?: 0f
+            val edge = if (settings.atTop) Alignment.TopStart else Alignment.BottomStart
+            if (settings.tinted && settings.bandRounded) {
+                // inside the pill: kept to its straight part, with round ends of its own
+                Box(
+                    modifier = Modifier
+                        .align(edge)
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = 8.dp + statusBarHeight(settings) / 2,
+                            vertical = 2.dp,
+                        )
+                        .height(settings.progressThickness.dp)
+                        .clip(CircleShape)
+                        .background(color.copy(alpha = 0.2f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .widthIn(min = 6.dp)
+                            .fillMaxWidth(fraction)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(color),
+                    )
+                }
+            } else {
+                // on the edge of the screen side, over a faint track so it can be found
+                Box(
+                    modifier = Modifier
+                        .align(edge)
+                        .fillMaxWidth()
+                        .height(settings.progressThickness.dp)
+                        .background(color.copy(alpha = 0.2f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            // early in a long book the true length would be too thin to see
+                            .widthIn(min = 6.dp)
+                            .fillMaxWidth(fraction)
+                            .fillMaxHeight()
+                            .background(color),
+                    )
+                }
+            }
         }
     }
 }

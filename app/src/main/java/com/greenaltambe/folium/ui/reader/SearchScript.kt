@@ -45,8 +45,8 @@ fun buildShowMatchScript(target: SearchTarget?): String {
             });
             if (!first) return false;
 
-            const scroller = document.scrollingElement || document.documentElement;
-            scroller.scrollTop += first.getBoundingClientRect().top - window.innerHeight / 3;
+            $PAGING_JS
+            reveal(first, 1 / 3);
             return true;
         })();
     """.trimIndent()
@@ -58,8 +58,8 @@ fun buildScrollToHighlightScript(id: Long): String {
         (function() {
             const mark = document.querySelector('mark[data-folium-highlight="$id"]');
             if (!mark) return false;
-            const scroller = document.scrollingElement || document.documentElement;
-            scroller.scrollTop += mark.getBoundingClientRect().top - window.innerHeight / 3;
+            $PAGING_JS
+            reveal(mark, 1 / 3);
             return true;
         })();
     """.trimIndent()

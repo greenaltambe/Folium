@@ -10,6 +10,7 @@ enum class StatusItem(val label: String) {
     BOOK_PERCENT("Book %"),
     CHAPTER_PERCENT("Chapter %"),
     CHAPTER_SCREEN("Page in chapter"),
+    BOOK_PAGE("Page in book (Pages mode)"),
     TIME("Time"),
     BATTERY("Battery"),
     BATTERY_TIME("Battery · time"),
@@ -49,6 +50,7 @@ data class StatusBarPreferences(
     val textSize: Int = 12, // sp
     val sideMargin: Int = 20, // dp
     val padding: Int = 8, // dp above and below the text
+    val raise: Int = 0, // dp moved up from its usual place, or down when negative
     val matchBook: Boolean = false, // colour, font and style follow the book's text
     val color: Int = 0, // 0 = soft page text, 1 = full page text, fixed colours, CUSTOM_TEXT
     val customColor: Int = 0xFF7E57C2.toInt(),
@@ -59,6 +61,7 @@ data class StatusBarPreferences(
     val bandStrength: Int = 10, // percent
     val bandRounded: Boolean = false, // a floating pill instead of edge to edge
     val progressLine: Boolean = false,
+    val progressThickness: Int = 2, // dp
     val clock: StatusClock = StatusClock.PHONE,
 ) {
     fun toJson(): String = JSONObject().apply {
@@ -74,6 +77,7 @@ data class StatusBarPreferences(
         put("textSize", textSize)
         put("sideMargin", sideMargin)
         put("padding", padding)
+        put("raise", raise)
         put("matchBook", matchBook)
         put("color", color)
         put("customColor", customColor)
@@ -84,6 +88,7 @@ data class StatusBarPreferences(
         put("bold", bold)
         put("tinted", tinted)
         put("progressLine", progressLine)
+        put("progressThickness", progressThickness)
         put("clock", clock.name)
     }.toString()
 
@@ -117,6 +122,7 @@ data class StatusBarPreferences(
                 textSize = json.optInt("textSize", defaults.textSize),
                 sideMargin = json.optInt("sideMargin", defaults.sideMargin),
                 padding = json.optInt("padding", defaults.padding),
+                raise = json.optInt("raise", defaults.raise),
                 matchBook = json.optBoolean("matchBook", defaults.matchBook),
                 color = json.optInt("color", defaults.color),
                 customColor = json.optInt("customColor", defaults.customColor),
@@ -127,6 +133,7 @@ data class StatusBarPreferences(
                 bold = json.optBoolean("bold", defaults.bold),
                 tinted = json.optBoolean("tinted", defaults.tinted),
                 progressLine = json.optBoolean("progressLine", defaults.progressLine),
+                progressThickness = json.optInt("progressThickness", defaults.progressThickness),
                 clock = pick("clock", StatusClock.entries, defaults.clock),
             )
         }

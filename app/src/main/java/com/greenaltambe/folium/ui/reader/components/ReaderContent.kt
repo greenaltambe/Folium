@@ -1,5 +1,17 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.Icons
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import com.greenaltambe.folium.data.preferences.TapPreferences
+import com.greenaltambe.folium.data.preferences.TapAction
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.asPaddingValues
 import com.greenaltambe.folium.data.preferences.StatusItem
 import com.greenaltambe.folium.data.preferences.StatusAction
 import com.greenaltambe.folium.data.preferences.StatusBarPreferences
@@ -106,6 +118,8 @@ fun ReaderContent(
     preferences: ReaderPreferences,
     statusBar: StatusBarPreferences,
     onStatusBarChanged: (StatusBarPreferences) -> Unit,
+    taps: TapPreferences,
+    onTapsChanged: (TapPreferences) -> Unit,
     onPrevButtonClicked: () -> Unit,
     onNextButtonClicked: () -> Unit,
     onInternalLinkClicked: (String, String?) -> Unit,
@@ -139,6 +153,7 @@ fun ReaderContent(
     var showToc by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) } // settings that are not about the text
+    var editingTaps by remember { mutableStateOf(false) } // the tap areas, over the page
     var showSaved by remember { mutableStateOf(false) } // bookmarks and highlights
     var savedTab by remember { mutableIntStateOf(0) } // kept for the next opening
     var showSearch by remember { mutableStateOf(false) }
@@ -349,7 +364,9 @@ fun ReaderContent(
 
                 // how far into the book: where this chapter starts, plus the way through it
                 val needsBookProgress = statusBar.enabled && (statusBar.progressLine ||
-                        statusBar.slots.any { it.item == StatusItem.BOOK_PERCENT })
+                        statusBar.slots.any {
+                            it.item == StatusItem.BOOK_PERCENT || it.item == StatusItem.BOOK_PAGE
+                        })
                 LaunchedEffect(needsBookProgress, bookSession) {
                     if (needsBookProgress) onContentsOpened()
                 }
@@ -359,6 +376,16 @@ fun ReaderContent(
                         ?.let { chapterPositions[it.href to null] } ?: 1f
                     start + (end - start) * here.progress.toFloat()
                 }
+                var pageCounts by remember(bookSession) { mutableStateOf<PageCounts?>(null) }
+                val countPages = statusBar.enabled && preferences.paged &&
+                        statusBar.slots.any { it.item == StatusItem.BOOK_PAGE }
+                val bookPage = position?.takeIf { countPages }?.let { here ->
+                    val counts = pageCounts?.takeIf { it.pages.size == spine.size } ?: return@let "…"
+                    // this chapter as it is on screen, the others as counted or guessed
+                    val before = counts.pages.take(chapterIndex).sum()
+                    val total = counts.pages.sum() - counts.pages[chapterIndex] + here.screens
+                    (if (counts.exact) "" else "≈ ") + "${before + here.screen} / $total"
+                }.orEmpty()
                 val statusInfo = StatusInfo(
                     title = title,
                     chapter = chapterTitle,
@@ -366,6 +393,7 @@ fun ReaderContent(
                     chapterFraction = position?.progress?.toFloat(),
                     screen = position?.screen,
                     screens = position?.screens,
+                    bookPage = bookPage,
                     bookFont = preferences.fontFamily,
                     bookBold = (preferences.fontWeight ?: 400) >= 600,
                     bookItalic = preferences.italic,
@@ -375,6 +403,56 @@ fun ReaderContent(
                 val pageColor = shownPreferences.backgroundColor?.let { Color(it) } ?: Color.White
                 val textColor = shownPreferences.textColor?.let { Color(it) } ?: Color.Black
                 val statusHeight = if (statusBar.enabled) statusBarHeight(statusBar) else 0.dp
+                // the bar's distance from the screen edge: past the system bar, then moved up or
+                // down as chosen. The page gives up as much room as the bar takes beyond it.
+                val barInsets = WindowInsets.systemBarsIgnoringVisibility.asPaddingValues()
+                val edge = if (statusBar.atTop) barInsets.calculateTopPadding()
+                else barInsets.calculateBottomPadding()
+                val moved = if (statusBar.atTop) -statusBar.raise.dp else statusBar.raise.dp
+                val statusGap = (edge + moved).coerceAtLeast(0.dp)
+                val statusRoom = if (statusBar.enabled) {
+                    (statusGap + statusHeight - edge).coerceAtLeast(0.dp)
+                } else 0.dp
+
+                val pageModifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
+                    // fixed top and bottom margins: the text scrolls inside them
+                    .padding(
+                        top = preferences.marginTop.dp +
+                                if (statusBar.atTop) statusRoom else 0.dp,
+                        bottom = preferences.marginBottom.dp +
+                                if (statusBar.atTop) 0.dp else statusRoom,
+                    )
+
+                // page numbers for the whole book, only worked out when the bar shows them
+                if (countPages) {
+                    val chapterUrls = remember(bookSession) { spine.map { buildBookUrl(it.href) } }
+                    key(bookSession) {
+                        ReaderPageCounter(
+                            assetLoader = assessLoader,
+                            bookKey = bookSession.contentHash,
+                            chapterUrls = chapterUrls,
+                            languageTag = bookSession.languageTag.orEmpty(),
+                            preferences = preferences,
+                            chapterStarts = spine.map { chapterPositions[it.href to null] }
+                                .takeIf { starts -> null !in starts }?.filterNotNull(),
+                            onCounted = { pageCounts = it },
+                            modifier = pageModifier,
+                        )
+                    }
+                }
+
+                // taps in the margins around the page count too
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(pageState) {
+                            detectTapGestures {
+                                pageState.tapAt?.invoke(it.x / size.width, it.y / size.height)
+                            }
+                        }
+                )
 
                 key(bookSession) {
                     EpubWebView(
@@ -391,6 +469,7 @@ fun ReaderContent(
                             showImage = true
                         },
                         bridgeState = pageState,
+                        chromeShown = showChrome,
                         onPositionChanged = { position = it },
                         chapterUrl = chapterUrl,
                         chapterIndex = chapterIndex,
@@ -415,20 +494,34 @@ fun ReaderContent(
                             // tapping the page does nothing while the theme editor is open
                             if (draft == null) showChrome = !showChrome
                         },
+                        taps = taps,
+                        onTapAction = { action ->
+                            // nothing opens over the theme editor
+                            if (draft == null) when (action) {
+                                TapAction.MENU -> showChrome = !showChrome
+                                TapAction.CONTENTS -> showToc = true
+                                TapAction.SAVED -> showSaved = true
+                                TapAction.BOOKMARK -> toggleBookmark()
+                                TapAction.SEARCH -> showSearch = true
+                                TapAction.APPEARANCE -> showSettings = true
+                                TapAction.SETTINGS -> showMore = true
+                                TapAction.DAY_NIGHT -> onThemeModeSelected(
+                                    if (useDarkTheme) ThemeMode.LIGHT else ThemeMode.DARK
+                                )
+                                TapAction.LIBRARY -> onBackClicked()
+                                TapAction.PREVIOUS_CHAPTER ->
+                                    if (hasPrevChapter) onPrevButtonClicked()
+                                TapAction.NEXT_CHAPTER ->
+                                    if (hasNextChapter) onNextButtonClicked()
+                                // the page itself takes care of these
+                                TapAction.PREVIOUS_PAGE, TapAction.NEXT_PAGE, TapAction.NONE -> Unit
+                            }
+                        },
                         hasNextChapter = hasNextChapter,
                         hasPreviousChapter = hasPrevChapter,
                         onPreviousChapter = onPrevButtonClicked,
                         onNextChapter = onNextButtonClicked,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
-                            // fixed top and bottom margins: the text scrolls inside them
-                            .padding(
-                                top = preferences.marginTop.dp +
-                                        if (statusBar.atTop) statusHeight else 0.dp,
-                                bottom = preferences.marginBottom.dp +
-                                        if (statusBar.atTop) 0.dp else statusHeight,
-                            )
+                        modifier = pageModifier
                     )
                 }
 
@@ -453,7 +546,14 @@ fun ReaderContent(
                         },
                         modifier = Modifier
                             .align(if (statusBar.atTop) Alignment.TopCenter else Alignment.BottomCenter)
-                            .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility),
+                            .windowInsetsPadding(
+                                WindowInsets.systemBarsIgnoringVisibility
+                                    .only(WindowInsetsSides.Horizontal)
+                            )
+                            .padding(
+                                top = if (statusBar.atTop) statusGap else 0.dp,
+                                bottom = if (statusBar.atTop) 0.dp else statusGap,
+                            ),
                     )
                 }
 
@@ -550,8 +650,36 @@ fun ReaderContent(
                     pageColor = pageColor,
                     textColor = textColor,
                     onChange = onStatusBarChanged,
+                    taps = taps,
+                    onTapsChange = onTapsChanged,
+                    onEditTapsOnPage = {
+                        showMore = false
+                        showChrome = false
+                        editingTaps = true
+                    },
                     onDismiss = { showMore = false },
                 )
+
+                // shows that the corner tap took
+                AnimatedVisibility(
+                    visible = taps.corner && bookmarksHere.isNotEmpty() && !showChrome,
+                    enter = scaleIn() + fadeIn(),
+                    exit = scaleOut() + fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
+                        .padding(end = 12.dp),
+                ) {
+                    Icon(
+                        Icons.Default.Bookmark,
+                        contentDescription = "This page is bookmarked",
+                        tint = textColor.copy(alpha = 0.6f),
+                    )
+                }
+
+                if (editingTaps) {
+                    ReaderTapEditor(taps, onTapsChanged, onDone = { editingTaps = false })
+                }
 
                 ReaderImageViewer(
                     visible = showImage,
@@ -646,7 +774,7 @@ fun ReaderContent(
                 // the pill glides up and down with the toolbar, bouncing only on the way up like it does
                 val returnPillBottom by animateDpAsState(
                     targetValue = if (showChrome) 96.dp
-                    else 16.dp + if (statusBar.atTop) 0.dp else statusHeight,
+                    else 16.dp + if (statusBar.atTop) 0.dp else statusRoom,
                     animationSpec = spring(
                         dampingRatio = if (showChrome) Spring.DampingRatioMediumBouncy
                         else Spring.DampingRatioNoBouncy,

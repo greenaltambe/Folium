@@ -4,6 +4,9 @@ package com.greenaltambe.folium.data.preferences
  * The [ReaderPreferences] class is used to store the preferences for the reader of the app only.
  * Set many styles to null to keep the original style provided in the epub
  */
+/** How one page gives way to the next in pages mode. */
+enum class TurnAnimation(val label: String) { NONE("None"), SLIDE("Slide"), COVER("Cover"), CURL("Curl") }
+
 data class ReaderPreferences(
     val fontScale: Int = 100,
     val fontFamily: String? = null,
@@ -22,6 +25,9 @@ data class ReaderPreferences(
     val letterSpacing: Double? = null, // extra space between letters, in em
     val paragraphSpacing: Double? = null,
     val firstLineIndent: Double? = null,
+    val paged: Boolean = false, // pages to turn, instead of one long scroll
+    val turnVertical: Boolean = false, // which way the swipe goes in pages mode
+    val turnAnimation: TurnAnimation = TurnAnimation.SLIDE,
     val justify: Boolean? = null,
     val hyphenate: Boolean? = null,
     val marginLeft: Int = 16,

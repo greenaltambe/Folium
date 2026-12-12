@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.data.preferences.TurnAnimation
 import com.greenaltambe.folium.data.preferences.ReaderFont
 import androidx.compose.runtime.key
 import androidx.compose.material3.TextButton
@@ -198,6 +199,7 @@ fun ReaderSettingsPopup(
                         }
 
                         1 -> {
+                            ReadingModeGroup(preferences, onLayoutChanged)
                             SpacingGroup(preferences, onLayoutChanged)
                             AlignmentGroup(preferences, onLayoutChanged)
                             MarginGroup(preferences, onLayoutChanged)
@@ -475,6 +477,51 @@ private fun YourFontsGroup(
             minHeight = 48.dp,
         ) {
             IconLabel(Icons.Default.Add, "Add .ttf or .otf files")
+        }
+    }
+}
+
+// Scrolling or turning pages; the page options only exist when there are pages
+@Composable
+private fun ReadingModeGroup(
+    preferences: ReaderPreferences,
+    onLayoutChanged: (ReaderPreferences) -> Unit,
+) {
+    SettingsGroup(title = "Reading mode", icon = Icons.AutoMirrored.Filled.MenuBook) {
+        SlidingTabs(
+            titles = listOf("Scroll", "Pages"),
+            selected = if (preferences.paged) 1 else 0,
+            onSelected = { onLayoutChanged(preferences.copy(paged = it == 1)) },
+        )
+        AnimatedVisibility(visible = preferences.paged) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Swipe to turn", style = MaterialTheme.typography.bodyMedium)
+                SlidingTabs(
+                    titles = listOf("Sideways", "Up and down"),
+                    selected = if (preferences.turnVertical) 1 else 0,
+                    onSelected = { onLayoutChanged(preferences.copy(turnVertical = it == 1)) },
+                )
+                Text("Animation", style = MaterialTheme.typography.bodyMedium)
+                SlidingTabs(
+                    titles = TurnAnimation.entries.map { it.label },
+                    selected = preferences.turnAnimation.ordinal,
+                    onSelected = {
+                        onLayoutChanged(preferences.copy(turnAnimation = TurnAnimation.entries[it]))
+                    },
+                )
+                PageTurnPreview(
+                    style = preferences.turnAnimation,
+                    vertical = preferences.turnVertical,
+                    paper = preferences.backgroundColor ?: android.graphics.Color.WHITE,
+                    ink = preferences.textColor ?: android.graphics.Color.BLACK,
+                )
+                Text(
+                    text = "Or tap the left or right side of the page. Tap the middle for the menu.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
         }
     }
 }

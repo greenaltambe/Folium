@@ -6,16 +6,18 @@ package com.greenaltambe.folium.ui.reader
 fun buildBookmarkScript(): String {
     return """
         (function() {
-            const scroller = document.scrollingElement || document.documentElement;
-            const maxScroll = scroller.scrollHeight - window.innerHeight;
-            const progress = maxScroll > 0 ? scroller.scrollTop / maxScroll : 0;
+            $PAGING_JS
+            const progress = progressNow();
 
             const blocks = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, div';
             // the first innermost block with text that is still on screen
             const first = Array.from(document.querySelectorAll(blocks)).find(e =>
                 !e.querySelector(blocks)
                     && e.textContent.trim()
-                    && e.getBoundingClientRect().bottom > 16
+                    && (paged
+                        // some part of it is on this page
+                        ? Array.from(e.getClientRects()).some(r => r.right > 16 && r.left < pageWidth)
+                        : e.getBoundingClientRect().bottom > 16)
             );
             const snippet = first
                 ? first.textContent.replace(/\s+/g, ' ').trim().slice(0, 140)
@@ -32,7 +34,16 @@ fun buildBookmarkScript(): String {
 fun buildPagePositionScript(): String {
     return """
         (function() {
-            const scroller = document.scrollingElement || document.documentElement;
+            $PAGING_JS
+            if (paged) {
+                const count = pageCount();
+                return {
+                    progress: progressNow(),
+                    halfScreen: count > 1 ? 0.5 / (count - 1) : 1,
+                    screen: Math.min(count, pageNow() + 1),
+                    screens: count
+                };
+            }
             const maxScroll = scroller.scrollHeight - window.innerHeight;
             // a page too short to scroll is one screen: everything on it is "here"
             if (maxScroll <= 0) return { progress: 0, halfScreen: 1, screen: 1, screens: 1 };

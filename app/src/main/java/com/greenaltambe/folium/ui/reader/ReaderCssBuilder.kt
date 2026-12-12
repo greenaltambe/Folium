@@ -260,12 +260,47 @@ fun buildReaderCss(preferences: ReaderPreferences): String {
             }
             """.trimIndent()
         )
+
+        // Pages: the body is one screen tall and flows into columns a screen apart. The gap
+        // between columns is the two side margins, so every page has the same ones.
+        if (preferences.paged) {
+            val sides = preferences.marginLeft + preferences.marginRight
+            appendLine(
+                """
+                html {
+                    height: 100vh !important;
+                    width: auto !important;
+                    margin: 0 !important;
+                    padding: 0 !important;
+                    overflow: hidden !important;
+                }
+
+                body {
+                    position: relative !important;
+                    overflow: hidden !important;
+                    height: 100vh !important;
+                    min-height: 0 !important;
+                    width: 100vw !important;
+                    max-width: none !important;
+                    column-width: calc(100vw - ${sides}px) !important;
+                    column-gap: ${sides}px !important;
+                    column-fill: auto !important;
+                }
+
+                img, svg, video, canvas {
+                    max-height: 100vh !important;
+                    object-fit: contain;
+                    break-inside: avoid;
+                }
+                """.trimIndent()
+            )
+        }
     }
 }
 
 // This is the js that will do the actual job of injecting css into the webview
 // it is an iife so it can be called from javascript
-fun buildStyleInjectionScript(css: String, languageTag: String): String {
+fun buildStyleInjectionScript(css: String, languageTag: String, paged: Boolean): String {
     val safeCss = JSONObject.quote(css)
     val safeLanguageTag = JSONObject.quote(languageTag)
 
@@ -305,6 +340,30 @@ fun buildStyleInjectionScript(css: String, languageTag: String): String {
             }
 
             style.textContent = $safeCss;
+            const counted = document.getElementById('folium-end');
+            if (counted) counted.remove(); // new styles, new pages
+
+            root.toggleAttribute('data-folium-paged', $paged);
+            if (!$paged) {
+                if (document.body) document.body.scrollLeft = 0;
+            }
+
+            // a new screen size moves the columns: stay at the same place in the chapter
+            if (!window.foliumResizes) {
+                window.foliumResizes = true;
+                window.addEventListener('resize', function() {
+                    $PAGING_JS
+                    forgetPages();
+                    if (paged) goToProgress(window.foliumAt || 0);
+                });
+                // fonts and pictures that arrive late move the text too
+                const recount = function() {
+                    const end = document.getElementById('folium-end');
+                    if (end) end.remove();
+                };
+                document.fonts.addEventListener('loadingdone', recount);
+                document.addEventListener('load', recount, true);
+            }
         })();
     """.trimIndent()
 }
@@ -312,15 +371,8 @@ fun buildStyleInjectionScript(css: String, languageTag: String): String {
 fun buildReadProgressScript(): String {
     return """
         (function() {
-            const scroller = document.scrollingElement
-                || document.documentElement;
-
-            const maxScroll =
-                scroller.scrollHeight - window.innerHeight;
-
-            return maxScroll > 0
-                ? scroller.scrollTop / maxScroll
-                : 0;
+            $PAGING_JS
+            return progressNow();
         })();
     """.trimIndent()
 }
@@ -331,12 +383,8 @@ fun buildRestoreProgressScript(progress: Double): String {
 
     return """
         (function() {
-            const s = document.scrollingElement || document.documentElement;
-            const maxScroll = s.scrollHeight - window.innerHeight;
-
-            s.scrollTop = maxScroll > 0
-                ? maxScroll * $safeProgress
-                : 0;
+            $PAGING_JS
+            goToProgress($safeProgress);
         })();
     """.trimIndent()
 }
@@ -349,7 +397,8 @@ fun buildScrollToFragmentScript(fragment: String): String {
             const target = document.getElementById($safeFragment);
 
             if (target) {
-                target.scrollIntoView();
+                $PAGING_JS
+                if (paged) reveal(target, 0); else target.scrollIntoView();
                 return true;
             }
 

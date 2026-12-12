@@ -1,5 +1,16 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.reader.buildScrollScreenScript
+import com.greenaltambe.folium.data.preferences.TapPreferences
+import com.greenaltambe.folium.data.preferences.TapAction
+import kotlin.math.sign
+import kotlin.math.atan2
+import android.view.VelocityTracker
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.setValue
+import com.greenaltambe.folium.data.preferences.TurnAnimation
+import kotlin.math.abs
+import com.greenaltambe.folium.ui.reader.buildTurnPageScript
 import com.greenaltambe.folium.ui.reader.buildScrollToHighlightScript
 import com.greenaltambe.folium.data.preferences.HighlightColors
 import com.greenaltambe.folium.ui.reader.buildReadSelectionScript
@@ -56,6 +67,9 @@ data class PagePosition(
 
 // Plain (non-Compose) state shared between the WebView callbacks and the compose code
 internal class WebViewBridgeState {
+    // a tap outside the page, as fractions of the screen, is handled the same as one on it
+    var tapAt: ((x: Float, y: Float) -> Unit)? = null
+
     var loadedUrl: String? = null // the chapter url currently loaded (or loading)
     var appliedPreferences: ReaderPreferences? = null // the preferences last injected as css
     var isPageLoaded: Boolean = false // true after onPageFinished, false while a chapter loads
@@ -91,7 +105,10 @@ internal fun EpubWebView(
     languageTag: String,
     preferences: ReaderPreferences,
     onToggleChrome: () -> Unit,
+    taps: TapPreferences,
+    onTapAction: (TapAction) -> Unit, // all but turning pages, which happens here
     modifier: Modifier = Modifier,
+    chromeShown: Boolean = false, // in pages mode a tap then only puts the bars away
     // passed in by a caller that needs to ask the page something, such as where it is scrolled
     bridgeState: WebViewBridgeState = remember { WebViewBridgeState() },
     onPositionChanged: (PagePosition) -> Unit = {},
@@ -118,6 +135,9 @@ internal fun EpubWebView(
     val latestProgress by rememberUpdatedState(initialProgress)
     val latestNavigationId by rememberUpdatedState(navigationId)
     val latestOnToggleChrome by rememberUpdatedState(onToggleChrome)
+    val latestTaps by rememberUpdatedState(taps)
+    val latestOnTapAction by rememberUpdatedState(onTapAction)
+    val latestChromeShown by rememberUpdatedState(chromeShown)
     val latestHasPreviousChapter by rememberUpdatedState(hasPreviousChapter)
     val latestHasNextChapter by rememberUpdatedState(hasNextChapter)
     val latestOnEdgePullStateChanged by rememberUpdatedState(onEdgePullStateChanged)
@@ -174,6 +194,9 @@ internal fun EpubWebView(
         onDispose { callback.remove() }
     }
 
+    val turner = remember { PageTurner() }
+    DisposableEffect(turner) { onDispose { turner.close() } }
+
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -208,7 +231,8 @@ internal fun EpubWebView(
                         val css = buildReaderCss(currentPreferences)
 
                         webView.evaluateJavascript(
-                            buildStyleInjectionScript(css, languageTag), null
+                            buildStyleInjectionScript(css, languageTag, currentPreferences.paged),
+                            null
                         )
 
                         bridgeState.appliedPreferences = currentPreferences
@@ -226,7 +250,90 @@ internal fun EpubWebView(
                         )
                         // a page that needed no scrolling fires no scroll event, so report once here
                         reportPosition(webView, bridgeState) { latestOnPositionChanged(it) }
+                        // a turn into this chapter can move once it is styled and in place
+                        webView.evaluateJavascript("0") { turner.arrived(webView) }
                     })
+                // pages mode: one page on or back, and into the next chapter past its ends
+                fun movePage(step: Int) {
+                    val script = if (latestPreferences.paged) buildTurnPageScript(step)
+                    else buildScrollScreenScript(step)
+                    evaluateJavascript(script) { moved ->
+                        if (moved == "true") {
+                            turner.arrived(this)
+                            reportPosition(this, bridgeState) { latestOnPositionChanged(it) }
+                        } else if (step > 0 && latestHasNextChapter) {
+                            latestOnNextChapter() // the old page stays up until this one loads
+                        } else if (step < 0 && latestHasPreviousChapter) {
+                            latestOnPreviousChapter()
+                        } else {
+                            turner.close() // the first or last page of the book
+                        }
+                    }
+                }
+
+                // With the bars up, the picture of the screen would carry them along
+                fun animates() = latestPreferences.paged && !latestChromeShown &&
+                        latestPreferences.turnAnimation != TurnAnimation.NONE
+
+                var grab = 0.8f // where across the page the finger went down, 0 to 1
+
+                var waitingTurns = 0 // taps made while a page was still turning; back is negative
+
+                fun beginTurn(step: Int, quick: Boolean = false) = turner.begin(
+                    view = this,
+                    step = step,
+                    style = latestPreferences.turnAnimation,
+                    vertical = latestPreferences.turnVertical,
+                    paper = latestPreferences.backgroundColor ?: android.graphics.Color.WHITE,
+                    grab = grab,
+                    move = ::movePage,
+                    quick = quick,
+                )
+
+                // a turn made by a tap
+                fun turnPage(step: Int) {
+                    if (!bridgeState.isPageLoaded || turner.isReturning) return
+                    if (!animates()) {
+                        waitingTurns = 0
+                        turner.finishNow()
+                        movePage(step)
+                    } else if (turner.isBusy) {
+                        // every tap gets its turn: this one waits, and the one showing speeds up
+                        waitingTurns = (waitingTurns + step).coerceIn(-5, 5)
+                        turner.hurry()
+                    } else {
+                        waitingTurns = 0
+                        beginTurn(step)
+                        turner.release(finish = true)
+                    }
+                }
+
+                turner.onFinished = {
+                    if (waitingTurns != 0 && animates()) {
+                        val step = waitingTurns.sign
+                        waitingTurns -= step
+                        beginTurn(step, quick = true)
+                        if (waitingTurns != 0) turner.hurry()
+                        turner.release(finish = true)
+                    }
+                }
+
+                // where on the whole screen, as fractions, a tap landed
+                fun tapAt(x: Float, y: Float) {
+                    val taps = latestTaps
+                    // with the bars up, a tap only puts them away
+                    if (latestChromeShown) latestOnToggleChrome()
+                    else if (taps.onCorner(x, y)) latestOnTapAction(TapAction.BOOKMARK)
+                    else if (!latestPreferences.paged && !taps.inScroll) latestOnToggleChrome()
+                    else when (val action = taps.actionAt(x, y)) {
+                        TapAction.PREVIOUS_PAGE -> turnPage(-1)
+                        TapAction.NEXT_PAGE -> turnPage(1)
+                        TapAction.NONE -> Unit
+                        else -> latestOnTapAction(action)
+                    }
+                }
+                bridgeState.tapAt = ::tapAt
+
                 // a single tap on the page (not on a link) toggles the reader chrome
                 val gestureDetector = GestureDetector(
                     context, object : GestureDetector.SimpleOnGestureListener() {
@@ -235,7 +342,14 @@ internal fun EpubWebView(
                             return true
                         }
 
+                        // quick taps in a row would count as double taps and be lost
+                        override fun onDoubleTapEvent(e: MotionEvent): Boolean =
+                            (latestPreferences.paged || latestTaps.inScroll) && e.actionMasked == MotionEvent.ACTION_UP &&
+                                    onSingleTapUp(e)
+
                         override fun onSingleTapUp(e: MotionEvent): Boolean {
+                            // a turn from mid height would fold dead straight, like a blind
+                            if (abs(grab - 0.5f) < 0.2f) grab = 0.75f
 
                             // Check what the user tapped.
                             val hitType = this@apply.hitTestResult.type // @apply => webview.apply
@@ -263,7 +377,13 @@ internal fun EpubWebView(
                                     ?.let { JSONArray("[$it]").getString(0) }
                                 if (id != null) latestOnHighlightTapped(id, e.y > height / 2)
                                 else if (picture != null) latestOnImageTapped(picture)
-                                else latestOnToggleChrome()
+                                else {
+                                    val at = IntArray(2).also(::getLocationInWindow)
+                                    tapAt(
+                                        (at[0] + e.x) / rootView.width,
+                                        (at[1] + e.y) / rootView.height,
+                                    )
+                                }
                             }
 
                             return true
@@ -325,10 +445,119 @@ internal fun EpubWebView(
                     }
                 }
 
-                // feed every touch to both detectors, but never consume it so the page still scrolls
+                // In pages mode a swipe drags the page with it
+                var downX = 0f
+                var downY = 0f
+                var swiping = false // one finger, not yet ruled out
+                var dragStep = 0 // the way the drag is turning, 0 until it is one
+                var animating = false
+                var progress = 0f
+                val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+                var velocity: VelocityTracker? = null
+                var lean = 0f
+                var barsLeaving = false // a swipe put the bars away, and waits for them to go
+                var released = 0 // the way to turn, if the finger lifted during that wait
+
+                // the turn starts from a picture of the screen, so the bars must be gone first
+                val afterBars = Runnable {
+                    barsLeaving = false
+                    if (dragStep != 0) {
+                        animating = animates()
+                        if (animating) {
+                            beginTurn(dragStep)
+                            turner.drag(progress, lean)
+                        }
+                    } else if (released != 0) turnPage(released)
+                    released = 0
+                }
+
+                fun endDrag(finish: Boolean) {
+                    if (dragStep == 0) return
+                    if (barsLeaving) released = if (finish) dragStep else 0
+                    else if (animating) turner.release(finish)
+                    else if (finish) turnPage(dragStep)
+                    dragStep = 0
+                }
+
+                // feed every touch to both detectors; only a page drag is kept from the WebView
                 setOnTouchListener { view, event ->
                     gestureDetector.onTouchEvent(event)
-                    if (!isSelecting) edgePullDetector.onTouchEvent(view, event)
+                    val paged = latestPreferences.paged
+                    if (!isSelecting && !paged) edgePullDetector.onTouchEvent(view, event)
+
+                    // the finger is followed on the screen, whatever the view is doing
+                    val vertical = latestPreferences.turnVertical
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    val along = if (vertical) dy else dx
+                    val across = if (vertical) dx else dy
+                    velocity?.addMovement(event)
+
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            lean = 0f
+                            downX = event.rawX
+                            downY = event.rawY
+                            grab = if (vertical) event.x / view.width else event.y / view.height
+                            swiping = true
+                            dragStep = 0
+                            velocity?.recycle()
+                            velocity = VelocityTracker.obtain().apply { addMovement(event) }
+                        }
+
+                        MotionEvent.ACTION_POINTER_DOWN -> {
+                            swiping = false
+                            endDrag(finish = false)
+                        }
+
+                        MotionEvent.ACTION_MOVE -> {
+                            // a long hold starts a selection instead
+                            if (paged && swiping && dragStep == 0 && !isSelecting &&
+                                abs(along) > slop && abs(along) > abs(across) / 2 &&
+                                bridgeState.isPageLoaded && !turner.isReturning
+                            ) {
+                                dragStep = if (along < 0) 1 else -1
+                                animating = animates()
+                                progress = 0f
+                                // the WebView must not go on to treat this as a long press
+                                val cancel = MotionEvent.obtain(event)
+                                cancel.action = MotionEvent.ACTION_CANCEL
+                                view.onTouchEvent(cancel)
+                                cancel.recycle()
+                                waitingTurns = 0 // the finger takes over
+                                if (animating) beginTurn(dragStep)
+                                else if (latestChromeShown && !barsLeaving &&
+                                    latestPreferences.turnAnimation != TurnAnimation.NONE
+                                ) {
+                                    barsLeaving = true
+                                    latestOnToggleChrome()
+                                    view.postDelayed(afterBars, BARS_LEAVE_MS)
+                                }
+                            }
+                            if (dragStep != 0) {
+                                val length = if (vertical) view.height else view.width
+                                progress = (-dragStep * along / length).coerceIn(0f, 1f)
+                                // moving across as well leans the curl after the finger
+                                lean = atan2(-across, abs(along) + length / 4f)
+                                if (animating) turner.drag(progress, lean)
+                                return@setOnTouchListener true
+                            }
+                        }
+
+                        MotionEvent.ACTION_UP -> if (dragStep != 0) {
+                            velocity?.computeCurrentVelocity(1000)
+                            val speed = velocity?.let { if (vertical) it.yVelocity else it.xVelocity }
+                                ?: 0f
+                            // positive when flicked the way of the turn
+                            val flick = -dragStep * speed / resources.displayMetrics.density
+                            val far = if (animating) progress > 0.3f
+                            else abs(along) > 48 * resources.displayMetrics.density
+                            endDrag(finish = flick > 400 || far && flick > -400)
+                            return@setOnTouchListener true
+                        }
+
+                        MotionEvent.ACTION_CANCEL -> endDrag(finish = false)
+                    }
                     false
                 }
 
@@ -361,8 +590,11 @@ internal fun EpubWebView(
                 view.settings.textZoom = preferences.fontScale
             }
             // null background = keep the epub's own, so leave the webview transparent
+            // pages must be solid, so one can pass over the other
             view.setBackgroundColor(
-                preferences.backgroundColor ?: android.graphics.Color.TRANSPARENT
+                preferences.backgroundColor
+                    ?: if (preferences.paged) android.graphics.Color.WHITE
+                    else android.graphics.Color.TRANSPARENT
             )
 
             if (bridgeState.loadedUrl != chapterUrl) {
@@ -381,7 +613,10 @@ internal fun EpubWebView(
                 // only the colours differ: nothing reflows, so just swap the css
                 bridgeState.appliedPreferences = preferences
                 view.evaluateJavascript(
-                    buildStyleInjectionScript(buildReaderCss(preferences), languageTag), null
+                    buildStyleInjectionScript(
+                        buildReaderCss(preferences), languageTag, preferences.paged
+                    ),
+                    null
                 )
             } else if (needsRestyle) {
                 // mark applied now so repeated recompositions don't queue duplicates
@@ -392,9 +627,13 @@ internal fun EpubWebView(
                     val progress = result?.toDoubleOrNull() ?: 0.0
                     view.settings.textZoom = preferences.fontScale
                     view.evaluateJavascript(
-                        buildStyleInjectionScript(buildReaderCss(preferences), languageTag), null
+                        buildStyleInjectionScript(
+                            buildReaderCss(preferences), languageTag, preferences.paged
+                        ),
+                        null
                     )
                     view.evaluateJavascript(buildRestoreProgressScript(progress), null)
+                    reportPosition(view, bridgeState) { latestOnPositionChanged(it) }
                 }
             }
 
@@ -410,6 +649,7 @@ internal fun EpubWebView(
                 applyScrollTarget(
                     view, bridgeState, navigationId, pendingFragment, initialProgress, pendingSearch
                 )
+                reportPosition(view, bridgeState) { latestOnPositionChanged(it) }
             }
         },
         // free the WebView when it leaves the composition
@@ -421,6 +661,8 @@ internal fun EpubWebView(
         },
     )
 }
+
+private const val BARS_LEAVE_MS = 450L // how long the top and bottom bars take to slide away
 
 // Scrolling fires many events, so only one read runs at a time
 internal fun reportPosition(

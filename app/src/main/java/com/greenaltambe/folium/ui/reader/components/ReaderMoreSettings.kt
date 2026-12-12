@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.data.preferences.TapPreferences
+import androidx.compose.material.icons.filled.LineWeight
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.graphics.graphicsLayer
@@ -112,14 +115,37 @@ internal fun ReaderMoreSettings(
     pageColor: Color,
     textColor: Color,
     onChange: (StatusBarPreferences) -> Unit,
+    taps: TapPreferences,
+    onTapsChange: (TapPreferences) -> Unit,
+    onEditTapsOnPage: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var section by rememberSaveable { mutableIntStateOf(0) } // status bar, or screen taps
     ReaderSheet(
         visible = visible,
         onDismiss = onDismiss,
         heightFraction = 0.8f,
-        header = { SheetTitle("Status bar") },
+        header = { SheetTitle("Settings") },
     ) {
+        SlidingTabs(
+            titles = listOf("Status bar", "Screen taps"),
+            selected = section,
+            onSelected = { section = it },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        )
+        if (section == 1) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            ) {
+                TapSettings(taps, onTapsChange, onEditTapsOnPage)
+            }
+            return@ReaderSheet
+        }
+
         var tab by rememberSaveable { mutableIntStateOf(0) }
         // which place is being set up, shared by "Shows" and "Taps"
         var place by rememberSaveable { mutableIntStateOf(0) }
@@ -272,10 +298,18 @@ private fun Look(
             onReset = { sides(defaults.sideMargin) },
         )
         Stepper(
-            Icons.Default.Height, "Height", "${bar.padding}", bar.padding.toDouble(),
+            Icons.Default.Height, "Thickness", "${bar.padding}", bar.padding.toDouble(),
             onDecrease = { space(bar.padding - 2) },
             onIncrease = { space(bar.padding + 2) },
             onReset = { space(defaults.padding) },
+        )
+        // plus is up, wherever the bar is
+        fun raise(value: Int) = onChange(bar.copy(raise = value.coerceIn(-48, 120)))
+        Stepper(
+            Icons.Default.SwapVert, "Up / down", "${bar.raise}", bar.raise.toDouble(),
+            onDecrease = { raise(bar.raise - 4) },
+            onIncrease = { raise(bar.raise + 4) },
+            onReset = { raise(defaults.raise) },
         )
     }
 
@@ -352,6 +386,16 @@ private fun Look(
 
     SettingsGroup("Progress", Icons.Default.LinearScale) {
         SwitchRow("Progress line", bar.progressLine) { onChange(bar.copy(progressLine = it)) }
+        if (bar.progressLine) {
+            fun thickness(value: Int) = onChange(bar.copy(progressThickness = value.coerceIn(1, 8)))
+            Stepper(
+                Icons.Default.LineWeight, "Thickness", "${bar.progressThickness}",
+                bar.progressThickness.toDouble(),
+                onDecrease = { thickness(bar.progressThickness - 1) },
+                onIncrease = { thickness(bar.progressThickness + 1) },
+                onReset = { thickness(StatusBarPreferences().progressThickness) },
+            )
+        }
     }
 
     SettingsGroup("Clock", Icons.Default.Schedule) {
@@ -574,7 +618,7 @@ private fun RadioRow(label: String, icon: ImageVector, selected: Boolean, onClic
 
 // a setting's name and its current value; tapping the line opens the list
 @Composable
-private fun <T> MenuRow(
+internal fun <T> MenuRow(
     label: String,
     options: List<T>,
     selected: T,
@@ -637,7 +681,7 @@ private fun <T> MenuRow(
 
 // the whole line is the switch
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val indication = LocalIndication.current
     BouncyRow(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,

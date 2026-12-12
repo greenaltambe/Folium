@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader
 
+import com.greenaltambe.folium.data.preferences.TapPreferences
 import com.greenaltambe.folium.data.preferences.StatusBarPreferences
 import com.greenaltambe.folium.data.preferences.ReaderFont
 import com.greenaltambe.folium.data.preferences.FontRepository
@@ -519,6 +520,17 @@ class ReaderScreenViewModel(
 
     fun setStatusBar(statusBar: StatusBarPreferences) {
         viewModelScope.launch { readerPreferencesRepository.setStatusBar(statusBar) }
+    }
+
+    val taps: StateFlow<TapPreferences> =
+        readerPreferencesRepository.tapsFlow.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = TapPreferences()
+        )
+
+    fun setTaps(taps: TapPreferences) {
+        viewModelScope.launch { readerPreferencesRepository.setTaps(taps) }
     }
 
     // fonts the user has added
