@@ -2,8 +2,6 @@ package com.greenaltambe.folium.ui.reader.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
-import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.TextDecrease
 import androidx.compose.material.icons.filled.TextFields
@@ -14,6 +12,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FlexibleBottomAppBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,21 +21,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.greenaltambe.folium.data.preferences.ReaderFonts
 
 /**
- * The reader's bottom bar: chapter navigation, font size, font family and theme.
+ * The reader's bottom bar: font size, font family and theme (chapters are changed by pulling past the page edge).
  * It is stateless apart from whether the font menu is open.
  *
  * @param currentFontFamily the selected font's css name, or null for the publisher's default
  */
 @Composable
 fun ReaderScreenBottomBar(
-    hasPrevChapter: Boolean,
-    hasNextChapter: Boolean,
     currentFontFamily: String?,
-    onPrevButtonClicked: () -> Unit,
-    onNextButtonClicked: () -> Unit,
     onDecreaseFontClicked: () -> Unit,
     onIncreaseFontClicked: () -> Unit,
     onFontFamilySelected: (String?) -> Unit,
@@ -47,27 +43,11 @@ fun ReaderScreenBottomBar(
 
     BottomAppBar(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(
+            alpha = 0.85f
+        ),
+        tonalElevation = 0.dp,
         actions = {
-            IconButton(
-                onClick = onPrevButtonClicked,
-                enabled = hasPrevChapter,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ArrowBackIosNew,
-                    contentDescription = "Prev Chapter",
-                )
-            }
-
-            IconButton(
-                onClick = onNextButtonClicked,
-                enabled = hasNextChapter,
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
-                    contentDescription = "Next Chapter",
-                )
-            }
-
             IconButton(onClick = onDecreaseFontClicked) {
                 Icon(
                     imageVector = Icons.Default.TextDecrease,

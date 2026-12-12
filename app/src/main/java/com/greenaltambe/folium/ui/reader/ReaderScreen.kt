@@ -17,6 +17,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greenaltambe.folium.data.preferences.ReaderPreferences
 import com.greenaltambe.folium.ui.reader.components.ReaderContent
 
+// Entry point of the reader: opens the book and shows loading, error or the reader itself
 @Composable
 fun ReaderScreen(
     bookId: String,
@@ -64,7 +65,7 @@ fun ReaderScreen(
                 initialProgress = state.initialProgress,
                 navigationId = state.navigationId,
                 preferences = preferences,
-                onPrevButtonClicked = { viewModel.goToChapter(state.currentChapterIndex - 1) },
+                onPrevButtonClicked = { viewModel.goToPreviousChapter() },
                 onNextButtonClicked = { viewModel.goToChapter(state.currentChapterIndex + 1) },
                 onToggleThemeClicked = { viewModel.toggleTheme() },
                 onIncreaseFontClicked = { viewModel.increaseFontScale() },

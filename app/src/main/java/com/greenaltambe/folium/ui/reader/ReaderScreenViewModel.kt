@@ -159,18 +159,19 @@ class ReaderScreenViewModel(
     }
 
     // go to another chapter by index, optionally scrolling to a fragment
-    fun goToChapter(index: Int, fragment: String? = null) {
+    // [progress] is where in the chapter to start (0.0 = top, 1.0 = bottom); a fragment wins over it
+    fun goToChapter(index: Int, fragment: String? = null, progress: Double = 0.0) {
         val current = _uiState as? ReaderScreenUiState.Success ?: return
         val spineSize = current.bookSession.book.spine.size
         if (index in 0 until spineSize) {
             _uiState = current.copy(
                 currentChapterIndex = index,
                 pendingFragment = fragment,
-                initialProgress = 0.0,
+                initialProgress = progress,
                 navigationId = current.navigationId + 1,
             )
-            // new chapter starts at the top (a fragment jump is not persisted)
-            saveProgress(ReaderLocation(index, 0.0))
+            // a fragment jump is not persisted: its position is only known after scrolling
+            saveProgress(ReaderLocation(index, if (fragment == null) progress else 0.0))
         }
     }
 
@@ -185,6 +186,12 @@ class ReaderScreenViewModel(
                 )
             }
         }
+    }
+
+    // going back a chapter lands at its END, as if the user had scrolled up into it
+    fun goToPreviousChapter() {
+        val current = _uiState as? ReaderScreenUiState.Success ?: return
+        goToChapter(current.currentChapterIndex - 1, progress = 1.0)
     }
 
     // go to another chapter by href, optionally scrolling to a fragment

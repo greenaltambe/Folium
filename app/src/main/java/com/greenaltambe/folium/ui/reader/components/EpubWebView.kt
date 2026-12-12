@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.util.Log
 import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
@@ -21,6 +22,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.webkit.WebViewAssetLoader
 import com.greenaltambe.folium.data.preferences.ReaderPreferences
 import com.greenaltambe.folium.ui.reader.BookWebViewClient
+import com.greenaltambe.folium.ui.reader.EdgePullDetector
+import com.greenaltambe.folium.ui.reader.EdgePullState
 import com.greenaltambe.folium.ui.reader.ReaderLocation
 import com.greenaltambe.folium.ui.reader.buildReadProgressScript
 import com.greenaltambe.folium.ui.reader.buildReaderCss
@@ -28,16 +31,20 @@ import com.greenaltambe.folium.ui.reader.buildRestoreProgressScript
 import com.greenaltambe.folium.ui.reader.buildScrollToFragmentScript
 import com.greenaltambe.folium.ui.reader.buildStyleInjectionScript
 
+// Plain (non-Compose) state shared between the WebView callbacks and the compose code
 internal class WebViewBridgeState {
-    var loadedUrl: String? = null
-    var appliedPreferences: ReaderPreferences? = null
-    var isPageLoaded: Boolean = false
-    var handledNavigationId: Int = -1
+    var loadedUrl: String? = null // the chapter url currently loaded (or loading)
+    var appliedPreferences: ReaderPreferences? = null // the preferences last injected as css
+    var isPageLoaded: Boolean = false // true after onPageFinished, false while a chapter loads
+    var handledNavigationId: Int = -1 // last navigation request whose scroll target was applied
+    var edgePullDetector: EdgePullDetector? = null
 
     // plain field (not Compose state): only read from callbacks, so setting it must not recompose
     var webView: WebView? = null
 }
 
+// Shows one epub chapter in a WebView: injects the reader css, restores the scroll position,
+// saves progress, and handles taps and edge pulls
 @SuppressLint("ClickableViewAccessibility")
 @Composable
 internal fun EpubWebView(
@@ -49,17 +56,29 @@ internal fun EpubWebView(
     navigationId: Int,
     onInternalLinkClicked: (String, String?) -> Unit,
     onSaveProgress: (ReaderLocation) -> Unit,
+    hasPreviousChapter: Boolean,
+    hasNextChapter: Boolean,
+    onPreviousChapter: () -> Unit,
+    onNextChapter: () -> Unit,
     languageTag: String,
     preferences: ReaderPreferences,
     onToggleChrome: () -> Unit,
     modifier: Modifier = Modifier,
+    // optional: only needed if something wants to draw feedback while the user pulls
+    onEdgePullStateChanged: (EdgePullState) -> Unit = {},
 ) {
+    // The WebView callbacks are created once, so they read these to always see the newest values
     val latestPreferences by rememberUpdatedState(preferences)
     val latestFragment by rememberUpdatedState(pendingFragment)
     val latestProgress by rememberUpdatedState(initialProgress)
     val latestNavigationId by rememberUpdatedState(navigationId)
     val latestOnToggleChrome by rememberUpdatedState(onToggleChrome)
     val bridgeState = remember { WebViewBridgeState() }
+    val latestHasPreviousChapter by rememberUpdatedState(hasPreviousChapter)
+    val latestHasNextChapter by rememberUpdatedState(hasNextChapter)
+    val latestOnEdgePullStateChanged by rememberUpdatedState(onEdgePullStateChanged)
+    val latestOnPreviousChapter by rememberUpdatedState(onPreviousChapter)
+    val latestOnNextChapter by rememberUpdatedState(onNextChapter)
 
     // On ON_PAUSE (Home, app switch, screen off) read the scroll progress and log the location.
     val latestChapterIndex by rememberUpdatedState(chapterIndex)
@@ -138,6 +157,7 @@ internal fun EpubWebView(
                             webView, bridgeState, latestNavigationId, latestFragment, latestProgress
                         )
                     })
+                // a single tap on the page (not on a link) toggles the reader chrome
                 val gestureDetector = GestureDetector(
                     context, object : GestureDetector.SimpleOnGestureListener() {
 
@@ -167,11 +187,32 @@ internal fun EpubWebView(
                         }
                     })
 
-                setOnTouchListener { _, event ->
+
+
+                // pulling past the end/start of a chapter switches chapter
+                val edgePullDetector = EdgePullDetector(
+                    thresholdPx = 90f * resources.displayMetrics.density,
+                    touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
+                    onStateChanged = { state ->
+                        latestOnEdgePullStateChanged(state)
+                    },
+                    onPrevious = { latestOnPreviousChapter() },
+                    onNext = { latestOnNextChapter() },
+                ).apply {
+                    this.hasPreviousChapter = latestHasPreviousChapter
+                    this.hasNextChapter = latestHasNextChapter
+                }
+
+                bridgeState.edgePullDetector = edgePullDetector
+
+                // feed every touch to both detectors, but never consume it so the page still scrolls
+                setOnTouchListener { view, event ->
                     gestureDetector.onTouchEvent(event)
+                    edgePullDetector.onTouchEvent(view, event)
                     false
                 }
 
+                // the page is locked down: scripts only for our injected helpers, no file access
                 settings.apply {
                     @SuppressLint("SetJavaScriptEnabled")
                     javaScriptEnabled = true
@@ -185,6 +226,12 @@ internal fun EpubWebView(
             }
         },
         update = { view ->
+            // keep the edge pull detector in sync with whether prev/next chapters exist
+            bridgeState.edgePullDetector?.apply {
+                this.hasPreviousChapter = latestHasPreviousChapter
+                this.hasNextChapter = latestHasNextChapter
+            }
+
             // A style change on an already-loaded page reflows the text, so the scroll
             // position must be read BEFORE changing anything (including textZoom).
             val needsRestyle =
@@ -227,6 +274,7 @@ internal fun EpubWebView(
                 )
             }
         },
+        // free the WebView when it leaves the composition
         onRelease = { releaseWebView ->
             bridgeState.webView = null
             releaseWebView.stopLoading()

@@ -35,6 +35,7 @@ import com.greenaltambe.folium.data.preferences.ReaderPreferences
 import com.greenaltambe.folium.ui.reader.BookPathHandler
 import com.greenaltambe.folium.ui.reader.ReaderLocation
 
+// The reader page: the chapter WebView with the bottom bar floating over it
 @Composable
 fun ReaderContent(
     bookSession: BookSession,
@@ -59,10 +60,11 @@ fun ReaderContent(
         spine.getOrNull(chapterIndex) // get the current chapter from spine which is list of spine file
     val hasPrevChapter = chapterIndex > 0 && spine.isNotEmpty()
     val hasNextChapter = chapterIndex in 0 until spine.lastIndex
-    var showChrome by remember { mutableStateOf(false) }
+    var showChrome by remember { mutableStateOf(false) } // chrome = bottom bar + system bars
     val view = LocalView.current
     val window = (view.context as? Activity)?.window
 
+    // show or hide the system bars together with the bottom bar
     LaunchedEffect(showChrome, window) {
 
         if (window != null) {
@@ -86,6 +88,7 @@ fun ReaderContent(
         }
     }
 
+    // leaving the reader always brings the system bars back
     DisposableEffect(window, view) {
         onDispose {
             window?.let {
@@ -142,6 +145,10 @@ fun ReaderContent(
                     onToggleChrome = {
                         showChrome = !showChrome
                     },
+                    hasNextChapter = hasNextChapter,
+                    hasPreviousChapter = hasPrevChapter,
+                    onPreviousChapter = onPrevButtonClicked,
+                    onNextChapter = onNextButtonClicked,
                     modifier = Modifier
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
@@ -155,11 +162,7 @@ fun ReaderContent(
                 enter = slideInVertically { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut()) {
                 ReaderScreenBottomBar(
-                    hasPrevChapter = hasPrevChapter,
-                    hasNextChapter = hasNextChapter,
                     currentFontFamily = preferences.fontFamily,
-                    onPrevButtonClicked = onPrevButtonClicked,
-                    onNextButtonClicked = onNextButtonClicked,
                     onDecreaseFontClicked = onDecreaseFontClicked,
                     onIncreaseFontClicked = onIncreaseFontClicked,
                     onFontFamilySelected = onFontFamilySelected,
@@ -172,6 +175,7 @@ fun ReaderContent(
 }
 
 
+// turns an epub-relative path into the url the asset loader serves it from
 private fun buildBookUrl(href: String): String {
     val builder =
         Uri.Builder().scheme("https").authority("appassets.androidplatform.net").appendPath("book")
