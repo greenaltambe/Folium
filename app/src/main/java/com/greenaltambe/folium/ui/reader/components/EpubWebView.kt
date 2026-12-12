@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.reader.buildPagePositionScript
 import org.json.JSONObject
 import com.greenaltambe.folium.ui.reader.buildFootnoteScript
 import androidx.compose.runtime.getValue
@@ -33,6 +34,9 @@ import com.greenaltambe.folium.ui.reader.buildRestoreProgressScript
 import com.greenaltambe.folium.ui.reader.buildScrollToFragmentScript
 import com.greenaltambe.folium.ui.reader.buildStyleInjectionScript
 
+/** Where the page is scrolled: [progress] 0 to 1, and half a screen in the same units. */
+data class PagePosition(val progress: Double, val halfScreen: Double)
+
 // Plain (non-Compose) state shared between the WebView callbacks and the compose code
 internal class WebViewBridgeState {
     var loadedUrl: String? = null // the chapter url currently loaded (or loading)
@@ -40,6 +44,7 @@ internal class WebViewBridgeState {
     var isPageLoaded: Boolean = false // true after onPageFinished, false while a chapter loads
     var handledNavigationId: Int = -1 // last navigation request whose scroll target was applied
     var edgePullDetector: EdgePullDetector? = null
+    var isReadingPosition: Boolean = false // a position read is on its way
 
     // plain field (not Compose state): only read from callbacks, so setting it must not recompose
     var webView: WebView? = null
@@ -67,6 +72,9 @@ internal fun EpubWebView(
     preferences: ReaderPreferences,
     onToggleChrome: () -> Unit,
     modifier: Modifier = Modifier,
+    // passed in by a caller that needs to ask the page something, such as where it is scrolled
+    bridgeState: WebViewBridgeState = remember { WebViewBridgeState() },
+    onPositionChanged: (PagePosition) -> Unit = {},
     // optional: only needed if something wants to draw feedback while the user pulls
     onEdgePullStateChanged: (EdgePullState) -> Unit = {},
 ) {
@@ -74,11 +82,11 @@ internal fun EpubWebView(
     val latestPreferences by rememberUpdatedState(preferences)
     val latestOnInternalLinkClicked by rememberUpdatedState(onInternalLinkClicked)
     val latestOnFootnote by rememberUpdatedState(onFootnote)
+    val latestOnPositionChanged by rememberUpdatedState(onPositionChanged)
     val latestFragment by rememberUpdatedState(pendingFragment)
     val latestProgress by rememberUpdatedState(initialProgress)
     val latestNavigationId by rememberUpdatedState(navigationId)
     val latestOnToggleChrome by rememberUpdatedState(onToggleChrome)
-    val bridgeState = remember { WebViewBridgeState() }
     val latestHasPreviousChapter by rememberUpdatedState(hasPreviousChapter)
     val latestHasNextChapter by rememberUpdatedState(hasNextChapter)
     val latestOnEdgePullStateChanged by rememberUpdatedState(onEdgePullStateChanged)
@@ -178,6 +186,8 @@ internal fun EpubWebView(
                         applyScrollTarget(
                             webView, bridgeState, latestNavigationId, latestFragment, latestProgress
                         )
+                        // a page that needed no scrolling fires no scroll event, so report once here
+                        reportPosition(webView, bridgeState) { latestOnPositionChanged(it) }
                     })
                 // a single tap on the page (not on a link) toggles the reader chrome
                 val gestureDetector = GestureDetector(
@@ -210,6 +220,10 @@ internal fun EpubWebView(
                     })
 
 
+
+                setOnScrollChangeListener { _, _, _, _, _ ->
+                    reportPosition(this, bridgeState) { latestOnPositionChanged(it) }
+                }
 
                 // pulling past the end/start of a chapter switches chapter
                 val edgePullDetector = EdgePullDetector(
@@ -314,6 +328,23 @@ internal fun EpubWebView(
             releaseWebView.destroy()
         },
     )
+}
+
+// Scrolling fires many events, so only one read runs at a time
+internal fun reportPosition(
+    webView: WebView,
+    bridgeState: WebViewBridgeState,
+    onPosition: (PagePosition) -> Unit,
+) {
+    if (!bridgeState.isPageLoaded || bridgeState.isReadingPosition) return
+    bridgeState.isReadingPosition = true
+    webView.evaluateJavascript(buildPagePositionScript()) { result ->
+        bridgeState.isReadingPosition = false
+        runCatching {
+            val json = JSONObject(result)
+            PagePosition(json.getDouble("progress"), json.getDouble("halfScreen"))
+        }.getOrNull()?.let(onPosition)
+    }
 }
 
 // Scrolls to the fragment if there is one (falling back to the progress if the id is missing),

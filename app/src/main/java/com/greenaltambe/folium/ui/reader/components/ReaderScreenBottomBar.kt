@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,7 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * The reader's floating toolbar: opens the chapter list and the appearance settings
+ * The reader's floating toolbar: opens the chapter list, the bookmarks and the appearance settings
  * (chapters are changed by pulling past the page edge).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
@@ -32,6 +34,8 @@ import androidx.compose.ui.unit.dp
 fun ReaderScreenBottomBar(
     onChaptersClicked: () -> Unit,
     isChaptersOpen: Boolean,
+    onBookmarksClicked: () -> Unit,
+    isBookmarksOpen: Boolean,
     onSettingsClicked: () -> Unit,
     isSettingsOpen: Boolean,
     modifier: Modifier = Modifier,
@@ -62,6 +66,14 @@ fun ReaderScreenBottomBar(
                 contentDescription = "Chapters",
                 selected = isChaptersOpen,
                 onClick = onChaptersClicked,
+            )
+
+            BouncyToolbarButton(
+                icon = Icons.Outlined.Bookmarks,
+                selectedIcon = Icons.Filled.Bookmarks,
+                contentDescription = "Bookmarks",
+                selected = isBookmarksOpen,
+                onClick = onBookmarksClicked,
             )
 
             BouncyToolbarButton(

@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data
 
+import com.greenaltambe.folium.data.db.BookmarkDao
 import com.greenaltambe.folium.data.db.ReaderThemeRepository
 import com.greenaltambe.folium.data.db.DefaultReaderThemeRepository
 import android.content.Context
@@ -23,6 +24,10 @@ class AppContainer(context: Context) {
 
     val bookRepository: BookRepository by lazy {
         DefaultBookRepository(database.bookDao())
+    }
+
+    val bookmarkDao: BookmarkDao by lazy {
+        database.bookmarkDao()
     }
 
     val readingProgressRepository: ReadingProgressRepository by lazy {

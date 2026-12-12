@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import kotlin.math.abs
+import org.json.JSONObject
+import com.greenaltambe.folium.ui.reader.buildBookmarkScript
+import com.greenaltambe.folium.data.db.Bookmark
 import com.greenaltambe.folium.data.preferences.ReaderThemes
 import com.greenaltambe.folium.data.preferences.ReaderTheme
 import com.greenaltambe.folium.ui.theme.FoliumTheme
@@ -50,6 +54,10 @@ fun ReaderContent(
     bookSession: BookSession,
     title: String,
     onBackClicked: () -> Unit,
+    bookmarks: List<Bookmark>,
+    onAddBookmark: (ReaderLocation, String) -> Unit,
+    onDeleteBookmark: (Bookmark) -> Unit,
+    onBookmarkSelected: (Bookmark) -> Unit,
     chapterIndex: Int,
     pendingFragment: String?,
     initialProgress: Double,
@@ -80,6 +88,7 @@ fun ReaderContent(
     var showChrome by remember { mutableStateOf(false) } // chrome = bottom bar + system bars
     var showToc by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showBookmarks by remember { mutableStateOf(false) }
     var footnote by remember { mutableStateOf<Footnote?>(null) }
     var showFootnote by remember { mutableStateOf(false) } // the text is kept while it closes
     var draft by remember { mutableStateOf<ThemeDraft?>(null) } // the theme being edited, if any
@@ -186,9 +195,48 @@ fun ReaderContent(
                     buildBookUrl(chapter.href)
                 }
 
+                val pageState = remember(bookSession) { WebViewBridgeState() }
+
+                // the bookmarks within half a screen of where the page is now
+                var position by remember(chapterIndex) { mutableStateOf<PagePosition?>(null) }
+                val bookmarksHere = position?.let { here ->
+                    bookmarks.filter {
+                        it.chapterIndex == chapterIndex &&
+                                abs(it.chapterProgress - here.progress) <= here.halfScreen
+                    }
+                }.orEmpty()
+
+                // check again each time the bars appear, in case the text moved without scrolling
+                LaunchedEffect(showChrome) {
+                    val webView = pageState.webView
+                    if (showChrome && webView != null) {
+                        reportPosition(webView, pageState) { position = it }
+                    }
+                }
+
+                // removes the bookmark on this screen, or saves this place if there is none
+                fun toggleBookmark() {
+                    if (bookmarksHere.isNotEmpty()) {
+                        bookmarksHere.forEach(onDeleteBookmark)
+                        return
+                    }
+                    val webView = pageState.webView?.takeIf { pageState.isPageLoaded } ?: return
+                    val index = chapterIndex
+                    webView.evaluateJavascript(buildBookmarkScript()) { result ->
+                        val page = runCatching { JSONObject(result) }.getOrNull()
+                            ?: return@evaluateJavascript
+                        onAddBookmark(
+                            ReaderLocation(index, page.optDouble("progress", 0.0)),
+                            page.optString("snippet"),
+                        )
+                    }
+                }
+
                 key(bookSession) {
                     EpubWebView(
                         assetLoader = assessLoader,
+                        bridgeState = pageState,
+                        onPositionChanged = { position = it },
                         chapterUrl = chapterUrl,
                         chapterIndex = chapterIndex,
                         pendingFragment = pendingFragment,
@@ -201,6 +249,7 @@ fun ReaderContent(
                             showFootnote = true
                             showToc = false
                             showSettings = false
+                            showBookmarks = false
                         },
                         preferences = shownPreferences,
                         languageTag = bookSession.languageTag.orEmpty(),
@@ -247,6 +296,23 @@ fun ReaderContent(
                     onDismiss = { showFootnote = false },
                 )
 
+                ReaderBookmarkPopup(
+                    visible = showBookmarks,
+                    bookmarks = bookmarks,
+                    chapterTitle = { index ->
+                        val toc = bookSession.book.toc
+                        toc.getOrNull(findActiveEntry(bookSession.book, toc, index))?.title
+                            ?: "Section ${index + 1}"
+                    },
+                    onSelected = {
+                        onBookmarkSelected(it)
+                        showBookmarks = false
+                        showChrome = false
+                    },
+                    onDelete = onDeleteBookmark,
+                    onDismiss = { showBookmarks = false },
+                )
+
                 ReaderSettingsPopup(
                     visible = showSettings,
                     preferences = preferences,
@@ -286,6 +352,8 @@ fun ReaderContent(
                         title = title,
                         chapterTitle = chapterTitle,
                         onBackClicked = onBackClicked,
+                        isBookmarked = bookmarksHere.isNotEmpty(),
+                        onBookmarkClicked = { toggleBookmark() },
                     )
                 }
 
@@ -306,11 +374,19 @@ fun ReaderContent(
                         onChaptersClicked = {
                             showToc = !showToc
                             showSettings = false
+                            showBookmarks = false
                         },
                         isChaptersOpen = showToc,
+                        onBookmarksClicked = {
+                            showBookmarks = !showBookmarks
+                            showToc = false
+                            showSettings = false
+                        },
+                        isBookmarksOpen = showBookmarks,
                         onSettingsClicked = {
                             showSettings = !showSettings
                             showToc = false
+                            showBookmarks = false
                         },
                         isSettingsOpen = showSettings,
                         modifier = Modifier.align(Alignment.BottomCenter),

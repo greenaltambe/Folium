@@ -78,9 +78,16 @@ fun ReaderScreen(
         }
 
         is ReaderScreenUiState.Success -> {
+            val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
             ReaderContent(
                 bookSession = state.bookSession,
                 title = state.title,
+                bookmarks = bookmarks,
+                onAddBookmark = { location, snippet -> viewModel.addBookmark(location, snippet) },
+                onDeleteBookmark = { viewModel.deleteBookmark(it.id) },
+                onBookmarkSelected = {
+                    viewModel.goToChapter(it.chapterIndex, progress = it.chapterProgress)
+                },
                 onBackClicked = { backDispatcher?.onBackPressed() },
                 chapterIndex = state.currentChapterIndex,
                 pendingFragment = state.pendingFragment,

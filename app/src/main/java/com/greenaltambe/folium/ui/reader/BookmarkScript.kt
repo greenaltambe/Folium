@@ -1,0 +1,45 @@
+package com.greenaltambe.folium.ui.reader
+
+/**
+ * Returns {"progress": 0 to 1, "snippet": "first words on screen"} for the page being shown.
+ */
+fun buildBookmarkScript(): String {
+    return """
+        (function() {
+            const scroller = document.scrollingElement || document.documentElement;
+            const maxScroll = scroller.scrollHeight - window.innerHeight;
+            const progress = maxScroll > 0 ? scroller.scrollTop / maxScroll : 0;
+
+            const blocks = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, dd, div';
+            // the first innermost block with text that is still on screen
+            const first = Array.from(document.querySelectorAll(blocks)).find(e =>
+                !e.querySelector(blocks)
+                    && e.textContent.trim()
+                    && e.getBoundingClientRect().bottom > 16
+            );
+            const snippet = first
+                ? first.textContent.replace(/\s+/g, ' ').trim().slice(0, 140)
+                : '';
+            return { progress: progress, snippet: snippet };
+        })();
+    """.trimIndent()
+}
+
+/**
+ * Where the page is scrolled to, cheap enough to run while scrolling:
+ * {"progress": 0 to 1, "halfScreen": half the screen's height in the same 0 to 1 units}.
+ */
+fun buildPagePositionScript(): String {
+    return """
+        (function() {
+            const scroller = document.scrollingElement || document.documentElement;
+            const maxScroll = scroller.scrollHeight - window.innerHeight;
+            // a page too short to scroll is one screen: everything on it is "here"
+            if (maxScroll <= 0) return { progress: 0, halfScreen: 1 };
+            return {
+                progress: scroller.scrollTop / maxScroll,
+                halfScreen: window.innerHeight / 2 / maxScroll
+            };
+        })();
+    """.trimIndent()
+}

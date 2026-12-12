@@ -1,5 +1,12 @@
 package com.greenaltambe.folium.ui.reader
 
+import kotlin.math.abs
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.greenaltambe.folium.data.db.BookmarkDao
+import com.greenaltambe.folium.data.db.Bookmark
 import com.greenaltambe.folium.data.preferences.ReaderThemes
 import com.greenaltambe.folium.data.preferences.ReaderTheme
 import com.greenaltambe.folium.data.db.ReaderThemeRepository
@@ -54,6 +61,7 @@ class ReaderScreenViewModel(
     private val readingProgressRepository: ReadingProgressRepository,
     private val bookRepository: BookRepository,
     private val readerThemeRepository: ReaderThemeRepository,
+    private val bookmarkDao: BookmarkDao,
 ) : ViewModel() {
 
     private var _uiState by mutableStateOf<ReaderScreenUiState>(ReaderScreenUiState.Loading)
@@ -84,8 +92,48 @@ class ReaderScreenViewModel(
                     readingProgressRepository = container.readingProgressRepository,
                     bookRepository = container.bookRepository,
                     readerThemeRepository = container.readerThemeRepository,
+                    bookmarkDao = container.bookmarkDao,
                 )
             }
+        }
+    }
+
+    private val openBookHash = MutableStateFlow<String?>(null)
+
+    // the open book's bookmarks, updating as they are added or deleted
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val bookmarks: StateFlow<List<Bookmark>> = openBookHash.flatMapLatest { hash ->
+        if (hash == null) flowOf(emptyList()) else bookmarkDao.observeForBook(hash)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
+
+    // ignores a place already saved, e.g. from a quick double tap
+    fun addBookmark(location: ReaderLocation, snippet: String) {
+        val hash = bookSession?.contentHash ?: return
+        val exists = bookmarks.value.any {
+            it.chapterIndex == location.chapterIndex &&
+                    abs(it.chapterProgress - location.chapterProgress) < 0.005
+        }
+        if (exists) return
+        viewModelScope.launch {
+            bookmarkDao.insert(
+                Bookmark(
+                    bookHash = hash,
+                    chapterIndex = location.chapterIndex,
+                    chapterProgress = location.chapterProgress,
+                    snippet = snippet,
+                    createdAt = System.currentTimeMillis(),
+                )
+            )
+        }
+    }
+
+    fun deleteBookmark(id: Long) {
+        viewModelScope.launch {
+            bookmarkDao.deleteById(id)
         }
     }
 
@@ -109,6 +157,7 @@ class ReaderScreenViewModel(
                 }
 
                 bookSession = session
+                openBookHash.value = session.contentHash
 
                 // the book id is the file uri, which is also the key of the books table
                 val title = bookRepository.getBook(bookId)?.title.orEmpty()

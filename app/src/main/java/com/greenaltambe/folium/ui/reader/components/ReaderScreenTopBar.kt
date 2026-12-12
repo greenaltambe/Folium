@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -28,6 +30,8 @@ fun ReaderScreenTopBar(
     title: String,
     chapterTitle: String?,
     onBackClicked: () -> Unit,
+    isBookmarked: Boolean,
+    onBookmarkClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     TopAppBar(
@@ -48,6 +52,17 @@ fun ReaderScreenTopBar(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
+                )
+            }
+        },
+        actions = {
+            IconButton(onClick = onBookmarkClicked) {
+                // filled when this screen has a bookmark; tapping again removes it
+                Icon(
+                    imageVector = if (isBookmarked) Icons.Default.Bookmark
+                    else Icons.Default.BookmarkBorder,
+                    contentDescription = if (isBookmarked) "Remove bookmark"
+                    else "Bookmark this place",
                 )
             }
         },
