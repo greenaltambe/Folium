@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.union
@@ -94,8 +95,10 @@ internal fun ReaderPopup(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier
                     // the padding is room for the shadow, so it is not cut off while animating
-                    .padding(horizontal = 24.dp, vertical = 12.dp)
-                    .widthIn(max = 360.dp)
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    // nearly the whole screen width, but not stretched out on tablets
+                    .widthIn(max = 600.dp)
+                    .fillMaxWidth()
                     .heightIn(max = 520.dp)
                     .shadow(
                         elevation = 12.dp,

@@ -1,5 +1,25 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.remember
@@ -48,116 +68,194 @@ fun ReaderSettingsPopup(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // kept outside the popup so it reopens on the tab last used
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val tabs = listOf("Text", "Layout", "Page")
+
     ReaderPopup(visible = visible, originX = 0.58f, onDismiss = onDismiss, modifier = modifier) {
-        Column(
-            // groups are separate cards with a gap between them
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-        ) {
-            Text(
-                text = "Appearance",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        Column {
+            SlidingTabs(
+                titles = tabs,
+                selected = tab,
+                onSelected = { tab = it },
+                modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
             )
 
-            // text size: smaller / current / bigger
-            SettingsGroup(title = "Text size") {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
+            // each tab scrolls on its own and starts at its top
+            key(tab) {
+                Column(
+                    // groups are separate cards with a gap between them
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
                 ) {
-                    BouncyChip(onClick = onDecreaseFontClicked, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.TextDecrease, contentDescription = "Decrease Font Size")
-                    }
-                    Text(
-                        text = "${preferences.fontScale}%",
-                        style = MaterialTheme.typography.titleMedium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.width(64.dp),
-                    )
-                    BouncyChip(onClick = onIncreaseFontClicked, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Default.TextIncrease, contentDescription = "Increase Font Size")
-                    }
-                }
-            }
+                    when (tab) {
+                        // the letters themselves
+                        0 -> {
+                            // text size: smaller / current / bigger
+                            SettingsGroup(title = "Text size") {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    BouncyChip(onClick = onDecreaseFontClicked, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Default.TextDecrease, contentDescription = "Decrease Font Size")
+                                    }
+                                    Text(
+                                        text = "${preferences.fontScale}%",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.width(64.dp),
+                                    )
+                                    BouncyChip(onClick = onIncreaseFontClicked, modifier = Modifier.weight(1f)) {
+                                        Icon(Icons.Default.TextIncrease, contentDescription = "Increase Font Size")
+                                    }
+                                }
+                            }
 
-            // font: one big chip each, written in its own typeface; null = the book's own font
-            SettingsGroup(title = "Font") {
-                val assets = LocalContext.current.assets
-                val typefaces = remember(assets) {
-                    ReaderFonts.all.associate { font ->
-                        // the first face of each bundled font is the upright one
-                        font.cssName to FontFamily(Font(font.faces.first().assetPath, assets))
-                    }
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    BouncyChip(
-                        selected = preferences.fontFamily == null,
-                        onClick = { onFontFamilySelected(null) },
-                    ) {
-                        ChipLabel("Publisher default")
-                    }
-                    ReaderFonts.all.forEach { font ->
-                        BouncyChip(
-                            selected = preferences.fontFamily == font.cssName,
-                            onClick = { onFontFamilySelected(font.cssName) },
-                        ) {
-                            ChipLabel(font.cssName, typefaces[font.cssName])
+                            // font: one big chip each, written in its own typeface; null = the book's own font
+                            SettingsGroup(title = "Font") {
+                                val assets = LocalContext.current.assets
+                                val typefaces = remember(assets) {
+                                    ReaderFonts.all.associate { font ->
+                                        // the first face of each bundled font is the upright one
+                                        font.cssName to FontFamily(Font(font.faces.first().assetPath, assets))
+                                    }
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    BouncyChip(
+                                        selected = preferences.fontFamily == null,
+                                        onClick = { onFontFamilySelected(null) },
+                                    ) {
+                                        ChipLabel("Publisher default")
+                                    }
+                                    ReaderFonts.all.forEach { font ->
+                                        BouncyChip(
+                                            selected = preferences.fontFamily == font.cssName,
+                                            onClick = { onFontFamilySelected(font.cssName) },
+                                        ) {
+                                            ChipLabel(font.cssName, typefaces[font.cssName])
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // how the text is arranged
+                        1 -> TextLayoutGroups(preferences, onLayoutChanged)
+                        // the page around it
+                        else -> {
+                            SettingsGroup(title = "Theme") {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    BouncyChip(
+                                        selected = preferences.backgroundColor != null && !isDarkTheme,
+                                        onClick = { onThemeSelected(false) },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            // decorative: the label next to it already says it
+                                            Icon(Icons.Default.LightMode, contentDescription = null)
+                                            ChipLabel("Light")
+                                        }
+                                    }
+                                    BouncyChip(
+                                        selected = isDarkTheme,
+                                        onClick = { onThemeSelected(true) },
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            // decorative: the label next to it already says it
+                                            Icon(Icons.Default.DarkMode, contentDescription = null)
+                                            ChipLabel("Dark")
+                                        }
+                                    }
+                                }
+                            }
+
+                            MarginGroup(preferences, onLayoutChanged)
                         }
                     }
                 }
             }
-
-            SettingsGroup(title = "Theme") {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    BouncyChip(
-                        selected = preferences.backgroundColor != null && !isDarkTheme,
-                        onClick = { onThemeSelected(false) },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            // decorative: the label next to it already says it
-                            Icon(Icons.Default.LightMode, contentDescription = null)
-                            ChipLabel("Light")
-                        }
-                    }
-                    BouncyChip(
-                        selected = isDarkTheme,
-                        onClick = { onThemeSelected(true) },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            // decorative: the label next to it already says it
-                            Icon(Icons.Default.DarkMode, contentDescription = null)
-                            ChipLabel("Dark")
-                        }
-                    }
-                }
-            }
-
-            LayoutGroups(preferences, onLayoutChanged)
         }
     }
 }
 
-// Spacing, alignment and margin cards. Every change hands back an updated copy of the preferences.
+// Tabs as one rounded track with a filled pill that slides to the selected title
 @Composable
-private fun LayoutGroups(
+private fun SlidingTabs(
+    titles: List<String>,
+    selected: Int,
+    onSelected: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(4.dp),
+    ) {
+        val tabWidth = maxWidth / titles.size
+        val offset by animateDpAsState(
+            targetValue = tabWidth * selected,
+            animationSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow),
+            label = "indicator",
+        )
+
+        // the sliding pill, drawn under the titles
+        Box(
+            modifier = Modifier
+                .offset(x = offset)
+                .width(tabWidth)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary),
+        )
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            titles.forEachIndexed { index, title ->
+                val color by animateColorAsState(
+                    targetValue = if (index == selected) MaterialTheme.colorScheme.onPrimary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    label = "title",
+                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .selectable(
+                            selected = index == selected,
+                            role = Role.Tab,
+                            onClick = { onSelected(index) },
+                        ),
+                ) {
+                    Text(text = title, color = color, style = MaterialTheme.typography.titleSmall)
+                }
+            }
+        }
+    }
+}
+
+// Spacing and alignment cards. Every change hands back an updated copy of the preferences.
+@Composable
+private fun TextLayoutGroups(
     preferences: ReaderPreferences,
     onLayoutChanged: (ReaderPreferences) -> Unit,
 ) {
@@ -199,6 +297,13 @@ private fun LayoutGroups(
         )
     }
 
+}
+
+@Composable
+private fun MarginGroup(
+    preferences: ReaderPreferences,
+    onLayoutChanged: (ReaderPreferences) -> Unit,
+) {
     SettingsGroup(title = "Margins") {
         // tapping a value goes back to 16
         MarginStepper("Left", preferences.marginLeft) {
