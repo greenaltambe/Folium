@@ -1,29 +1,18 @@
 package com.greenaltambe.folium.ui.reader
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.net.Uri
 import android.util.Log
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
-import androidx.compose.material.icons.filled.ArrowBackIosNew
-import androidx.compose.material.icons.filled.ColorLens
-import androidx.compose.material.icons.filled.TextDecrease
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.TextIncrease
-import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -34,13 +23,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -48,8 +50,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.webkit.WebViewAssetLoader
 import com.greenaltambe.folium.data.parser.BookSession
-import com.greenaltambe.folium.data.preferences.ReaderFonts
 import com.greenaltambe.folium.data.preferences.ReaderPreferences
+import com.greenaltambe.folium.ui.reader.components.ReaderScreenBottomBar
 
 @Composable
 fun ReaderScreen(
@@ -132,11 +134,51 @@ fun ReaderContent(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var fontMenuExpanded by remember { mutableStateOf(false) }
     val spine = bookSession.book.spine // the spine is read order, it is not actual table of content
-    val chapter = spine.getOrNull(chapterIndex) // get the current chapter from spine which is list of spine file
+    val chapter =
+        spine.getOrNull(chapterIndex) // get the current chapter from spine which is list of spine file
     val hasPrevChapter = chapterIndex > 0 && spine.isNotEmpty()
     val hasNextChapter = chapterIndex in 0 until spine.lastIndex
+    var showChrome by remember { mutableStateOf(false) }
+    val view = LocalView.current
+    val window = (view.context as? Activity)?.window
+
+    LaunchedEffect(showChrome, window) {
+
+        if (window != null) {
+
+            val controller = WindowInsetsControllerCompat(
+                window, view
+            )
+
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+
+            if (showChrome) {
+                controller.show(
+                    WindowInsetsCompat.Type.systemBars()
+                )
+            } else {
+                controller.hide(
+                    WindowInsetsCompat.Type.systemBars()
+                )
+            }
+        }
+    }
+
+    DisposableEffect(window, view) {
+        onDispose {
+            window?.let {
+                val controller = WindowInsetsControllerCompat(
+                    it, view
+                )
+
+                controller.show(
+                    WindowInsetsCompat.Type.systemBars()
+                )
+            }
+        }
+    }
 
     // We need to tell webview what and where and how to load
     // Added loader specify this
@@ -149,113 +191,17 @@ fun ReaderContent(
             ).build()
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(), bottomBar = {
-            BottomAppBar(
-                actions = {
-                    IconButton(
-                        onClick = onPrevButtonClicked,
-                        enabled = hasPrevChapter,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowBackIosNew,
-                            contentDescription = "Prev Chapter",
-                        )
-                    }
+    // Paint the reader's background behind the WebView (no flash while a chapter loads, and it fills any area the page does not cover). null = publisher default: draw nothing.
+    val backgroundModifier =
+        preferences.backgroundColor?.let { Modifier.background(Color(it)) } ?: Modifier
 
-                    IconButton(
-                        onClick = onNextButtonClicked,
-                        enabled = hasNextChapter,
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
-                            contentDescription = "Next Chapter",
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onDecreaseFontClicked,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.TextDecrease,
-                            contentDescription = "Decrease Font Size",
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onIncreaseFontClicked,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.TextIncrease,
-                            contentDescription = "Increase Font Size",
-                        )
-                    }
-
-                    // Font picker: a button that opens a dropdown of the bundled fonts
-                    Box {
-                        IconButton(onClick = { fontMenuExpanded = true }) {
-                            Icon(
-                                imageVector = Icons.Default.TextFields,
-                                contentDescription = "Change Font",
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = fontMenuExpanded,
-                            onDismissRequest = { fontMenuExpanded = false },
-                        ) {
-                            // null = keep the font the book itself specifies
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = "Publisher default",
-                                        fontWeight = if (preferences.fontFamily == null)
-                                            FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                },
-                                onClick = {
-                                    fontMenuExpanded = false
-                                    onFontFamilySelected(null)
-                                },
-                            )
-
-                            ReaderFonts.all.forEach { font ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = font.cssName,
-                                            fontWeight = if (font.cssName == preferences.fontFamily)
-                                                FontWeight.Bold else FontWeight.Normal,
-                                        )
-                                    },
-                                    onClick = {
-                                        fontMenuExpanded = false
-                                        onFontFamilySelected(font.cssName)
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    IconButton(
-                        onClick = onToggleThemeClicked,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ColorLens,
-                            contentDescription = "Toggle Theme",
-                        )
-                    }
-                })
-        }) { innerPadding ->
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .then(backgroundModifier)
+    ) {
         if (chapter == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("No Readable chapters found")
-            }
+            Text("No Readable chapters found")
         } else {
             val chapterUrl = remember(chapter.href) {
                 buildBookUrl(chapter.href)
@@ -273,9 +219,32 @@ fun ReaderContent(
                     onSaveProgress = onSaveProgress,
                     preferences = preferences,
                     languageTag = bookSession.languageTag.orEmpty(),
+                    onToggleChrome = {
+                        showChrome = !showChrome
+                    },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding),
+                        .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
+                )
+            }
+
+            // tap-to-toggle chrome: the bar floats over the page
+            AnimatedVisibility(
+                visible = showChrome,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut()) {
+                ReaderScreenBottomBar(
+                    hasPrevChapter = hasPrevChapter,
+                    hasNextChapter = hasNextChapter,
+                    currentFontFamily = preferences.fontFamily,
+                    onPrevButtonClicked = onPrevButtonClicked,
+                    onNextButtonClicked = onNextButtonClicked,
+                    onDecreaseFontClicked = onDecreaseFontClicked,
+                    onIncreaseFontClicked = onIncreaseFontClicked,
+                    onFontFamilySelected = onFontFamilySelected,
+                    onToggleThemeClicked = onToggleThemeClicked,
+                    modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
         }
@@ -287,10 +256,12 @@ private class WebViewBridgeState {
     var appliedPreferences: ReaderPreferences? = null
     var isPageLoaded: Boolean = false
     var handledNavigationId: Int = -1
+
     // plain field (not Compose state): only read from callbacks, so setting it must not recompose
     var webView: WebView? = null
 }
 
+@SuppressLint("ClickableViewAccessibility")
 @Composable
 private fun EpubWebView(
     assetLoader: WebViewAssetLoader,
@@ -303,12 +274,14 @@ private fun EpubWebView(
     onSaveProgress: (ReaderLocation) -> Unit,
     languageTag: String,
     preferences: ReaderPreferences,
+    onToggleChrome: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val latestPreferences by rememberUpdatedState(preferences)
     val latestFragment by rememberUpdatedState(pendingFragment)
     val latestProgress by rememberUpdatedState(initialProgress)
     val latestNavigationId by rememberUpdatedState(navigationId)
+    val latestOnToggleChrome by rememberUpdatedState(onToggleChrome)
     val bridgeState = remember { WebViewBridgeState() }
 
     // On ON_PAUSE (Home, app switch, screen off) read the scroll progress and log the location.
@@ -388,10 +361,42 @@ private fun EpubWebView(
                             webView, bridgeState, latestNavigationId, latestFragment, latestProgress
                         )
                     })
+                val gestureDetector = GestureDetector(
+                    context, object : GestureDetector.SimpleOnGestureListener() {
+
+                        override fun onDown(e: MotionEvent): Boolean {
+                            return true
+                        }
+
+                        override fun onSingleTapUp(e: MotionEvent): Boolean {
+
+                            // Check what the user tapped.
+                            val hitType = this@apply.hitTestResult.type // @apply => webview.apply
+
+                            // Ignore hyperlinks.
+                            val isLink = hitType in setOf(
+                                WebView.HitTestResult.SRC_ANCHOR_TYPE,
+                                WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE,
+                                WebView.HitTestResult.EMAIL_TYPE,
+                                WebView.HitTestResult.PHONE_TYPE,
+                                WebView.HitTestResult.GEO_TYPE,
+                            )
+
+                            if (isLink) return false
+
+                            latestOnToggleChrome()
+
+                            return true
+                        }
+                    })
+
+                setOnTouchListener { _, event ->
+                    gestureDetector.onTouchEvent(event)
+                    false
+                }
 
                 settings.apply {
-                    @SuppressLint("SetJavaScriptEnabled")
-                    javaScriptEnabled = true
+                    @SuppressLint("SetJavaScriptEnabled") javaScriptEnabled = true
                     domStorageEnabled = false
                     loadsImagesAutomatically = true
                     defaultTextEncodingName = "utf-8"
