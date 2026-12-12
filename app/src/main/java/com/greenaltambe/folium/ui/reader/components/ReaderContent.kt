@@ -39,6 +39,8 @@ import com.greenaltambe.folium.ui.reader.ReaderLocation
 @Composable
 fun ReaderContent(
     bookSession: BookSession,
+    title: String,
+    onBackClicked: () -> Unit,
     chapterIndex: Int,
     pendingFragment: String?,
     initialProgress: Double,
@@ -155,7 +157,19 @@ fun ReaderContent(
                 )
             }
 
-            // tap-to-toggle chrome: the bar floats over the page
+            // tap-to-toggle chrome: the top bar floats over the page
+            AnimatedVisibility(
+                visible = showChrome,
+                modifier = Modifier.align(Alignment.TopCenter),
+                enter = slideInVertically { -it } + fadeIn(),
+                exit = slideOutVertically { -it } + fadeOut()) {
+                ReaderScreenTopBar(
+                    title = title,
+                    onBackClicked = onBackClicked,
+                )
+            }
+
+            // tap-to-toggle chrome: the bottom bar floats over the page
             AnimatedVisibility(
                 visible = showChrome,
                 modifier = Modifier.align(Alignment.BottomCenter),

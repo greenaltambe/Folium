@@ -1,6 +1,7 @@
 package com.greenaltambe.folium.ui.reader
 
 import android.util.Log
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +25,8 @@ fun ReaderScreen(
     modifier: Modifier = Modifier,
     viewModel: ReaderScreenViewModel = viewModel(factory = ReaderScreenViewModel.Factory)
 ) {
+    // the back button goes through the system back handling, so progress is saved first
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     LaunchedEffect(bookId) {
         viewModel.parseBook(bookId)
@@ -60,6 +63,8 @@ fun ReaderScreen(
         is ReaderScreenUiState.Success -> {
             ReaderContent(
                 bookSession = state.bookSession,
+                title = state.title,
+                onBackClicked = { backDispatcher?.onBackPressed() },
                 chapterIndex = state.currentChapterIndex,
                 pendingFragment = state.pendingFragment,
                 initialProgress = state.initialProgress,

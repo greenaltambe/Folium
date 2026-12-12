@@ -43,9 +43,7 @@ fun ReaderScreenBottomBar(
 
     BottomAppBar(
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(
-            alpha = 0.85f
-        ),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 0.dp,
         actions = {
             IconButton(onClick = onDecreaseFontClicked) {

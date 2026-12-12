@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.greenaltambe.folium.FoliumApplication
+import com.greenaltambe.folium.data.db.BookRepository
 import com.greenaltambe.folium.data.db.ReadingProgressRepository
 import com.greenaltambe.folium.data.parser.BookSession
 import com.greenaltambe.folium.data.parser.EpubParser
@@ -32,6 +33,7 @@ sealed class ReaderScreenUiState {
     data class Error(val exception: Throwable) : ReaderScreenUiState()
     data class Success(
         val bookSession: BookSession,
+        val title: String = "", // shown in the top bar
         val currentChapterIndex: Int = 0,
         // element id to scroll to once the chapter is loaded (null = none)
         val pendingFragment: String? = null,
@@ -46,6 +48,7 @@ class ReaderScreenViewModel(
     private val epubParser: EpubParser,
     private val readerPreferencesRepository: ReaderPreferencesRepository,
     private val readingProgressRepository: ReadingProgressRepository,
+    private val bookRepository: BookRepository,
 ) : ViewModel() {
 
     private var _uiState by mutableStateOf<ReaderScreenUiState>(ReaderScreenUiState.Loading)
@@ -74,6 +77,7 @@ class ReaderScreenViewModel(
                     epubParser = container.epubParser,
                     readerPreferencesRepository = readerPreferencesRepository,
                     readingProgressRepository = container.readingProgressRepository,
+                    bookRepository = container.bookRepository,
                 )
             }
         }
@@ -100,17 +104,21 @@ class ReaderScreenViewModel(
 
                 bookSession = session
 
+                // the book id is the file uri, which is also the key of the books table
+                val title = bookRepository.getBook(bookId)?.title.orEmpty()
+
                 // resume from the saved position, if any (clamped in case the spine changed)
                 val saved = readingProgressRepository.getProgress(session.contentHash)
                 val lastIndex = session.book.spine.lastIndex
                 _uiState = if (saved != null && lastIndex >= 0) {
                     ReaderScreenUiState.Success(
                         bookSession = session,
+                        title = title,
                         currentChapterIndex = saved.chapterIndex.coerceIn(0, lastIndex),
                         initialProgress = saved.chapterProgress.coerceIn(0.0, 1.0),
                     )
                 } else {
-                    ReaderScreenUiState.Success(bookSession = session)
+                    ReaderScreenUiState.Success(bookSession = session, title = title)
                 }
             } catch (e: CancellationException) {
                 throw e
