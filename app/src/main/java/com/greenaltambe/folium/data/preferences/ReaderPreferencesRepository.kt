@@ -45,6 +45,8 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val TAP_ZONES = stringPreferencesKey("tap_zones") // nine names
         val TAP_IN_SCROLL = booleanPreferencesKey("tap_in_scroll")
         val TAP_CORNER = booleanPreferencesKey("tap_corner")
+        val VOLUME_UP = stringPreferencesKey("volume_up")
+        val VOLUME_DOWN = stringPreferencesKey("volume_down")
         val SEARCH_HISTORY = stringPreferencesKey("search_history") // one per line, newest first
     }
 
@@ -102,13 +104,17 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
 
     val tapsFlow: Flow<TapPreferences> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
-        .map { TapPreferences.from(it[TAP_ZONES], it[TAP_IN_SCROLL], it[TAP_CORNER]) }
+        .map { TapPreferences.from(
+                it[TAP_ZONES], it[TAP_IN_SCROLL], it[TAP_CORNER], it[VOLUME_UP], it[VOLUME_DOWN]
+            ) }
 
     suspend fun setTaps(taps: TapPreferences) {
         dataStore.edit {
             it[TAP_ZONES] = taps.zonesText()
             it[TAP_IN_SCROLL] = taps.inScroll
             it[TAP_CORNER] = taps.corner
+            it[VOLUME_UP] = taps.volumeUp.name
+            it[VOLUME_DOWN] = taps.volumeDown.name
         }
     }
 

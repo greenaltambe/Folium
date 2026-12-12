@@ -138,6 +138,8 @@ fun ReaderScreen(
                 onStatusBarChanged = { viewModel.setStatusBar(it) },
                 taps = taps,
                 onTapsChanged = { viewModel.setTaps(it) },
+                onSeek = { to, from -> viewModel.seek(to, from) },
+                onChapterSkip = { viewModel.goToChapter(it) },
                 onPrevButtonClicked = { viewModel.goToPreviousChapter() },
                 onNextButtonClicked = { viewModel.goToChapter(state.currentChapterIndex + 1) },
                 useDarkTheme = useDarkSlot,

@@ -52,7 +52,7 @@ import com.greenaltambe.folium.data.preferences.TapLayout
 import com.greenaltambe.folium.data.preferences.TapPreferences
 
 // one colour each for going back, going on and the menu, and one for everything else
-private fun tintOf(action: TapAction) = when (action) {
+internal fun tintOf(action: TapAction) = when (action) {
     TapAction.PREVIOUS_PAGE, TapAction.PREVIOUS_CHAPTER -> Color(0xFFC0A030)
     TapAction.NEXT_PAGE, TapAction.NEXT_CHAPTER -> Color(0xFF4A6FD0)
     TapAction.MENU -> Color(0xFF707070)
@@ -239,7 +239,7 @@ internal fun ReaderTapEditor(
 }
 
 // The square that carries each area's name: of those that touch and do the same, the middle one
-private fun namedSquares(zones: List<TapAction>): Set<Int> {
+internal fun namedSquares(zones: List<TapAction>): Set<Int> {
     val seen = mutableSetOf<Int>()
     return zones.indices.mapNotNull { start ->
         if (start in seen) return@mapNotNull null
@@ -266,7 +266,7 @@ private fun namedSquares(zones: List<TapAction>): Set<Int> {
 
 // a little screen showing a ready-made layout
 @Composable
-private fun LayoutPicture(layout: TapLayout, used: Boolean, onClick: () -> Unit) {
+internal fun LayoutPicture(layout: TapLayout, used: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Canvas(
         Modifier

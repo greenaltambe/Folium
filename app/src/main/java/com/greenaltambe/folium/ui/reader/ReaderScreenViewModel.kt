@@ -273,6 +273,12 @@ class ReaderScreenViewModel(
         goToChapter(result.chapterIndex, search = target)
     }
 
+    // a drag along the seek bar; the place left is kept, so it can be returned to
+    fun seek(to: ReaderLocation, from: ReaderLocation) {
+        if (linkHistory.isEmpty()) linkHistory.add(from)
+        goToChapter(to.chapterIndex, progress = to.chapterProgress)
+    }
+
     // places the reader jumped away from by following a link, newest last
     private val linkHistory = mutableStateListOf<ReaderLocation>()
     val canGoBack: Boolean

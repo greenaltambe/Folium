@@ -128,7 +128,7 @@ internal fun ReaderMoreSettings(
         header = { SheetTitle("Settings") },
     ) {
         SlidingTabs(
-            titles = listOf("Status bar", "Screen taps"),
+            titles = listOf("Status bar", "Controls"),
             selected = section,
             onSelected = { section = it },
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),

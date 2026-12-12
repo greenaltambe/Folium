@@ -42,6 +42,9 @@ data class TapPreferences(
     val zones: List<TapAction> = TapLayout.SIDES.zones, // 3 by 3, row by row
     val inScroll: Boolean = false, // otherwise a tap in Scroll mode only shows the menu
     val corner: Boolean = false, // the top right corner bookmarks the page
+    // NONE leaves a volume key to change the volume
+    val volumeUp: TapAction = TapAction.PREVIOUS_PAGE,
+    val volumeDown: TapAction = TapAction.NEXT_PAGE,
 ) {
     fun actionAt(x: Float, y: Float): TapAction {
         fun third(of: Float) = (of * 3).toInt().coerceIn(0, 2)
@@ -58,11 +61,25 @@ data class TapPreferences(
         const val CORNER_HEIGHT = 0.1f
 
         /** Unreadable squares, or ones with no way to the menu, give the usual layout. */
-        fun from(zones: String?, inScroll: Boolean?, corner: Boolean?): TapPreferences {
+        fun from(
+            zones: String?,
+            inScroll: Boolean?,
+            corner: Boolean?,
+            volumeUp: String?,
+            volumeDown: String?,
+        ): TapPreferences {
+            fun action(name: String?, fallback: TapAction) =
+                TapAction.entries.firstOrNull { it.name == name } ?: fallback
             val read = zones?.split(",")
                 ?.mapNotNull { name -> TapAction.entries.firstOrNull { it.name == name } }
                 ?.takeIf { it.size == 9 && TapAction.MENU in it }
-            return TapPreferences(read ?: TapLayout.SIDES.zones, inScroll ?: false, corner ?: false)
+            return TapPreferences(
+                read ?: TapLayout.SIDES.zones,
+                inScroll ?: false,
+                corner ?: false,
+                action(volumeUp, TapAction.PREVIOUS_PAGE),
+                action(volumeDown, TapAction.NEXT_PAGE),
+            )
         }
     }
 }

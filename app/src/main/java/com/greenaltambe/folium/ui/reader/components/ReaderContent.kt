@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.MainActivity
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.Icons
@@ -120,6 +124,8 @@ fun ReaderContent(
     onStatusBarChanged: (StatusBarPreferences) -> Unit,
     taps: TapPreferences,
     onTapsChanged: (TapPreferences) -> Unit,
+    onSeek: (to: ReaderLocation, from: ReaderLocation) -> Unit,
+    onChapterSkip: (index: Int) -> Unit,
     onPrevButtonClicked: () -> Unit,
     onNextButtonClicked: () -> Unit,
     onInternalLinkClicked: (String, String?) -> Unit,
@@ -363,7 +369,7 @@ fun ReaderContent(
                 }
 
                 // how far into the book: where this chapter starts, plus the way through it
-                val needsBookProgress = statusBar.enabled && (statusBar.progressLine ||
+                val needsBookProgress = showChrome || statusBar.enabled && (statusBar.progressLine ||
                         statusBar.slots.any {
                             it.item == StatusItem.BOOK_PERCENT || it.item == StatusItem.BOOK_PAGE
                         })
@@ -443,6 +449,47 @@ fun ReaderContent(
                     }
                 }
 
+                // what a tap on the screen, or a volume key, can ask for
+                fun runAction(action: TapAction) {
+                    // nothing opens over the theme editor
+                    if (draft != null) return
+                    when (action) {
+                        TapAction.PREVIOUS_PAGE -> pageState.turn?.invoke(-1)
+                        TapAction.NEXT_PAGE -> pageState.turn?.invoke(1)
+                        TapAction.MENU -> showChrome = !showChrome
+                        TapAction.CONTENTS -> showToc = true
+                        TapAction.SAVED -> showSaved = true
+                        TapAction.BOOKMARK -> toggleBookmark()
+                        TapAction.SEARCH -> showSearch = true
+                        TapAction.APPEARANCE -> showSettings = true
+                        TapAction.SETTINGS -> showMore = true
+                        TapAction.DAY_NIGHT -> onThemeModeSelected(
+                            if (useDarkTheme) ThemeMode.LIGHT else ThemeMode.DARK
+                        )
+                        TapAction.LIBRARY -> onBackClicked()
+                        TapAction.PREVIOUS_CHAPTER -> if (hasPrevChapter) onPrevButtonClicked()
+                        TapAction.NEXT_CHAPTER -> if (hasNextChapter) onNextButtonClicked()
+                        TapAction.NONE -> Unit
+                    }
+                }
+
+                // volume keys belong to the book only while the page itself is in front
+                val latestKey by rememberUpdatedState { up: Boolean, pressed: Boolean ->
+                    val action = if (up) taps.volumeUp else taps.volumeDown
+                    val covered = showToc || showSaved || showSearch || showSettings || showMore ||
+                            showFootnote || showHighlight || showImage || editingTaps || draft != null
+                    if (action == TapAction.NONE || covered) false
+                    else {
+                        if (pressed) runAction(action)
+                        true // the release too, or the phone beeps
+                    }
+                }
+                val activity = context as? MainActivity
+                DisposableEffect(activity) {
+                    activity?.onVolumeKey = { up, pressed -> latestKey(up, pressed) }
+                    onDispose { activity?.onVolumeKey = null }
+                }
+
                 // taps in the margins around the page count too
                 Box(
                     Modifier
@@ -495,28 +542,7 @@ fun ReaderContent(
                             if (draft == null) showChrome = !showChrome
                         },
                         taps = taps,
-                        onTapAction = { action ->
-                            // nothing opens over the theme editor
-                            if (draft == null) when (action) {
-                                TapAction.MENU -> showChrome = !showChrome
-                                TapAction.CONTENTS -> showToc = true
-                                TapAction.SAVED -> showSaved = true
-                                TapAction.BOOKMARK -> toggleBookmark()
-                                TapAction.SEARCH -> showSearch = true
-                                TapAction.APPEARANCE -> showSettings = true
-                                TapAction.SETTINGS -> showMore = true
-                                TapAction.DAY_NIGHT -> onThemeModeSelected(
-                                    if (useDarkTheme) ThemeMode.LIGHT else ThemeMode.DARK
-                                )
-                                TapAction.LIBRARY -> onBackClicked()
-                                TapAction.PREVIOUS_CHAPTER ->
-                                    if (hasPrevChapter) onPrevButtonClicked()
-                                TapAction.NEXT_CHAPTER ->
-                                    if (hasNextChapter) onNextButtonClicked()
-                                // the page itself takes care of these
-                                TapAction.PREVIOUS_PAGE, TapAction.NEXT_PAGE, TapAction.NONE -> Unit
-                            }
-                        },
+                        onTapAction = ::runAction,
                         hasNextChapter = hasNextChapter,
                         hasPreviousChapter = hasPrevChapter,
                         onPreviousChapter = onPrevButtonClicked,
@@ -773,7 +799,7 @@ fun ReaderContent(
 
                 // the pill glides up and down with the toolbar, bouncing only on the way up like it does
                 val returnPillBottom by animateDpAsState(
-                    targetValue = if (showChrome) 96.dp
+                    targetValue = if (showChrome) 168.dp // over the seek bar too
                     else 16.dp + if (statusBar.atTop) 0.dp else statusRoom,
                     animationSpec = spring(
                         dampingRatio = if (showChrome) Spring.DampingRatioMediumBouncy
@@ -837,49 +863,107 @@ fun ReaderContent(
                         )
                     ) { it } + fadeIn(),
                     exit = slideOutVertically { it } + fadeOut()) {
-                    ReaderScreenBottomBar(
-                        // only one popup at a time
-                        onChaptersClicked = {
-                            showToc = !showToc
-                            showSaved = false
-                            showSearch = false
-                            showSettings = false
-                            showMore = false
-                        },
-                        isChaptersOpen = showToc,
-                        onSavedClicked = {
-                            showSaved = !showSaved
-                            showToc = false
-                            showSearch = false
-                            showSettings = false
-                            showMore = false
-                        },
-                        isSavedOpen = showSaved,
-                        onSearchClicked = {
-                            showSearch = !showSearch
-                            showSaved = false
-                            showToc = false
-                            showSettings = false
-                            showMore = false
-                        },
-                        isSearchOpen = showSearch,
-                        onSettingsClicked = {
-                            showSettings = !showSettings
-                            showSaved = false
-                            showSearch = false
-                            showToc = false
-                        },
-                        isSettingsOpen = showSettings,
-                        onMoreClicked = {
-                            showMore = !showMore
-                            showSettings = false
-                            showSaved = false
-                            showSearch = false
-                            showToc = false
-                        },
-                        isMoreOpen = showMore,
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
+                    // the seek bar rides on top of the toolbar. Full width all the time, so nothing
+                    // shifts sideways when it goes
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        // out of the way of whatever a sheet is showing
+                        AnimatedVisibility(
+                            visible = !showToc && !showSettings && !showMore && !showSearch &&
+                                    !showSaved && !showFootnote && !showHighlight,
+                            // sinks towards the toolbar as it goes, and rises back out of it
+                            enter = fadeIn(tween(220)) + slideInVertically(
+                                spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                )
+                            ) { it / 2 },
+                            exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 2 },
+                        ) {
+                            LaunchedEffect(Unit) { onContentsOpened() } // where chapters start
+                            // where each chapter starts in the book, once that is known
+                            val starts = spine.map { chapterPositions[it.href to null] }
+                                .takeIf { all -> null !in all }?.filterNotNull()
+                            // a cover has no text, so it shares 0 with what follows: the very
+                            // start of the bar means the very first page
+                            fun chapterAt(at: Float) =
+                                if (at <= 0.001f) 0
+                                else starts?.indexOfLast { it <= at }?.coerceAtLeast(0)
+                                    ?: chapterIndex
+                            ReaderSeekBar(
+                                // room for the shadow, which fading would otherwise cut square
+                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                                fraction = bookFraction,
+                                placeAt = { placeName(chapterAt(it)) },
+                                onSeek = { at ->
+                                    val from = bookFraction
+                                    val here = position
+                                    if (starts != null && from != null && here != null) {
+                                        val index = chapterAt(at)
+                                        val end = starts.getOrNull(index + 1) ?: 1f
+                                        val length = (end - starts[index]).coerceAtLeast(1e-6f)
+                                        onSeek(
+                                            ReaderLocation(
+                                                index,
+                                                ((at - starts[index]) / length)
+                                                    .coerceIn(0f, 1f).toDouble(),
+                                            ),
+                                            ReaderLocation(chapterIndex, here.progress),
+                                        )
+                                    }
+                                },
+                                hasPrevious = hasPrevChapter,
+                                hasNext = hasNextChapter,
+                                // a chapter button lands at that chapter's start, either way
+                                onPrevious = { onChapterSkip(chapterIndex - 1) },
+                                onNext = { onChapterSkip(chapterIndex + 1) },
+                            )
+                        }
+                        ReaderScreenBottomBar(
+                            // only one popup at a time
+                            onChaptersClicked = {
+                                showToc = !showToc
+                                showSaved = false
+                                showSearch = false
+                                showSettings = false
+                                showMore = false
+                            },
+                            isChaptersOpen = showToc,
+                            onSavedClicked = {
+                                showSaved = !showSaved
+                                showToc = false
+                                showSearch = false
+                                showSettings = false
+                                showMore = false
+                            },
+                            isSavedOpen = showSaved,
+                            onSearchClicked = {
+                                showSearch = !showSearch
+                                showSaved = false
+                                showToc = false
+                                showSettings = false
+                                showMore = false
+                            },
+                            isSearchOpen = showSearch,
+                            onSettingsClicked = {
+                                showSettings = !showSettings
+                                showSaved = false
+                                showSearch = false
+                                showToc = false
+                            },
+                            isSettingsOpen = showSettings,
+                            onMoreClicked = {
+                                showMore = !showMore
+                                showSettings = false
+                                showSaved = false
+                                showSearch = false
+                                showToc = false
+                            },
+                            isMoreOpen = showMore,
+                        )
+                    }
                 }
 
                 // the last draft is kept so the panel still has content while it slides away

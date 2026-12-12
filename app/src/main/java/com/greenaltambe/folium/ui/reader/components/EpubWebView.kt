@@ -69,6 +69,7 @@ data class PagePosition(
 internal class WebViewBridgeState {
     // a tap outside the page, as fractions of the screen, is handled the same as one on it
     var tapAt: ((x: Float, y: Float) -> Unit)? = null
+    var turn: ((step: Int) -> Unit)? = null // one page on or back
 
     var loadedUrl: String? = null // the chapter url currently loaded (or loading)
     var appliedPreferences: ReaderPreferences? = null // the preferences last injected as css
@@ -333,6 +334,7 @@ internal fun EpubWebView(
                     }
                 }
                 bridgeState.tapAt = ::tapAt
+                bridgeState.turn = ::turnPage
 
                 // a single tap on the page (not on a link) toggles the reader chrome
                 val gestureDetector = GestureDetector(
