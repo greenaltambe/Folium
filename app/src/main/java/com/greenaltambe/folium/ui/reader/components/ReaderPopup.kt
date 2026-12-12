@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.ime
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -74,8 +78,16 @@ internal fun ReaderPopup(
             ) + fadeOut(tween(150)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
-                .padding(bottom = 84.dp), // sits just above the toolbar (plus the shadow room below)
+                // stays above the keyboard when one is open (for the chapter search)
+                .windowInsetsPadding(
+                    WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.ime)
+                )
+                // sits just above the toolbar (plus the shadow room below); the keyboard covers
+                // the toolbar, so no room is kept for it then
+                .padding(bottom = if (WindowInsets.isImeVisible) 0.dp else 84.dp)
+                // never reach under the status bar or the top bar (64dp): the card shrinks instead
+                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
+                .padding(top = 64.dp),
         ) {
             Surface(
                 shape = RoundedCornerShape(28.dp),

@@ -49,6 +49,18 @@ fun buildReaderCss(preferences: ReaderPreferences): String {
             )
         }
 
+        // With a theme picked, clear the book's own boxes (e.g. white divs or tables in dark mode)
+        // so the page colour shows through. Pictures and drawings keep their backgrounds.
+        if (preferences.backgroundColor != null) {
+            appendLine(
+                """
+                body *:not(img):not(svg):not(svg *):not(video):not(canvas) {
+                    background-color: transparent !important;
+                }
+                """.trimIndent()
+            )
+        }
+
         // Text colour override
         preferences.textColor?.let { color ->
             appendLine(

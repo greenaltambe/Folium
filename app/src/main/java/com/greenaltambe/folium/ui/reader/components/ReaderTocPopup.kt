@@ -1,5 +1,11 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
@@ -72,9 +78,20 @@ fun ReaderTocPopup(
     var expanded by remember(entries, activeIndex) {
         mutableStateOf(ancestorsOf(activeIndex, parents))
     }
-    // an entry is shown only if every section above it is open
+    var query by remember(entries) { mutableStateOf("") }
+    val isSearching = query.isNotBlank()
+    // every new opening starts with an empty search
+    LaunchedEffect(visible) {
+        if (!visible) query = ""
+    }
+    // searching looks through everything, collapsed or not; otherwise an entry is shown only if
+    // every section above it is open
     val shown = entries.indices.filter { index ->
-        ancestorsOf(index, parents).all { it in expanded }
+        if (isSearching) {
+            entries[index].title.contains(query.trim(), ignoreCase = true)
+        } else {
+            ancestorsOf(index, parents).all { it in expanded }
+        }
     }
 
     ReaderPopup(visible = visible, originX = 0.42f, onDismiss = onDismiss, modifier = modifier) {
@@ -89,6 +106,43 @@ fun ReaderTocPopup(
             val listState = rememberLazyListState(
                 initialFirstVisibleItemIndex = shown.indexOf(activeIndex).coerceAtLeast(0)
             )
+
+            TextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                placeholder = { Text("Search chapters") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
+                    }
+                } else null,
+                // a rounded pill without the usual underline
+                shape = CircleShape,
+                colors = TextFieldDefaults.colors(
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            )
+
+            // results start from the top
+            LaunchedEffect(query) {
+                if (isSearching) listState.scrollToItem(0)
+            }
+
+            if (shown.isEmpty()) {
+                Text(
+                    text = "No chapters match",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+                )
+            }
 
             LazyColumn(
                 state = listState,
@@ -147,7 +201,8 @@ fun ReaderTocPopup(
                         )
 
                         // the arrow only opens/closes; tapping the row still jumps
-                        if (index in hasChildren) {
+                        // no arrows in search results: everything that matches is already listed
+                        if (index in hasChildren && !isSearching) {
                             val rotation by animateFloatAsState(
                                 targetValue = if (isOpen) 180f else 0f,
                                 animationSpec = spring(
