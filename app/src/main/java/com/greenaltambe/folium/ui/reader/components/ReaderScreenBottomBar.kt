@@ -1,10 +1,8 @@
 package com.greenaltambe.folium.ui.reader.components
 
-import androidx.compose.material.icons.filled.BorderColor
-import androidx.compose.material.icons.outlined.BorderColor
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,8 +15,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
-import androidx.compose.material.icons.outlined.ColorLens
-import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -29,7 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * The reader's floating toolbar: opens the chapter list, the bookmarks, the highlights, search and the appearance settings
+ * The reader's floating toolbar: opens the contents, the bookmarks and highlights, search and the appearance settings
  * (chapters are changed by pulling past the page edge).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
@@ -37,12 +33,10 @@ import androidx.compose.ui.unit.dp
 fun ReaderScreenBottomBar(
     onChaptersClicked: () -> Unit,
     isChaptersOpen: Boolean,
-    onBookmarksClicked: () -> Unit,
-    isBookmarksOpen: Boolean,
+    onSavedClicked: () -> Unit,
+    isSavedOpen: Boolean,
     onSearchClicked: () -> Unit,
     isSearchOpen: Boolean,
-    onHighlightsClicked: () -> Unit,
-    isHighlightsOpen: Boolean,
     onSettingsClicked: () -> Unit,
     isSettingsOpen: Boolean,
     modifier: Modifier = Modifier,
@@ -70,7 +64,7 @@ fun ReaderScreenBottomBar(
             BouncyToolbarButton(
                 icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
                 selectedIcon = Icons.AutoMirrored.Filled.FormatListBulleted,
-                contentDescription = "Chapters",
+                contentDescription = "Contents",
                 selected = isChaptersOpen,
                 onClick = onChaptersClicked,
             )
@@ -78,17 +72,9 @@ fun ReaderScreenBottomBar(
             BouncyToolbarButton(
                 icon = Icons.Outlined.Bookmarks,
                 selectedIcon = Icons.Filled.Bookmarks,
-                contentDescription = "Bookmarks",
-                selected = isBookmarksOpen,
-                onClick = onBookmarksClicked,
-            )
-
-            BouncyToolbarButton(
-                icon = Icons.Outlined.BorderColor,
-                selectedIcon = Icons.Filled.BorderColor,
-                contentDescription = "Highlights",
-                selected = isHighlightsOpen,
-                onClick = onHighlightsClicked,
+                contentDescription = "Bookmarks and highlights",
+                selected = isSavedOpen,
+                onClick = onSavedClicked,
             )
 
             BouncyToolbarButton(

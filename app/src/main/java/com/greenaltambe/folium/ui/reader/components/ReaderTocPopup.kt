@@ -1,11 +1,8 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TextField
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
@@ -15,7 +12,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -44,20 +40,16 @@ import androidx.compose.ui.unit.dp
 import com.greenaltambe.folium.data.parser.EpubParser
 
 /**
- * A card listing the book's table of contents that pops out of the toolbar's chapters button.
- * Tapping outside it, or pressing Back, closes it.
+ * The book's table of contents, with a search box.
  *
  * @param currentChapterIndex spine position of the chapter being read, used to highlight its row
  * @param onChapterSelected called with the tapped entry's file path and optional fragment
  */
 @Composable
-fun ReaderTocPopup(
-    visible: Boolean,
+fun ReaderChapterList(
     book: EpubParser.EpubBook,
     currentChapterIndex: Int,
     onChapterSelected: (String, String?) -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     // some epubs ship without a table of contents, so fall back to the reading order
     val entries = remember(book) {
@@ -80,10 +72,6 @@ fun ReaderTocPopup(
     }
     var query by remember(entries) { mutableStateOf("") }
     val isSearching = query.isNotBlank()
-    // every new opening starts with an empty search
-    LaunchedEffect(visible) {
-        if (!visible) query = ""
-    }
     // searching looks through everything, collapsed or not; otherwise an entry is shown only if
     // every section above it is open
     val shown = entries.indices.filter { index ->
@@ -94,41 +82,16 @@ fun ReaderTocPopup(
         }
     }
 
-    ReaderPopup(visible = visible, originX = 0.3f, onDismiss = onDismiss, modifier = modifier) {
-        Column {
-            Text(
-                text = "Chapters",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-            )
-
+    Column {
             // open already scrolled to the current chapter
             val listState = rememberLazyListState(
                 initialFirstVisibleItemIndex = shown.indexOf(activeIndex).coerceAtLeast(0)
             )
 
-            TextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text("Search chapters") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = if (query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear search")
-                        }
-                    }
-                } else null,
-                // a rounded pill without the usual underline
-                shape = CircleShape,
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            SheetSearchField(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = "Search chapters",
             )
 
             // results start from the top
@@ -136,23 +99,14 @@ fun ReaderTocPopup(
                 if (isSearching) listState.scrollToItem(0)
             }
 
-            if (shown.isEmpty()) {
-                Text(
-                    text = "No chapters match",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-                )
-            }
+            if (shown.isEmpty()) SavedEmpty(Icons.Default.SearchOff, "No chapters match")
 
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                // the card grows and shrinks with the same bounce as the rows
                 modifier = Modifier
                     .fillMaxWidth()
-                    .animateContentSize(
-                        spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)
-                    ),
+                    .weight(1f),
             ) {
                 // keyed by position, so rows slide smoothly when a section opens or closes
                 items(shown, key = { it }) { index ->
@@ -223,7 +177,6 @@ fun ReaderTocPopup(
                     }
                 }
             }
-        }
     }
 }
 

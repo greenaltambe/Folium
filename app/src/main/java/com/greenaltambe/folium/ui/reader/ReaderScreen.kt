@@ -80,10 +80,13 @@ fun ReaderScreen(
         is ReaderScreenUiState.Success -> {
             val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
             val highlights by viewModel.highlights.collectAsStateWithLifecycle()
+            val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
             val highlightColors by viewModel.highlightColors.collectAsStateWithLifecycle()
             ReaderContent(
                 bookSession = state.bookSession,
                 title = state.title,
+                author = state.author,
+                coverPath = state.coverPath,
                 bookmarks = bookmarks,
                 highlights = highlights,
                 onAddHighlight = { chapter, start, end, text, onAdded ->
@@ -114,6 +117,11 @@ fun ReaderScreen(
                 pendingSearch = state.pendingSearch,
                 searchState = viewModel.searchState,
                 onSearchQueryChange = { viewModel.search(it) },
+                onSearchOptionsChange = { viewModel.search(viewModel.searchState.query, it) },
+                onSearchPosition = { viewModel.setSearchPosition(it) },
+                searchHistory = searchHistory,
+                onSearchSubmitted = { viewModel.rememberSearch() },
+                onClearSearchHistory = { viewModel.clearSearchHistory() },
                 onSearchResultSelected = { result, from -> viewModel.openSearchResult(result, from) },
                 initialProgress = state.initialProgress,
                 navigationId = state.navigationId,

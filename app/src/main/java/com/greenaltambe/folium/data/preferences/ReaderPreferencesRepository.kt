@@ -33,6 +33,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val MARGIN_BOTTOM = intPreferencesKey("margin_bottom_px")
         val HIGHLIGHT_COLORS = stringPreferencesKey("highlight_colors") // ARGB ints, comma separated
         val HIGHLIGHT_SLOT = intPreferencesKey("highlight_slot")
+        val SEARCH_HISTORY = stringPreferencesKey("search_history") // one per line, newest first
     }
 
     // create the flow to read the preferences
@@ -88,6 +89,23 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         updatePreferences(HIGHLIGHT_COLORS, colors.joinToString(","))
 
     suspend fun setHighlightSlot(slot: Int) = updatePreferences(HIGHLIGHT_SLOT, slot)
+
+    val searchHistoryFlow: Flow<List<String>> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[SEARCH_HISTORY]?.split("\n")?.filter(String::isNotBlank).orEmpty() }
+
+    suspend fun addSearch(query: String) {
+        val wanted = query.replace("\n", " ").trim()
+        if (wanted.isEmpty()) return
+        dataStore.edit { preferences ->
+            val old = preferences[SEARCH_HISTORY]?.split("\n").orEmpty()
+            preferences[SEARCH_HISTORY] =
+                (listOf(wanted) + old.filter { it != wanted && it.isNotBlank() })
+                    .take(10).joinToString("\n")
+        }
+    }
+
+    suspend fun clearSearchHistory() = updatePreferences(SEARCH_HISTORY, null)
 
     // Updates a preference; a null value removes the key so the epub's own style is preserved
     private suspend fun <T> updatePreferences(

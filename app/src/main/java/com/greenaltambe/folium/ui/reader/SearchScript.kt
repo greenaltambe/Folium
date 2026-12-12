@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 /**
  * A passage to scroll to once its chapter is on screen: either the [ordinal]th match of [query]
- * (already normalised), or the highlight with [highlightId].
+ * (the exact text that matched), or the highlight with [highlightId].
  */
 data class SearchTarget(
     val query: String = "",
@@ -24,14 +24,14 @@ fun buildShowMatchScript(target: SearchTarget?): String {
         (function() {
             $PAGE_TEXT_JS
             removeMarks('data-folium-match');
-            const query = $query.toLowerCase();
+            const query = $query;
             if (!query) return false;
 
             const page = pageText();
-            const lower = page.text.toLowerCase();
+            const text = page.text;
             let at = -1;
             for (let n = 0; n <= $ordinal; n++) {
-                const next = lower.indexOf(query, at < 0 ? 0 : at + query.length);
+                const next = text.indexOf(query, at < 0 ? 0 : at + query.length);
                 if (next < 0) break;
                 at = next;
             }

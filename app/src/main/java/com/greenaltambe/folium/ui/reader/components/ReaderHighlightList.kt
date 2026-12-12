@@ -1,25 +1,24 @@
 package com.greenaltambe.folium.ui.reader.components
 
-import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.outlined.BorderColor
+import androidx.compose.material.icons.filled.SearchOff
 import com.greenaltambe.folium.data.parser.normalizeForSearch
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TextField
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,20 +30,23 @@ import com.greenaltambe.folium.data.db.Highlight
 
 /** Every highlight in the book, in reading order. Tap one to go there. */
 @Composable
-internal fun ReaderHighlightListPopup(
-    visible: Boolean,
+internal fun ReaderHighlightList(
     highlights: List<Highlight>,
     colors: List<Int>,
     chapterTitle: (Int) -> String,
     onSelected: (Highlight) -> Unit,
     onDelete: (Highlight) -> Unit,
-    onDismiss: () -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
-    // every new opening starts with an empty search
-    LaunchedEffect(visible) {
-        if (!visible) query = ""
+    if (highlights.isEmpty()) {
+        SavedEmpty(
+            icon = Icons.Outlined.BorderColor,
+            title = "No highlights yet",
+            hint = "Long-press some text while reading",
+        )
+        return
     }
+
+    var query by remember { mutableStateOf("") }
     // looks in the highlighted text, the note and the chapter name
     val wanted = normalizeForSearch(query).trim()
     val shown = if (wanted.isEmpty()) highlights else highlights.filter {
@@ -53,66 +55,39 @@ internal fun ReaderHighlightListPopup(
                 normalizeForSearch(chapterTitle(it.chapterIndex)).contains(wanted, ignoreCase = true)
     }
 
-    ReaderPopup(
-        visible = visible,
-        originX = 0.5f,
-        onDismiss = onDismiss,
-        maxHeight = Dp.Unspecified,
-    ) {
-        Column(modifier = Modifier.animatedCardSize()) {
-            SavedHeader("Highlights", highlights.size)
-            if (highlights.isEmpty()) {
-                SavedEmpty("No highlights yet. Long-press some text while reading.")
-            } else if (highlights.size > 4) {
-                TextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    placeholder = { Text("Search highlights and notes") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    trailingIcon = if (query.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear search")
-                            }
-                        }
-                    } else null,
-                    shape = CircleShape,
-                    colors = TextFieldDefaults.colors(
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                )
-                if (shown.isEmpty()) SavedEmpty("No highlights match")
-            }
+    SheetSearchField(query, { query = it }, "Search highlights and notes")
+    if (shown.isEmpty()) {
+        SavedEmpty(Icons.Default.SearchOff, "No highlights match")
+        return
+    }
 
-            SavedList(
-                items = shown,
-                key = { it.id },
-                chapterTitle = { chapterTitle(it.chapterIndex) },
-            ) { highlight ->
-                SavedCard(
-                    onClick = { onSelected(highlight) },
-                    onDelete = { onDelete(highlight) },
-                    deleteLabel = "Delete highlight",
-                    // the colour as a bar, solid so faint highlights still show
-                    accent = Color(colors[highlight.color.coerceIn(colors.indices)]).copy(alpha = 1f),
-                ) {
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(shown, key = { it.id }) { highlight ->
+            SavedRow(
+                place = chapterTitle(highlight.chapterIndex),
+                createdAt = highlight.createdAt,
+                onClick = { onSelected(highlight) },
+                onDelete = { onDelete(highlight) },
+                deleteLabel = "Delete highlight",
+                modifier = Modifier.animateItem(),
+            ) {
+                val color = colors[highlight.color.coerceIn(colors.indices)]
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(background = Color(color))) { append(highlight.text) }
+                    },
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Serif),
+                )
+                highlight.note?.let {
                     Text(
-                        text = highlight.text,
+                        text = it,
                         style = MaterialTheme.typography.bodyMedium,
+                        fontStyle = FontStyle.Italic,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    highlight.note?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontStyle = FontStyle.Italic,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
             }
         }

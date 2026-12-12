@@ -1,28 +1,37 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.ripple
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.animateContentSize
+import androidx.compose.material3.HorizontalDivider
+import android.text.format.DateUtils
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
@@ -32,50 +41,46 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /*
- * The look shared by the bookmark and highlight lists: a title with a count, entries grouped
+ * The look shared by the bookmark and highlight lists: entries grouped
  * under their chapter, and one quiet card per entry.
  */
 
-/** The card grows and shrinks smoothly as entries come and go, like the chapter list. */
-internal fun Modifier.animatedCardSize(): Modifier =
-    animateContentSize(spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow))
-
+/** Shown when a list has nothing in it: an icon and a few words, in the middle of the space left. */
 @Composable
-internal fun SavedHeader(title: String, count: Int) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 12.dp),
+internal fun SavedEmpty(icon: ImageVector, title: String, hint: String? = null) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        modifier = Modifier
+            .fillMaxSize()
+            // the keyboard can leave very little room
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 32.dp, vertical = 16.dp),
     ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null, // the words say it
+            tint = MaterialTheme.colorScheme.outline,
+            modifier = Modifier.size(48.dp),
+        )
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
         )
-        if (count > 0) {
+        if (hint != null) {
             Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.titleSmall,
+                text = hint,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
         }
     }
-}
-
-/** The message shown when a list has nothing to show. */
-@Composable
-internal fun SavedEmpty(message: String) {
-    Text(
-        text = message,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-    )
 }
 
 /** [items] must be in reading order: a chapter's name is shown once, above its first entry. */
@@ -89,8 +94,7 @@ internal fun <T> SavedList(
 ) {
     LazyColumn(
         state = state,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         var previous: String? = null
@@ -107,7 +111,7 @@ internal fun <T> SavedList(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .animateItem()
-                            .padding(start = 8.dp, top = 8.dp),
+                            .padding(start = 12.dp, top = 16.dp, bottom = 2.dp),
                     )
                 }
             }
@@ -118,52 +122,105 @@ internal fun <T> SavedList(
     }
 }
 
-/** One entry. [accent] draws a coloured bar down the left edge. */
+/** One entry: flat, with a hairline below it. Pressing it shows a rounded shape. */
 @Composable
 internal fun SavedCard(
     onClick: () -> Unit,
     onDelete: (() -> Unit)? = null, // null = no delete button
     deleteLabel: String = "",
-    accent: Color? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = onClick)
-            .height(IntrinsicSize.Min), // lets the bar match the text's height
-    ) {
-        if (accent != null) {
-            Box(
-                modifier = Modifier
-                    .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
-                    .width(4.dp)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(accent),
-            )
-        }
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+    // a slight squeeze, rounding further while held, like the buttons elsewhere
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
+        label = "scale",
+    )
+    val corner by animateDpAsState(
+        targetValue = if (pressed) 28.dp else 18.dp,
+        animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
+        label = "corner",
+    )
+
+    Column {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .weight(1f)
-                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
-            content = content,
+                .fillMaxWidth()
+                .padding(vertical = 4.dp) // keeps the pressed shape off the hairlines
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(RoundedCornerShape(corner)) // before clickable, so the press is clipped
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(),
+                    onClick = onClick,
+                )
+                .padding(start = 12.dp, end = if (onDelete == null) 12.dp else 0.dp),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 12.dp),
+                content = content,
+            )
+            // small and faded: there when wanted, without competing with the text
+            if (onDelete != null) {
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = deleteLabel,
+                        tint = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+        // inset to line up with the text
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant,
+            modifier = Modifier.padding(horizontal = 12.dp),
         )
-        // small and faded: there when wanted, without competing with the text
-        if (onDelete != null) {
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = deleteLabel,
-                    tint = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.size(18.dp),
+    }
+}
+
+/** A saved entry, with where it is and when it was made underneath. */
+@Composable
+internal fun SavedRow(
+    place: String,
+    createdAt: Long,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    deleteLabel: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Box(modifier = modifier) {
+        SavedCard(onClick = onClick, onDelete = onDelete, deleteLabel = deleteLabel) {
+            content()
+            Row {
+                Text(
+                    text = place,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    // "Today", "Yesterday", "3 days ago"
+                    text = DateUtils.getRelativeTimeSpanString(
+                        createdAt, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS
+                    ).toString(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        } else {
-            Box(modifier = Modifier.width(12.dp))
         }
     }
 }

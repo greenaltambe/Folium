@@ -8,13 +8,28 @@ import androidx.core.text.HtmlCompat
  * in both places.
  */
 
-/** A place where the query was found. [ordinal] counts the matches within that chapter. */
+/** Which part of the book to look in, relative to where the reader is. */
+enum class SearchScope { ALL, READ, UNREAD }
+
+data class SearchOptions(
+    val scope: SearchScope = SearchScope.ALL,
+    val matchCase: Boolean = false,
+    val wholeWord: Boolean = false,
+    val regex: Boolean = false,
+)
+
+/**
+ * A place where the query was found. [ordinal] counts the earlier places in the chapter holding
+ * exactly the same text as [match], which is how the page finds it again.
+ */
 data class SearchResult(
     val chapterIndex: Int,
+    val start: Int, // position in the chapter's text
     val ordinal: Int,
     val before: String,
     val match: String,
     val after: String,
+    val bookFraction: Float = 0f, // how far into the book, 0 to 1
 )
 
 private const val OPTIONS = "(?is)"
@@ -40,21 +55,43 @@ fun chapterText(html: String): String {
     return normalizeForSearch(decoded).trim()
 }
 
-fun findMatches(text: String, query: String, chapterIndex: Int, limit: Int): List<SearchResult> {
-    val results = mutableListOf<SearchResult>()
-    var from = 0
-    while (results.size < limit) {
-        val at = text.indexOf(query, from, ignoreCase = true)
-        if (at == -1) break
-        val end = at + query.length
-        results += SearchResult(
+/** The pattern for a query, or null if it is empty or an invalid regular expression. */
+fun searchPattern(query: String, options: SearchOptions): Regex? {
+    // a typed expression keeps its spacing; plain text is tidied like the book's text
+    val typed = if (options.regex) {
+        query.replace('’', '\'').replace('‘', '\'').replace('“', '"').replace('”', '"')
+    } else {
+        normalizeForSearch(query).trim()
+    }
+    if (typed.isEmpty()) return null
+    var pattern = if (options.regex) typed else Regex.escape(typed)
+    // no letter or digit on either side
+    if (options.wholeWord) pattern = "(?<![\\p{L}\\p{N}])(?:$pattern)(?![\\p{L}\\p{N}])"
+    val flags = if (options.matchCase) emptySet() else setOf(RegexOption.IGNORE_CASE)
+    return runCatching { Regex(pattern, flags) }.getOrNull()
+}
+
+fun findMatches(text: String, pattern: Regex, chapterIndex: Int): Sequence<SearchResult> {
+    // for each distinct matched text: how far it has been counted, and how many so far
+    val counted = mutableMapOf<String, Pair<Int, Int>>()
+    return pattern.findAll(text).filter { it.value.isNotEmpty() }.map { found ->
+        val at = found.range.first
+        val end = found.range.last + 1
+        var (from, count) = counted[found.value] ?: (0 to 0)
+        while (true) {
+            val earlier = text.indexOf(found.value, from)
+            if (earlier == -1 || earlier >= at) break
+            count++
+            from = earlier + found.value.length
+        }
+        counted[found.value] = from to count
+        SearchResult(
             chapterIndex = chapterIndex,
-            ordinal = results.size,
+            start = at,
+            ordinal = count,
             before = text.substring((at - 40).coerceAtLeast(0), at),
-            match = text.substring(at, end),
+            match = found.value,
             after = text.substring(end, (end + 60).coerceAtMost(text.length)),
         )
-        from = end
     }
-    return results
 }

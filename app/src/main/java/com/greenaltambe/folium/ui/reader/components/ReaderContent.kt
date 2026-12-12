@@ -1,6 +1,8 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.data.parser.SearchOptions
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalClipboardManager
 import com.greenaltambe.folium.data.db.Highlight
 import com.greenaltambe.folium.data.parser.SearchResult
@@ -66,6 +68,8 @@ import com.greenaltambe.folium.ui.reader.ReaderLocation
 fun ReaderContent(
     bookSession: BookSession,
     title: String,
+    author: String,
+    coverPath: String?,
     onBackClicked: () -> Unit,
     bookmarks: List<Bookmark>,
     onAddBookmark: (ReaderLocation, String) -> Unit,
@@ -84,6 +88,11 @@ fun ReaderContent(
     pendingSearch: SearchTarget?,
     searchState: SearchUiState,
     onSearchQueryChange: (String) -> Unit,
+    onSearchOptionsChange: (SearchOptions) -> Unit,
+    onSearchPosition: (ReaderLocation) -> Unit,
+    searchHistory: List<String>,
+    onSearchSubmitted: () -> Unit,
+    onClearSearchHistory: () -> Unit,
     onSearchResultSelected: (SearchResult, from: ReaderLocation) -> Unit,
     initialProgress: Double,
     navigationId: Int,
@@ -117,11 +126,11 @@ fun ReaderContent(
     var showChrome by remember { mutableStateOf(false) } // chrome = bottom bar + system bars
     var showToc by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
-    var showBookmarks by remember { mutableStateOf(false) }
+    var showSaved by remember { mutableStateOf(false) } // bookmarks and highlights
+    var savedTab by remember { mutableIntStateOf(0) } // kept for the next opening
     var showSearch by remember { mutableStateOf(false) }
     var openHighlightId by remember { mutableStateOf<Long?>(null) }
     var showHighlight by remember { mutableStateOf(false) } // the id is kept while it closes
-    var showHighlights by remember { mutableStateOf(false) } // the list of all of them
     // looked up each time so edits show at once; the last one stays while the card closes
     var lastHighlight by remember { mutableStateOf<Highlight?>(null) }
     highlights.firstOrNull { it.id == openHighlightId }?.let { lastHighlight = it }
@@ -133,10 +142,9 @@ fun ReaderContent(
         openHighlightId = id
         showHighlight = true
         showToc = false
-        showBookmarks = false
+        showSaved = false
         showSearch = false
         showSettings = false
-        showHighlights = false
     }
     val clipboard = LocalClipboardManager.current
     var footnote by remember { mutableStateOf<Footnote?>(null) }
@@ -306,6 +314,17 @@ fun ReaderContent(
                     }
                 }
 
+                // tells search where the reader is, for "read" and "unread"
+                LaunchedEffect(showSearch) {
+                    val webView = pageState.webView?.takeIf { pageState.isPageLoaded }
+                    if (showSearch && webView != null) {
+                        val index = chapterIndex
+                        webView.evaluateJavascript(buildReadProgressScript()) { value ->
+                            onSearchPosition(ReaderLocation(index, value?.toDoubleOrNull() ?: 0.0))
+                        }
+                    }
+                }
+
                 key(bookSession) {
                     EpubWebView(
                         assetLoader = assessLoader,
@@ -329,12 +348,10 @@ fun ReaderContent(
                         onFootnote = {
                             footnote = it
                             showFootnote = true
-                            showHighlights = false
+                            showSaved = false
                             showSearch = false
-                            showBookmarks = false
                             showToc = false
                             showSettings = false
-                            showBookmarks = false
                         },
                         preferences = shownPreferences,
                         languageTag = bookSession.languageTag.orEmpty(),
@@ -373,19 +390,72 @@ fun ReaderContent(
                 }
                 SideEffect { returnCallback.isEnabled = canGoBack && !leaving }
 
-                // chapter list; declared before the bars so they stay on top of its scrim
-                ReaderTocPopup(
+                val placeName: (Int) -> String = { index ->
+                    val toc = bookSession.book.toc
+                    toc.getOrNull(findActiveEntry(bookSession.book, toc, index))?.title
+                        ?: "Section ${index + 1}"
+                }
+                // closing a sheet after a jump also puts the bars away
+                fun leaveSheet() {
+                    showToc = false
+                    showSaved = false
+                    showChrome = false
+                }
+
+                ReaderBookSheet(
                     visible = showToc,
-                    book = bookSession.book,
-                    currentChapterIndex = chapterIndex,
-                    onChapterSelected = { href, fragment ->
-                        // a toc entry is just an internal link
-                        onInternalLinkClicked(href, fragment)
-                        showToc = false
-                        showChrome = false
-                    },
+                    title = title,
+                    author = author,
+                    coverPath = coverPath,
                     onDismiss = { showToc = false },
-                )
+                ) {
+                    ReaderChapterList(
+                        book = bookSession.book,
+                        currentChapterIndex = chapterIndex,
+                        onChapterSelected = { href, fragment ->
+                            // a toc entry is just an internal link
+                            onInternalLinkClicked(href, fragment)
+                            leaveSheet()
+                        },
+                    )
+                }
+
+                ReaderBookSheet(
+                    visible = showSaved,
+                    title = title,
+                    author = author,
+                    coverPath = coverPath,
+                    onDismiss = { showSaved = false },
+                ) {
+                    SlidingTabs(
+                        titles = listOf("Bookmarks", "Highlights"),
+                        selected = savedTab,
+                        onSelected = { savedTab = it },
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    )
+                    if (savedTab == 0) {
+                        ReaderBookmarkList(
+                            bookmarks = bookmarks,
+                            chapterTitle = placeName,
+                            onSelected = {
+                                onBookmarkSelected(it)
+                                leaveSheet()
+                            },
+                            onDelete = onDeleteBookmark,
+                        )
+                    } else {
+                        ReaderHighlightList(
+                            highlights = highlights,
+                            colors = highlightColors,
+                            chapterTitle = placeName,
+                            onSelected = {
+                                onHighlightSelected(it)
+                                leaveSheet()
+                            },
+                            onDelete = onDeleteHighlight,
+                        )
+                    }
+                }
 
                 ReaderNotePopup(
                     visible = showFootnote,
@@ -395,23 +465,6 @@ fun ReaderContent(
                         followLink(it.href, it.fragment)
                     },
                     onDismiss = { showFootnote = false },
-                )
-
-                ReaderBookmarkPopup(
-                    visible = showBookmarks,
-                    bookmarks = bookmarks,
-                    chapterTitle = { index ->
-                        val toc = bookSession.book.toc
-                        toc.getOrNull(findActiveEntry(bookSession.book, toc, index))?.title
-                            ?: "Section ${index + 1}"
-                    },
-                    onSelected = {
-                        onBookmarkSelected(it)
-                        showBookmarks = false
-                        showChrome = false
-                    },
-                    onDelete = onDeleteBookmark,
-                    onDismiss = { showBookmarks = false },
                 )
 
                 ReaderHighlightPopup(
@@ -436,28 +489,14 @@ fun ReaderContent(
                     onDismiss = { showHighlight = false },
                 )
 
-                ReaderHighlightListPopup(
-                    visible = showHighlights,
-                    highlights = highlights,
-                    colors = highlightColors,
-                    chapterTitle = { index ->
-                        val toc = bookSession.book.toc
-                        toc.getOrNull(findActiveEntry(bookSession.book, toc, index))?.title
-                            ?: "Section ${index + 1}"
-                    },
-                    onSelected = {
-                        onHighlightSelected(it)
-                        showHighlights = false
-                        showChrome = false
-                    },
-                    onDelete = onDeleteHighlight,
-                    onDismiss = { showHighlights = false },
-                )
-
                 ReaderSearchPopup(
                     visible = showSearch,
                     state = searchState,
                     onQueryChange = onSearchQueryChange,
+                    onOptionsChange = onSearchOptionsChange,
+                    history = searchHistory,
+                    onSubmit = onSearchSubmitted,
+                    onClearHistory = onClearSearchHistory,
                     chapterTitle = { index ->
                         val toc = bookSession.book.toc
                         toc.getOrNull(findActiveEntry(bookSession.book, toc, index))?.title
@@ -509,7 +548,7 @@ fun ReaderContent(
 
                 // offered after following a link; sits above the toolbar when that is showing
                 AnimatedVisibility(
-                    visible = canGoBack && !showToc && !showSettings && !showBookmarks && !showSearch && !showHighlights
+                    visible = canGoBack && !showToc && !showSettings && !showSearch && !showSaved
                             && !showFootnote && !showHighlight && draft == null,
                     enter = slideInVertically { it } + fadeIn(),
                     exit = fadeOut(),
@@ -558,42 +597,30 @@ fun ReaderContent(
                         // only one popup at a time
                         onChaptersClicked = {
                             showToc = !showToc
-                            showHighlights = false
+                            showSaved = false
                             showSearch = false
                             showSettings = false
-                            showBookmarks = false
                         },
                         isChaptersOpen = showToc,
-                        onBookmarksClicked = {
-                            showBookmarks = !showBookmarks
-                            showHighlights = false
-                            showSearch = false
+                        onSavedClicked = {
+                            showSaved = !showSaved
                             showToc = false
+                            showSearch = false
                             showSettings = false
                         },
-                        isBookmarksOpen = showBookmarks,
+                        isSavedOpen = showSaved,
                         onSearchClicked = {
                             showSearch = !showSearch
-                            showHighlights = false
+                            showSaved = false
                             showToc = false
-                            showBookmarks = false
                             showSettings = false
                         },
                         isSearchOpen = showSearch,
-                        onHighlightsClicked = {
-                            showHighlights = !showHighlights
-                            showToc = false
-                            showBookmarks = false
-                            showSearch = false
-                            showSettings = false
-                        },
-                        isHighlightsOpen = showHighlights,
                         onSettingsClicked = {
                             showSettings = !showSettings
-                            showHighlights = false
+                            showSaved = false
                             showSearch = false
                             showToc = false
-                            showBookmarks = false
                         },
                         isSettingsOpen = showSettings,
                         modifier = Modifier.align(Alignment.BottomCenter),

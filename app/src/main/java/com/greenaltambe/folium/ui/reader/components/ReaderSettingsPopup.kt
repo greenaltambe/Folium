@@ -86,13 +86,20 @@ fun ReaderSettingsPopup(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf("Text", "Layout", "Page")
 
-    ReaderPopup(visible = visible, originX = 0.7f, onDismiss = onDismiss, modifier = modifier) {
+    // lightly dimmed, so theme changes can still be judged on the page behind
+    ReaderSheet(
+        visible = visible,
+        onDismiss = onDismiss,
+        heightFraction = 0.6f,
+        dim = 0.08f,
+        header = { SheetTitle("Appearance") },
+    ) {
         Column {
             SlidingTabs(
                 titles = tabs,
                 selected = tab,
                 onSelected = { tab = it },
-                modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
 
             // each tab scrolls on its own and starts at its top
@@ -202,7 +209,7 @@ fun ReaderSettingsPopup(
 
 // Tabs as one rounded track with a filled pill that slides to the selected title
 @Composable
-private fun SlidingTabs(
+internal fun SlidingTabs(
     titles: List<String>,
     selected: Int,
     onSelected: (Int) -> Unit,

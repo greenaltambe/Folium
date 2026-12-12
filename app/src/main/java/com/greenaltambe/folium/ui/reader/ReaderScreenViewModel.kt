@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.reader
 
+import com.greenaltambe.folium.data.parser.searchPattern
+import com.greenaltambe.folium.data.parser.SearchScope
+import com.greenaltambe.folium.data.parser.SearchOptions
 import kotlinx.coroutines.flow.first
 import com.greenaltambe.folium.data.preferences.HighlightColors
 import com.greenaltambe.folium.data.db.HighlightDao
@@ -7,7 +10,6 @@ import com.greenaltambe.folium.data.db.Highlight
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
-import com.greenaltambe.folium.data.parser.normalizeForSearch
 import com.greenaltambe.folium.data.parser.findMatches
 import com.greenaltambe.folium.data.parser.chapterText
 import com.greenaltambe.folium.data.parser.SearchResult
@@ -59,6 +61,8 @@ sealed class ReaderScreenUiState {
     data class Success(
         val bookSession: BookSession,
         val title: String = "", // shown in the top bar
+        val author: String = "",
+        val coverPath: String? = null,
         val currentChapterIndex: Int = 0,
         // element id to scroll to once the chapter is loaded (null = none)
         val pendingFragment: String? = null,
@@ -122,38 +126,95 @@ class ReaderScreenViewModel(
     private var searchJob: Job? = null
     private val chapterTexts = mutableMapOf<Int, String>() // read once per book, on first search
 
-    fun search(query: String) {
+    // where the reader was when search was opened, for searching only the read or unread part
+    private var searchPosition: ReaderLocation? = null
+
+    val searchHistory: StateFlow<List<String>> =
+        readerPreferencesRepository.searchHistoryFlow.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyList()
+        )
+
+    fun rememberSearch() {
+        viewModelScope.launch { readerPreferencesRepository.addSearch(searchState.query) }
+    }
+
+    fun clearSearchHistory() {
+        viewModelScope.launch { readerPreferencesRepository.clearSearchHistory() }
+    }
+
+    fun setSearchPosition(location: ReaderLocation) {
+        if (location == searchPosition) return
+        searchPosition = location
+        if (searchState.options.scope != SearchScope.ALL) search(searchState.query)
+    }
+
+    fun search(query: String, options: SearchOptions = searchState.options) {
         searchJob?.cancel()
-        val wanted = normalizeForSearch(query).trim()
         val session = bookSession
-        if (wanted.length < 2 || session == null) {
-            searchState = SearchUiState(query = query)
+        val pattern = searchPattern(query, options)
+        if (pattern == null || session == null) {
+            searchState = SearchUiState(
+                query = query,
+                options = options,
+                invalidPattern = options.regex && query.isNotEmpty() && pattern == null,
+            )
             return
         }
-        searchState = SearchUiState(query = query, isSearching = true)
+        val position = searchPosition
+        searchState = SearchUiState(query = query, options = options, isSearching = true)
         searchJob = viewModelScope.launch {
             delay(300) // wait for typing to pause
-            val results = withContext(Dispatchers.Default) {
-                val found = mutableListOf<SearchResult>()
-                for ((index, file) in session.book.spine.withIndex()) {
+            val found = withContext(Dispatchers.Default) {
+                // every chapter's text is needed, to say how far into the book a match is
+                val texts = session.book.spine.mapIndexed { index, file ->
                     ensureActive()
-                    val text = chapterTexts.getOrPut(index) {
+                    chapterTexts.getOrPut(index) {
                         session.read(file.href)?.decodeToString()?.let(::chapterText).orEmpty()
                     }
-                    found += findMatches(text, wanted, index, MAX_SEARCH_RESULTS - found.size)
-                    if (found.size >= MAX_SEARCH_RESULTS) break
                 }
-                found
+                val lengthBefore = texts.runningFold(0) { total, text -> total + text.length }
+                val bookLength = lengthBefore.last().coerceAtLeast(1)
+                // the reader's place, as a character position in the whole book
+                val here = position?.let {
+                    val index = it.chapterIndex.coerceIn(texts.indices)
+                    lengthBefore[index] + (it.chapterProgress * texts[index].length).toInt()
+                } ?: 0
+
+                val results = mutableListOf<SearchResult>()
+                var total = 0
+                for ((index, text) in texts.withIndex()) {
+                    ensureActive()
+                    for (match in findMatches(text, pattern, index)) {
+                        val at = lengthBefore[index] + match.start
+                        val wanted = when (options.scope) {
+                            SearchScope.ALL -> true
+                            SearchScope.READ -> at < here
+                            SearchScope.UNREAD -> at >= here
+                        }
+                        if (!wanted) continue
+                        total++
+                        // all are counted, but the list stops somewhere sensible
+                        if (results.size < MAX_SEARCH_RESULTS) {
+                            results += match.copy(bookFraction = at.toFloat() / bookLength)
+                        }
+                    }
+                }
+                results to total
             }
-            searchState = SearchUiState(query = query, results = results)
+            searchState = SearchUiState(
+                query = query, options = options, results = found.first, total = found.second
+            )
         }
     }
 
     // jump to a search result; the place searched from is kept, so it can be returned to
     fun openSearchResult(result: SearchResult, from: ReaderLocation) {
+        rememberSearch()
         // hopping between results should not pile up places to go back through
         if (linkHistory.isEmpty()) linkHistory.add(from)
-        val target = SearchTarget(normalizeForSearch(searchState.query).trim(), result.ordinal)
+        val target = SearchTarget(result.match, result.ordinal)
         goToChapter(result.chapterIndex, search = target)
     }
 
@@ -306,6 +367,7 @@ class ReaderScreenViewModel(
         linkHistory.clear()
         searchJob?.cancel()
         searchState = SearchUiState()
+        searchPosition = null
         loadJob?.cancel()
         _uiState = ReaderScreenUiState.Loading
 
@@ -326,7 +388,10 @@ class ReaderScreenViewModel(
                 openBookHash.value = session.contentHash
 
                 // the book id is the file uri, which is also the key of the books table
-                val title = bookRepository.getBook(bookId)?.title.orEmpty()
+                val book = bookRepository.getBook(bookId)
+                val title = book?.title.orEmpty()
+                val author = book?.author.orEmpty()
+                val coverPath = book?.coverPath
 
                 // resume from the saved position, if any (clamped in case the spine changed)
                 val saved = readingProgressRepository.getProgress(session.contentHash)
@@ -335,11 +400,13 @@ class ReaderScreenViewModel(
                     ReaderScreenUiState.Success(
                         bookSession = session,
                         title = title,
+                        author = author,
+                        coverPath = coverPath,
                         currentChapterIndex = saved.chapterIndex.coerceIn(0, lastIndex),
                         initialProgress = saved.chapterProgress.coerceIn(0.0, 1.0),
                     )
                 } else {
-                    ReaderScreenUiState.Success(bookSession = session, title = title)
+                    ReaderScreenUiState.Success(session, title, author, coverPath)
                 }
             } catch (e: CancellationException) {
                 throw e
