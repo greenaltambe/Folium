@@ -139,6 +139,12 @@ class ReaderScreenViewModel(
         }
     }
 
+    fun setFontFamily(family: String?) {
+        viewModelScope.launch {
+            readerPreferencesRepository.setFontFamily(family)
+        }
+    }
+
     fun toggleTheme() {
         viewModelScope.launch {
             val isCurrentlyLight =

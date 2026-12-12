@@ -14,10 +14,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.TextDecrease
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.TextIncrease
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -36,6 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -43,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.webkit.WebViewAssetLoader
 import com.greenaltambe.folium.data.parser.BookSession
+import com.greenaltambe.folium.data.preferences.ReaderFonts
 import com.greenaltambe.folium.data.preferences.ReaderPreferences
 
 @Composable
@@ -97,6 +103,7 @@ fun ReaderScreen(
                 onToggleThemeClicked = { viewModel.toggleTheme() },
                 onIncreaseFontClicked = { viewModel.increaseFontScale() },
                 onDecreaseFontClicked = { viewModel.decreaseFontScale() },
+                onFontFamilySelected = { viewModel.setFontFamily(it) },
                 onSaveProgress = { viewModel.saveProgress(it) },
                 onInternalLinkClicked = { href, fragment ->
                     viewModel.goToChapter(href, fragment)
@@ -121,15 +128,25 @@ fun ReaderContent(
     onToggleThemeClicked: () -> Unit,
     onIncreaseFontClicked: () -> Unit,
     onDecreaseFontClicked: () -> Unit,
+    onFontFamilySelected: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    var fontMenuExpanded by remember { mutableStateOf(false) }
     val spine = bookSession.book.spine // the spine is read order, it is not actual table of content
-    val chapter = spine.getOrNull(chapterIndex) // get the current chapter from spine
+    val chapter = spine.getOrNull(chapterIndex) // get the current chapter from spine which is list of spine file
     val hasPrevChapter = chapterIndex > 0 && spine.isNotEmpty()
     val hasNextChapter = chapterIndex in 0 until spine.lastIndex
 
+    // We need to tell webview what and where and how to load
+    // Added loader specify this
+    // For the books, we made custom path handler
+    // /book/ is the path handler for the book, appassets.androidplatform.net after this on /book is used for referencing books
     val assessLoader = remember(bookSession) {
-        WebViewAssetLoader.Builder().addPathHandler("/book/", BookPathHandler(bookSession)).build()
+        WebViewAssetLoader.Builder().addPathHandler("/book/", BookPathHandler(bookSession))
+            .addPathHandler(
+                "/assets/", WebViewAssetLoader.AssetsPathHandler(context)
+            ).build()
     }
 
     Scaffold(
@@ -172,6 +189,52 @@ fun ReaderContent(
                             imageVector = Icons.Default.TextIncrease,
                             contentDescription = "Increase Font Size",
                         )
+                    }
+
+                    // Font picker: a button that opens a dropdown of the bundled fonts
+                    Box {
+                        IconButton(onClick = { fontMenuExpanded = true }) {
+                            Icon(
+                                imageVector = Icons.Default.TextFields,
+                                contentDescription = "Change Font",
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = fontMenuExpanded,
+                            onDismissRequest = { fontMenuExpanded = false },
+                        ) {
+                            // null = keep the font the book itself specifies
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Publisher default",
+                                        fontWeight = if (preferences.fontFamily == null)
+                                            FontWeight.Bold else FontWeight.Normal,
+                                    )
+                                },
+                                onClick = {
+                                    fontMenuExpanded = false
+                                    onFontFamilySelected(null)
+                                },
+                            )
+
+                            ReaderFonts.all.forEach { font ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = font.cssName,
+                                            fontWeight = if (font.cssName == preferences.fontFamily)
+                                                FontWeight.Bold else FontWeight.Normal,
+                                        )
+                                    },
+                                    onClick = {
+                                        fontMenuExpanded = false
+                                        onFontFamilySelected(font.cssName)
+                                    },
+                                )
+                            }
+                        }
                     }
 
                     IconButton(
@@ -256,7 +319,8 @@ private fun EpubWebView(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
+            // skip if the page is not loaded yet: progress would read 0.0 and overwrite the real one
+            if (event == Lifecycle.Event.ON_PAUSE && bridgeState.isPageLoaded) {
                 val chapter = latestChapterIndex
                 webView?.evaluateJavascript(buildReadProgressScript()) { result ->
                     val location = ReaderLocation(
@@ -283,7 +347,7 @@ private fun EpubWebView(
 
                 // disable first so the replayed back press is not intercepted again
                 isEnabled = false
-                if (view == null) {
+                if (view == null || !bridgeState.isPageLoaded) {
                     backDispatcher?.onBackPressed()
                     return
                 }
@@ -299,103 +363,96 @@ private fun EpubWebView(
         onDispose { callback.remove() }
     }
 
-    Column {
-        AndroidView(
-            modifier = modifier,
-            factory = { context ->
-                WebView(context).apply {
-                    webView = this
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-
-                    webViewClient = BookWebViewClient(
-                        assetLoader, onInternalLinkClicked, onPageFinished = { webView ->
-                            bridgeState.isPageLoaded = true
-                            val currentPreferences = latestPreferences
-                            val css = buildReaderCss(currentPreferences)
-
-                            webView.evaluateJavascript(
-                                buildStyleInjectionScript(css, languageTag), null
-                            )
-
-                            bridgeState.appliedPreferences = currentPreferences
-
-                            // style first (it changes scrollHeight), scroll second
-                            applyScrollTarget(
-                                webView,
-                                bridgeState,
-                                latestNavigationId,
-                                latestFragment,
-                                latestProgress
-                            )
-                        })
-
-                    settings.apply {
-                        @SuppressLint("SetJavaScriptEnabled")
-                        javaScriptEnabled = true
-                        domStorageEnabled = false
-                        loadsImagesAutomatically = true
-                        defaultTextEncodingName = "utf-8"
-                        allowFileAccess = false
-                        allowContentAccess = false
-                        useWideViewPort = false
-                    }
-                }
-            },
-            update = { view ->
-                // A style change on an already-loaded page reflows the text, so the scroll
-                // position must be read BEFORE changing anything (including textZoom).
-                val needsRestyle =
-                    bridgeState.isPageLoaded && bridgeState.loadedUrl == chapterUrl && bridgeState.appliedPreferences != preferences
-
-                if (!needsRestyle) {
-                    view.settings.textZoom = preferences.fontScale
-                }
-                // null background = keep the epub's own, so leave the webview transparent
-                view.setBackgroundColor(
-                    preferences.backgroundColor ?: android.graphics.Color.TRANSPARENT
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            WebView(context).apply {
+                webView = this
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
                 )
 
-                if (bridgeState.loadedUrl != chapterUrl) {
-                    bridgeState.loadedUrl = chapterUrl
-                    bridgeState.isPageLoaded = false
-                    bridgeState.appliedPreferences = null
+                webViewClient = BookWebViewClient(
+                    assetLoader, onInternalLinkClicked, onPageFinished = { webView ->
+                        bridgeState.isPageLoaded = true
+                        val currentPreferences = latestPreferences
+                        val css = buildReaderCss(currentPreferences)
 
-                    view.loadUrl(chapterUrl)
-
-                } else if (needsRestyle) {
-                    // mark applied now so repeated recompositions don't queue duplicates
-                    bridgeState.appliedPreferences = preferences
-
-                    // read progress -> restyle -> restore progress
-                    view.evaluateJavascript(buildReadProgressScript()) { result ->
-                        val progress = result?.toDoubleOrNull() ?: 0.0
-                        view.settings.textZoom = preferences.fontScale
-                        view.evaluateJavascript(
-                            buildStyleInjectionScript(buildReaderCss(preferences), languageTag),
-                            null
+                        webView.evaluateJavascript(
+                            buildStyleInjectionScript(css, languageTag), null
                         )
-                        view.evaluateJavascript(buildRestoreProgressScript(progress), null)
-                    }
-                }
 
-                // same chapter, new anchor tap: the page is loaded, so just scroll
-                if (bridgeState.isPageLoaded && bridgeState.loadedUrl == chapterUrl && bridgeState.handledNavigationId != navigationId) {
-                    applyScrollTarget(
-                        view, bridgeState, navigationId, pendingFragment, initialProgress
-                    )
+                        bridgeState.appliedPreferences = currentPreferences
+
+                        // style first (it changes scrollHeight), scroll second
+                        applyScrollTarget(
+                            webView, bridgeState, latestNavigationId, latestFragment, latestProgress
+                        )
+                    })
+
+                settings.apply {
+                    @SuppressLint("SetJavaScriptEnabled")
+                    javaScriptEnabled = true
+                    domStorageEnabled = false
+                    loadsImagesAutomatically = true
+                    defaultTextEncodingName = "utf-8"
+                    allowFileAccess = false
+                    allowContentAccess = false
+                    useWideViewPort = false
                 }
-            },
-            onRelease = { releaseWebView ->
-                webView = null
-                releaseWebView.stopLoading()
-                releaseWebView.removeAllViews()
-                releaseWebView.destroy()
-            },
-        )
-    }
+            }
+        },
+        update = { view ->
+            // A style change on an already-loaded page reflows the text, so the scroll
+            // position must be read BEFORE changing anything (including textZoom).
+            val needsRestyle =
+                bridgeState.isPageLoaded && bridgeState.loadedUrl == chapterUrl && bridgeState.appliedPreferences != preferences
+
+            if (!needsRestyle) {
+                view.settings.textZoom = preferences.fontScale
+            }
+            // null background = keep the epub's own, so leave the webview transparent
+            view.setBackgroundColor(
+                preferences.backgroundColor ?: android.graphics.Color.TRANSPARENT
+            )
+
+            if (bridgeState.loadedUrl != chapterUrl) {
+                bridgeState.loadedUrl = chapterUrl
+                bridgeState.isPageLoaded = false
+                bridgeState.appliedPreferences = null
+
+                view.loadUrl(chapterUrl)
+
+            } else if (needsRestyle) {
+                // mark applied now so repeated recompositions don't queue duplicates
+                bridgeState.appliedPreferences = preferences
+
+                // read progress -> restyle -> restore progress
+                view.evaluateJavascript(buildReadProgressScript()) { result ->
+                    val progress = result?.toDoubleOrNull() ?: 0.0
+                    view.settings.textZoom = preferences.fontScale
+                    view.evaluateJavascript(
+                        buildStyleInjectionScript(buildReaderCss(preferences), languageTag), null
+                    )
+                    view.evaluateJavascript(buildRestoreProgressScript(progress), null)
+                }
+            }
+
+            // same chapter, new anchor tap: the page is loaded, so just scroll
+            if (bridgeState.isPageLoaded && bridgeState.loadedUrl == chapterUrl && bridgeState.handledNavigationId != navigationId) {
+                applyScrollTarget(
+                    view, bridgeState, navigationId, pendingFragment, initialProgress
+                )
+            }
+        },
+        onRelease = { releaseWebView ->
+            webView = null
+            releaseWebView.stopLoading()
+            releaseWebView.removeAllViews()
+            releaseWebView.destroy()
+        },
+    )
 }
 
 // Scrolls to the fragment if there is one (falling back to the progress if the id is missing),

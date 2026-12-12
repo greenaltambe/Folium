@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader
 
+import com.greenaltambe.folium.data.preferences.ReaderFonts
 import com.greenaltambe.folium.data.preferences.ReaderPreferences
 import org.json.JSONObject
 
@@ -19,6 +20,23 @@ private fun Int.toCssRgba(): String {
 // a null preference emits no rule, so the epub's own style is preserved
 fun buildReaderCss(preferences: ReaderPreferences): String {
     return buildString {
+
+        // Register @font-face rules, only for the selected bundled font.
+        // The files are served from app assets via the /assets/ path handler.
+        ReaderFonts.find(preferences.fontFamily)?.faces?.forEach { face ->
+            appendLine(
+                """
+                @font-face {
+                    font-family: '${preferences.fontFamily}';
+                    src: url('https://appassets.androidplatform.net/assets/${face.assetPath}')
+                         format('truetype');
+                    font-weight: ${face.weight};
+                    font-style: ${face.style};
+                    font-display: swap;
+                }
+                """.trimIndent()
+            )
+        }
 
         // Background override
         preferences.backgroundColor?.let { color ->
@@ -46,8 +64,7 @@ fun buildReaderCss(preferences: ReaderPreferences): String {
         preferences.fontFamily?.let { font ->
             // generic families must not be quoted, or they read as a specific font name
             val cssFont = when (font.lowercase()) {
-                "serif", "sans-serif", "monospace",
-                "cursive", "fantasy", "system-ui" -> font
+                "serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui" -> font
 
                 else -> "'${font.replace("'", "\\'")}'"
             }
@@ -56,6 +73,7 @@ fun buildReaderCss(preferences: ReaderPreferences): String {
                 """
                 body, body * {
                     font-family: $cssFont !important;
+                    font-optical-sizing: auto;
                 }
                 """.trimIndent()
             )

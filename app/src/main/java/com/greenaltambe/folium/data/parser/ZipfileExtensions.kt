@@ -14,6 +14,8 @@ fun ZipFile.findEntry(path: String): ZipArchiveEntry? {
     }
 }
 
+// Read a entry inside a zip file, entry is a file inside the zip file
+// The file size limit is 20MB by default
 fun ZipFile.readCapped(path: String, maxBytes: Int = 20 * 1024 * 1024) : ByteArray? {
     val entry = findEntry(path) ?: return null
 
