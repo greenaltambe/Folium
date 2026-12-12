@@ -10,7 +10,8 @@ import java.io.ByteArrayInputStream
 
 class BookWebViewClient(
     private val webViewAssetLoader: WebViewAssetLoader,
-    private val onInternalLinkClicked: (String, String?) -> Unit,
+    // href, fragment, and the full url that was tapped
+    private val onInternalLinkClicked: (String, String?, String) -> Unit,
     private val onPageFinished : (WebView) -> Unit
 ) : WebViewClient() {
     override fun shouldInterceptRequest(
@@ -66,7 +67,7 @@ class BookWebViewClient(
                 "Internal link: href=$targetHref, fragment=$fragment"
             )
 
-            onInternalLinkClicked(targetHref, fragment)
+            onInternalLinkClicked(targetHref, fragment, url.toString())
 
         } else {
 

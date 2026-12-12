@@ -1,11 +1,5 @@
 package com.greenaltambe.folium.ui.reader.components
 
-import kotlin.math.roundToInt
-import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.material3.Surface
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.Column
 import com.greenaltambe.folium.data.preferences.ReaderThemes
 import com.greenaltambe.folium.data.preferences.ReaderTheme
 import com.greenaltambe.folium.ui.theme.FoliumTheme
@@ -86,6 +80,8 @@ fun ReaderContent(
     var showChrome by remember { mutableStateOf(false) } // chrome = bottom bar + system bars
     var showToc by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var footnote by remember { mutableStateOf<Footnote?>(null) }
+    var showFootnote by remember { mutableStateOf(false) } // the text is kept while it closes
     var draft by remember { mutableStateOf<ThemeDraft?>(null) } // the theme being edited, if any
 
     // while editing, the page and the bars show the draft instead of the saved theme
@@ -96,12 +92,11 @@ fun ReaderContent(
     val view = LocalView.current
     val window = (view.context as? Activity)?.window
 
-    // where the reader is: the toc entry for this chapter, and how far down it
+    // the toc entry for this chapter, shown under the book title
     val chapterTitle = remember(bookSession, chapterIndex) {
         val toc = bookSession.book.toc
         toc.getOrNull(findActiveEntry(bookSession.book, toc, chapterIndex))?.title
     }
-    var chapterProgress by remember(chapterIndex) { mutableDoubleStateOf(0.0) }
 
     // the screen stays on while a book is open
     DisposableEffect(view) {
@@ -201,6 +196,12 @@ fun ReaderContent(
                         navigationId = navigationId,
                         onInternalLinkClicked = onInternalLinkClicked,
                         onSaveProgress = onSaveProgress,
+                        onFootnote = {
+                            footnote = it
+                            showFootnote = true
+                            showToc = false
+                            showSettings = false
+                        },
                         preferences = shownPreferences,
                         languageTag = bookSession.languageTag.orEmpty(),
                         onToggleChrome = {
@@ -211,7 +212,6 @@ fun ReaderContent(
                         hasPreviousChapter = hasPrevChapter,
                         onPreviousChapter = onPrevButtonClicked,
                         onNextChapter = onNextButtonClicked,
-                        onProgressChanged = { chapterProgress = it },
                         modifier = Modifier
                             .fillMaxSize()
                             .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
@@ -235,6 +235,16 @@ fun ReaderContent(
                         showChrome = false
                     },
                     onDismiss = { showToc = false },
+                )
+
+                ReaderNotePopup(
+                    visible = showFootnote,
+                    note = footnote,
+                    onGoToNote = {
+                        showFootnote = false
+                        onInternalLinkClicked(it.href, it.fragment)
+                    },
+                    onDismiss = { showFootnote = false },
                 )
 
                 ReaderSettingsPopup(
@@ -291,29 +301,20 @@ fun ReaderContent(
                         )
                     ) { it } + fadeIn(),
                     exit = slideOutVertically { it } + fadeOut()) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        // an open popup needs this space
-                        if (!showToc && !showSettings) {
-                            ReaderPosition(
-                                chapterIndex = chapterIndex,
-                                chapterCount = spine.size,
-                                chapterProgress = chapterProgress,
-                            )
-                        }
-                        ReaderScreenBottomBar(
-                            // only one popup at a time
-                            onChaptersClicked = {
-                                showToc = !showToc
-                                showSettings = false
-                            },
-                            isChaptersOpen = showToc,
-                            onSettingsClicked = {
-                                showSettings = !showSettings
-                                showToc = false
-                            },
-                            isSettingsOpen = showSettings,
-                        )
-                    }
+                    ReaderScreenBottomBar(
+                        // only one popup at a time
+                        onChaptersClicked = {
+                            showToc = !showToc
+                            showSettings = false
+                        },
+                        isChaptersOpen = showToc,
+                        onSettingsClicked = {
+                            showSettings = !showSettings
+                            showToc = false
+                        },
+                        isSettingsOpen = showSettings,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
                 }
 
                 // the last draft is kept so the panel still has content while it slides away
@@ -347,24 +348,6 @@ fun ReaderContent(
 
             }
         }
-    }
-}
-
-// "4 of 22 · 18%": the file being read, and how far through the whole book. Files differ in
-// length, so the percentage is approximate.
-@Composable
-private fun ReaderPosition(chapterIndex: Int, chapterCount: Int, chapterProgress: Double) {
-    val percent = ((chapterIndex + chapterProgress) / chapterCount * 100).roundToInt()
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shadowElevation = 4.dp,
-    ) {
-        Text(
-            text = "${chapterIndex + 1} of $chapterCount · $percent%",
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-        )
     }
 }
 

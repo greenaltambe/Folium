@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import org.json.JSONObject
+import com.greenaltambe.folium.ui.reader.buildFootnoteScript
 import androidx.compose.runtime.getValue
 import android.annotation.SuppressLint
 import android.util.Log
@@ -38,7 +40,6 @@ internal class WebViewBridgeState {
     var isPageLoaded: Boolean = false // true after onPageFinished, false while a chapter loads
     var handledNavigationId: Int = -1 // last navigation request whose scroll target was applied
     var edgePullDetector: EdgePullDetector? = null
-    var isReadingProgress: Boolean = false // a progress read is on its way
 
     // plain field (not Compose state): only read from callbacks, so setting it must not recompose
     var webView: WebView? = null
@@ -57,6 +58,7 @@ internal fun EpubWebView(
     navigationId: Int,
     onInternalLinkClicked: (String, String?) -> Unit,
     onSaveProgress: (ReaderLocation) -> Unit,
+    onFootnote: (Footnote) -> Unit,
     hasPreviousChapter: Boolean,
     hasNextChapter: Boolean,
     onPreviousChapter: () -> Unit,
@@ -65,13 +67,13 @@ internal fun EpubWebView(
     preferences: ReaderPreferences,
     onToggleChrome: () -> Unit,
     modifier: Modifier = Modifier,
-    // how far down the current chapter the reader is, 0 to 1
-    onProgressChanged: (Double) -> Unit = {},
     // optional: only needed if something wants to draw feedback while the user pulls
     onEdgePullStateChanged: (EdgePullState) -> Unit = {},
 ) {
     // The WebView callbacks are created once, so they read these to always see the newest values
     val latestPreferences by rememberUpdatedState(preferences)
+    val latestOnInternalLinkClicked by rememberUpdatedState(onInternalLinkClicked)
+    val latestOnFootnote by rememberUpdatedState(onFootnote)
     val latestFragment by rememberUpdatedState(pendingFragment)
     val latestProgress by rememberUpdatedState(initialProgress)
     val latestNavigationId by rememberUpdatedState(navigationId)
@@ -82,7 +84,6 @@ internal fun EpubWebView(
     val latestOnEdgePullStateChanged by rememberUpdatedState(onEdgePullStateChanged)
     val latestOnPreviousChapter by rememberUpdatedState(onPreviousChapter)
     val latestOnNextChapter by rememberUpdatedState(onNextChapter)
-    val latestOnProgressChanged by rememberUpdatedState(onProgressChanged)
 
     // On ON_PAUSE (Home, app switch, screen off) read the scroll progress and log the location.
     val latestChapterIndex by rememberUpdatedState(chapterIndex)
@@ -145,7 +146,24 @@ internal fun EpubWebView(
                 )
 
                 webViewClient = BookWebViewClient(
-                    assetLoader, onInternalLinkClicked, onPageFinished = { webView ->
+                    assetLoader,
+                    // a link to a footnote opens a popup; any other link is followed
+                    onInternalLinkClicked = { href, fragment, url ->
+                        if (fragment.isNullOrEmpty()) {
+                            latestOnInternalLinkClicked(href, null)
+                        } else {
+                            evaluateJavascript(buildFootnoteScript(url)) { result ->
+                                val text = runCatching { JSONObject(result).getString("note") }
+                                    .getOrNull()
+                                if (text != null) {
+                                    latestOnFootnote(Footnote(text, href, fragment))
+                                } else {
+                                    latestOnInternalLinkClicked(href, fragment)
+                                }
+                            }
+                        }
+                    },
+                    onPageFinished = { webView ->
                         bridgeState.isPageLoaded = true
                         val currentPreferences = latestPreferences
                         val css = buildReaderCss(currentPreferences)
@@ -160,8 +178,6 @@ internal fun EpubWebView(
                         applyScrollTarget(
                             webView, bridgeState, latestNavigationId, latestFragment, latestProgress
                         )
-                        // a page that needed no scrolling fires no scroll event, so report once here
-                        reportProgress(webView, bridgeState) { latestOnProgressChanged(it) }
                     })
                 // a single tap on the page (not on a link) toggles the reader chrome
                 val gestureDetector = GestureDetector(
@@ -194,10 +210,6 @@ internal fun EpubWebView(
                     })
 
 
-
-                setOnScrollChangeListener { _, _, _, _, _ ->
-                    reportProgress(this, bridgeState) { latestOnProgressChanged(it) }
-                }
 
                 // pulling past the end/start of a chapter switches chapter
                 val edgePullDetector = EdgePullDetector(
@@ -302,20 +314,6 @@ internal fun EpubWebView(
             releaseWebView.destroy()
         },
     )
-}
-
-// Scrolling fires many events, so only one read runs at a time
-private fun reportProgress(
-    webView: WebView,
-    bridgeState: WebViewBridgeState,
-    onProgress: (Double) -> Unit,
-) {
-    if (!bridgeState.isPageLoaded || bridgeState.isReadingProgress) return
-    bridgeState.isReadingProgress = true
-    webView.evaluateJavascript(buildReadProgressScript()) { result ->
-        bridgeState.isReadingProgress = false
-        result?.toDoubleOrNull()?.let(onProgress)
-    }
 }
 
 // Scrolls to the fragment if there is one (falling back to the progress if the id is missing),
