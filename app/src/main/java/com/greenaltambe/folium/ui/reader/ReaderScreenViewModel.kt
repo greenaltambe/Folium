@@ -134,7 +134,7 @@ class ReaderScreenViewModel(
         viewModelScope.launch {
             val currentScale = preferences.value.fontScale
             readerPreferencesRepository.setFontScale(
-                (currentScale - 10).coerceAtLeast(10)
+                (currentScale - 10).coerceAtLeast(50)
             )
         }
     }
@@ -151,11 +151,9 @@ class ReaderScreenViewModel(
                 preferences.value.backgroundColor == 0xFFFFFFFF.toInt()
 
             if (isCurrentlyLight) {
-                readerPreferencesRepository.setBackgroundColor(0xFF121212.toInt())
-                readerPreferencesRepository.setTextColor(0xFFE0E0E0.toInt())
+                readerPreferencesRepository.setColors(0xFF121212.toInt(), 0xFFE0E0E0.toInt())
             } else {
-                readerPreferencesRepository.setBackgroundColor(0xFFFFFFFF.toInt())
-                readerPreferencesRepository.setTextColor(0xFF000000.toInt())
+                readerPreferencesRepository.setColors(0xFFFFFFFF.toInt(), 0xFF000000.toInt())
             }
         }
     }

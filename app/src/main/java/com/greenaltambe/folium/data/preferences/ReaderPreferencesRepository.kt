@@ -70,6 +70,14 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
 
     suspend fun setFontScale(scale: Int?) = updatePreferences(FONT_SCALE, scale)
     suspend fun setFontFamily(family: String?) = updatePreferences(FONT_FAMILY, family)
+    // Writes both colours in ONE DataStore edit, so collectors never see a mismatched pair
+    suspend fun setColors(background: Int?, text: Int?) {
+        dataStore.edit { preferences ->
+            if (background == null) preferences.remove(BG_COLOR) else preferences[BG_COLOR] = background
+            if (text == null) preferences.remove(TEXT_COLOR) else preferences[TEXT_COLOR] = text
+        }
+    }
+
     suspend fun setTextColor(color: Int?) = updatePreferences(TEXT_COLOR, color)
     suspend fun setBackgroundColor(color: Int?) = updatePreferences(BG_COLOR, color)
     suspend fun setLineHeight(height: Double?) = updatePreferences(LINE_HEIGHT, height)

@@ -287,6 +287,8 @@ private class WebViewBridgeState {
     var appliedPreferences: ReaderPreferences? = null
     var isPageLoaded: Boolean = false
     var handledNavigationId: Int = -1
+    // plain field (not Compose state): only read from callbacks, so setting it must not recompose
+    var webView: WebView? = null
 }
 
 @Composable
@@ -309,10 +311,6 @@ private fun EpubWebView(
     val latestNavigationId by rememberUpdatedState(navigationId)
     val bridgeState = remember { WebViewBridgeState() }
 
-    var webView by remember {
-        mutableStateOf<WebView?>(null)
-    }
-
     // On ON_PAUSE (Home, app switch, screen off) read the scroll progress and log the location.
     val latestChapterIndex by rememberUpdatedState(chapterIndex)
     val latestOnSaveProgress by rememberUpdatedState(onSaveProgress)
@@ -322,7 +320,7 @@ private fun EpubWebView(
             // skip if the page is not loaded yet: progress would read 0.0 and overwrite the real one
             if (event == Lifecycle.Event.ON_PAUSE && bridgeState.isPageLoaded) {
                 val chapter = latestChapterIndex
-                webView?.evaluateJavascript(buildReadProgressScript()) { result ->
+                bridgeState.webView?.evaluateJavascript(buildReadProgressScript()) { result ->
                     val location = ReaderLocation(
                         chapterIndex = chapter,
                         chapterProgress = result?.toDoubleOrNull() ?: 0.0,
@@ -343,7 +341,7 @@ private fun EpubWebView(
         val callback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 val chapter = latestChapterIndex
-                val view = webView
+                val view = bridgeState.webView
 
                 // disable first so the replayed back press is not intercepted again
                 isEnabled = false
@@ -367,7 +365,7 @@ private fun EpubWebView(
         modifier = modifier,
         factory = { context ->
             WebView(context).apply {
-                webView = this
+                bridgeState.webView = this
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -447,7 +445,7 @@ private fun EpubWebView(
             }
         },
         onRelease = { releaseWebView ->
-            webView = null
+            bridgeState.webView = null
             releaseWebView.stopLoading()
             releaseWebView.removeAllViews()
             releaseWebView.destroy()
@@ -472,6 +470,8 @@ private fun applyScrollTarget(
         webView.evaluateJavascript(buildScrollToFragmentScript(fragment)) { found ->
             if (found != "true") {
                 Log.w("ReaderScroll", "Fragment not found: $fragment")
+                // fall back to the progress so the page is not left wherever it happened to be
+                webView.evaluateJavascript(buildRestoreProgressScript(progress), null)
             }
         }
     }
