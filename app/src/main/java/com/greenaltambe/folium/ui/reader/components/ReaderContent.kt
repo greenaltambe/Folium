@@ -1,5 +1,13 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import com.greenaltambe.folium.ui.reader.buildReadProgressScript
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.SideEffect
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.OnBackPressedCallback
 import kotlin.math.abs
 import org.json.JSONObject
 import com.greenaltambe.folium.ui.reader.buildBookmarkScript
@@ -67,6 +75,10 @@ fun ReaderContent(
     onNextButtonClicked: () -> Unit,
     onInternalLinkClicked: (String, String?) -> Unit,
     onSaveProgress: (ReaderLocation) -> Unit,
+    onLinkFollowed: (href: String, fragment: String?, from: ReaderLocation) -> Unit,
+    canGoBack: Boolean,
+    onGoBack: () -> Unit,
+    onDismissGoBack: () -> Unit,
     useDarkTheme: Boolean,
     themes: List<ReaderTheme>,
     onThemeModeSelected: (ThemeMode) -> Unit,
@@ -232,6 +244,20 @@ fun ReaderContent(
                     }
                 }
 
+                // links in the text remember the place they were followed from
+                fun followLink(href: String, fragment: String?) {
+                    val index = chapterIndex
+                    val webView = pageState.webView?.takeIf { pageState.isPageLoaded }
+                    if (webView == null) {
+                        onInternalLinkClicked(href, fragment)
+                        return
+                    }
+                    webView.evaluateJavascript(buildReadProgressScript()) { result ->
+                        val progress = result?.toDoubleOrNull() ?: 0.0
+                        onLinkFollowed(href, fragment, ReaderLocation(index, progress))
+                    }
+                }
+
                 key(bookSession) {
                     EpubWebView(
                         assetLoader = assessLoader,
@@ -242,11 +268,12 @@ fun ReaderContent(
                         pendingFragment = pendingFragment,
                         initialProgress = initialProgress,
                         navigationId = navigationId,
-                        onInternalLinkClicked = onInternalLinkClicked,
+                        onInternalLinkClicked = { href, fragment -> followLink(href, fragment) },
                         onSaveProgress = onSaveProgress,
                         onFootnote = {
                             footnote = it
                             showFootnote = true
+                            showBookmarks = false
                             showToc = false
                             showSettings = false
                             showBookmarks = false
@@ -272,6 +299,22 @@ fun ReaderContent(
                     )
                 }
 
+                // Back returns from a followed link first. Added after the WebView's own back
+                // handling, so it comes before it; popups are added later still and close first.
+                var leaving by remember { mutableStateOf(false) }
+                val latestOnGoBack by rememberUpdatedState(onGoBack)
+                val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+                val returnCallback = remember {
+                    object : OnBackPressedCallback(false) {
+                        override fun handleOnBackPressed() = latestOnGoBack()
+                    }
+                }
+                DisposableEffect(dispatcher) {
+                    dispatcher?.addCallback(returnCallback)
+                    onDispose { returnCallback.remove() }
+                }
+                SideEffect { returnCallback.isEnabled = canGoBack && !leaving }
+
                 // chapter list; declared before the bars so they stay on top of its scrim
                 ReaderTocPopup(
                     visible = showToc,
@@ -291,7 +334,7 @@ fun ReaderContent(
                     note = footnote,
                     onGoToNote = {
                         showFootnote = false
-                        onInternalLinkClicked(it.href, it.fragment)
+                        followLink(it.href, it.fragment)
                     },
                     onDismiss = { showFootnote = false },
                 )
@@ -342,6 +385,32 @@ fun ReaderContent(
                     onDismiss = { showSettings = false },
                 )
 
+                // the pill glides up and down with the toolbar, bouncing only on the way up like it does
+                val returnPillBottom by animateDpAsState(
+                    targetValue = if (showChrome) 96.dp else 16.dp,
+                    animationSpec = spring(
+                        dampingRatio = if (showChrome) Spring.DampingRatioMediumBouncy
+                        else Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                    label = "returnPillBottom",
+                )
+
+                // offered after following a link; sits above the toolbar when that is showing
+                AnimatedVisibility(
+                    visible = canGoBack && !showToc && !showSettings && !showBookmarks
+                            && !showFootnote && draft == null,
+                    enter = slideInVertically { it } + fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
+                        // a spring can overshoot, and negative padding would crash
+                        .padding(bottom = returnPillBottom.coerceAtLeast(0.dp)),
+                ) {
+                    ReaderReturnPill(onGoBack = onGoBack, onDismiss = onDismissGoBack)
+                }
+
                 // tap-to-toggle chrome: the top bar floats over the page
                 AnimatedVisibility(
                     visible = showChrome && draft == null,
@@ -351,7 +420,12 @@ fun ReaderContent(
                     ReaderScreenTopBar(
                         title = title,
                         chapterTitle = chapterTitle,
-                        onBackClicked = onBackClicked,
+                        // the arrow in the top bar always leaves the book
+                        onBackClicked = {
+                            leaving = true
+                            returnCallback.isEnabled = false
+                            onBackClicked()
+                        },
                         isBookmarked = bookmarksHere.isNotEmpty(),
                         onBookmarkClicked = { toggleBookmark() },
                     )

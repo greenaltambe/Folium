@@ -119,7 +119,13 @@ fun ReaderScreen(
                 onSaveProgress = { viewModel.saveProgress(it) },
                 onInternalLinkClicked = { href, fragment ->
                     viewModel.goToChapter(href, fragment)
-                }
+                },
+                onLinkFollowed = { href, fragment, from ->
+                    viewModel.followLink(href, fragment, from)
+                },
+                canGoBack = viewModel.canGoBack,
+                onGoBack = { viewModel.goBack() },
+                onDismissGoBack = { viewModel.clearLinkHistory() },
             )
         }
     }

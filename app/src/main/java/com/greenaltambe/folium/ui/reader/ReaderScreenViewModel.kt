@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader
 
+import androidx.compose.runtime.mutableStateListOf
 import kotlin.math.abs
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flatMapLatest
@@ -100,6 +101,26 @@ class ReaderScreenViewModel(
 
     private val openBookHash = MutableStateFlow<String?>(null)
 
+    // places the reader jumped away from by following a link, newest last
+    private val linkHistory = mutableStateListOf<ReaderLocation>()
+    val canGoBack: Boolean
+        get() = linkHistory.isNotEmpty()
+
+    // follow a link in the text, remembering where it was followed from
+    fun followLink(href: String, fragment: String?, from: ReaderLocation) {
+        val current = _uiState as? ReaderScreenUiState.Success ?: return
+        val found = current.bookSession.book.spine.any { it.href.equals(href, ignoreCase = true) }
+        if (found) linkHistory.add(from)
+        goToChapter(href, fragment)
+    }
+
+    fun goBack() {
+        val location = linkHistory.removeLastOrNull() ?: return
+        goToChapter(location.chapterIndex, progress = location.chapterProgress)
+    }
+
+    fun clearLinkHistory() = linkHistory.clear()
+
     // the open book's bookmarks, updating as they are added or deleted
     @OptIn(ExperimentalCoroutinesApi::class)
     val bookmarks: StateFlow<List<Bookmark>> = openBookHash.flatMapLatest { hash ->
@@ -141,6 +162,7 @@ class ReaderScreenViewModel(
     fun parseBook(bookId: String) {
         if (currentBookId == bookId && _uiState !is ReaderScreenUiState.Error) return
         currentBookId = bookId
+        linkHistory.clear()
         loadJob?.cancel()
         _uiState = ReaderScreenUiState.Loading
 

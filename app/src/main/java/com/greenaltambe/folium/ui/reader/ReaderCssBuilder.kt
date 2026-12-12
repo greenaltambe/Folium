@@ -151,7 +151,8 @@ fun buildReaderCss(preferences: ReaderPreferences): String {
 
             appendLine(
                 """
-                p, div, li {
+                /* text the book centres or puts on the right (poems, headings) is left alone */
+                p:not([data-folium-align]), div:not([data-folium-align]), li:not([data-folium-align]) {
                     text-align: $alignment !important;
                 }
                 """.trimIndent()
@@ -239,6 +240,14 @@ fun buildStyleInjectionScript(css: String, languageTag: String): String {
             let style = document.getElementById('folium-reader-style');
 
             if (!style) {
+                // before our css exists, note which blocks the book itself centres or
+                // right-aligns (this includes text inheriting it), so alignment skips them
+                document.querySelectorAll('p, div, li').forEach(function(element) {
+                    if (/center|right|end/.test(getComputedStyle(element).textAlign)) {
+                        element.setAttribute('data-folium-align', '');
+                    }
+                });
+
                 style = document.createElement('style');
                 style.id = 'folium-reader-style';
                 (document.head || root).appendChild(style);
