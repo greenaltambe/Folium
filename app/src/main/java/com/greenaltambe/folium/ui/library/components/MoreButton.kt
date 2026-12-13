@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
@@ -15,8 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
@@ -25,17 +24,18 @@ import androidx.compose.ui.unit.dp
  * on the dots.
  */
 @Composable
-internal fun MoreButton(title: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MoreButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val press = remember { MutableInteractionSource() }
     Box(
         contentAlignment = Alignment.BottomEnd,
         modifier = modifier
+            // a screen reader has this from the book itself, one stop for each book
+            .clearAndSetSemantics {}
             .size(48.dp)
             .clickable(
                 interactionSource = press, indication = null,
                 role = Role.Button, onClick = onClick,
-            )
-            .semantics { contentDescription = "Options for $title" },
+            ),
     ) {
         Canvas(
             Modifier

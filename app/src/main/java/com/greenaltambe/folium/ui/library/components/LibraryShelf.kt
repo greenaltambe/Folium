@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.height
@@ -541,6 +543,16 @@ private fun ShelfBook(
                 if (series != null) {
                     contentDescription = "${series.name}, series of ${series.books.size} books"
                     if (picking) selected = picked != null
+                    // how far the series has been read, which the covers show by their marks
+                    stateDescription = listOfNotNull(
+                        series.books.count { it.status == ReadStatus.FINISHED }
+                            .takeIf { it > 0 }?.let { "$it finished" },
+                        series.books.count { it.status == ReadStatus.READING }
+                            .takeIf { it > 0 }?.let { "$it being read" },
+                    ).joinToString().ifEmpty { "none started" }
+                    if (!picking && onSeriesMore != null) customActions = listOf(
+                        CustomAccessibilityAction("Options") { onSeriesMore(series.name); true }
+                    )
                     return@semantics
                 }
                 contentDescription = listOfNotNull(book.title, book.author).joinToString(", by ")
@@ -551,6 +563,9 @@ private fun ShelfBook(
                     picked?.let { "picked, number ${it + 1}" },
                 ).joinToString()
                 if (picking) selected = picked != null
+                if (!picking) customActions = listOf(
+                    CustomAccessibilityAction("Options") { onMore(book.uri); true }
+                )
             },
     ) {
         Spine(book, Modifier.width(deep).fillMaxHeight())
@@ -600,7 +615,7 @@ private fun ShelfBook(
             else -> ({ onMore(book.uri) })
         }
         if (more != null && out == 0f) {
-            MoreButton(series?.name ?: book.title, more, Modifier.align(Alignment.BottomEnd))
+            MoreButton(more, Modifier.align(Alignment.BottomEnd))
         }
     }
 }
@@ -674,6 +689,7 @@ private fun DrawScope.mark(read: Float) {
         val radius = size.width * 0.075f
         val centre = Offset(size.width - radius * 1.6f, radius * 1.6f)
         drawCircle(Color.Black.copy(alpha = 0.45f), radius, centre)
+        drawCircle(Color.White.copy(alpha = 0.55f), radius, centre, style = Stroke(1.dp.toPx()))
         val tick = Path().apply {
             moveTo(centre.x - radius * 0.45f, centre.y)
             lineTo(centre.x - radius * 0.1f, centre.y + radius * 0.33f)

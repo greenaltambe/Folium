@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -281,6 +283,9 @@ private fun BookCell(
                     picked?.let { "picked, number ${it + 1}" },
                 ).joinToString()
                 if (picking) selected = picked != null
+                if (onMore != null) customActions = listOf(
+                    CustomAccessibilityAction("Options") { onMore(book.uri); true }
+                )
             }
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).dropShadow(FRONT, LIFT)) {
@@ -296,7 +301,7 @@ private fun BookCell(
                 )
             }
             if (onMore != null) {
-                MoreButton(book.title, { onMore(book.uri) }, Modifier.align(Alignment.BottomEnd))
+                MoreButton({ onMore(book.uri) }, Modifier.align(Alignment.BottomEnd))
             }
         }
         Caption(book.title, number ?: book.author.orEmpty())
