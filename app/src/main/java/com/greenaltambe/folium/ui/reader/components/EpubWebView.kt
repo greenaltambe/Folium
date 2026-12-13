@@ -89,6 +89,8 @@ internal class WebViewBridgeState {
     var loadedUrl: String? = null // the chapter url currently loaded (or loading)
     var appliedPreferences: ReaderPreferences? = null // the preferences last injected as css
     var isPageLoaded: Boolean = false // true after onPageFinished, false while a chapter loads
+    var seen: PagePosition? = null // the last reading of the page; null once it has been moved
+    var onSeen: (() -> Unit)? = null
     var handledNavigationId: Int = -1 // last navigation request whose scroll target was applied
     var edgePullDetector: EdgePullDetector? = null
     var positionMoved = false
@@ -139,6 +141,8 @@ internal fun EpubWebView(
     onBrightnessSwipe: (by: Float) -> Unit = {}, // as a share of the page's height, up is more
     onBrightnessSwipeEnd: () -> Unit = {},
     onShown: () -> Unit = {}, // a chapter is ready to be seen
+    // nothing is over the page, so the one before may be pictured ahead of time
+    mayPeek: Boolean = false,
     // optional: only needed if something wants to draw feedback while the user pulls
     onEdgePullStateChanged: (EdgePullState) -> Unit = {},
 ) {
@@ -158,6 +162,7 @@ internal fun EpubWebView(
     val latestOnBrightnessSwipe by rememberUpdatedState(onBrightnessSwipe)
     val latestOnBrightnessSwipeEnd by rememberUpdatedState(onBrightnessSwipeEnd)
     val latestOnShown by rememberUpdatedState(onShown)
+    val latestMayPeek by rememberUpdatedState(mayPeek)
     val latestFragment by rememberUpdatedState(pendingFragment)
     val latestSearch by rememberUpdatedState(pendingSearch)
     val latestProgress by rememberUpdatedState(initialProgress)
@@ -300,6 +305,7 @@ internal fun EpubWebView(
                     })
                 // pages mode: one page on or back, and into the next chapter past its ends
                 fun movePage(step: Int) {
+                    bridgeState.seen = null
                     val script = if (latestPreferences.paged) buildTurnPageScript(step)
                     else buildScrollScreenScript(step)
                     evaluateJavascript(script) { moved ->
@@ -324,17 +330,42 @@ internal fun EpubWebView(
 
                 var waitingTurns = 0 // taps made while a page was still turning; back is negative
 
+                fun mark(seen: PagePosition) = PageMark(
+                    latestChapterIndex, seen.screen, seen.screens,
+                    look = listOf(latestPreferences, latestHighlights, width, height).hashCode(),
+                )
+
                 fun beginTurn(step: Int, quick: Boolean = false, held: Boolean = false) = turner.begin(
                     view = this,
                     step = step,
                     style = latestPreferences.turnAnimation,
+                    lasting = latestPreferences.turnMillis,
                     vertical = latestPreferences.turnVertical,
                     paper = latestPreferences.backgroundColor ?: android.graphics.Color.WHITE,
                     grab = grab,
                     move = ::movePage,
                     quick = quick,
                     held = held,
+                    here = bridgeState.seen?.let(::mark),
                 )
+
+                // once the reader has rested on a page, the one before is pictured
+                val peek = Runnable {
+                    val seen = bridgeState.seen ?: return@Runnable
+                    if (latestMayPeek && latestPreferences.paged && animates() &&
+                        bridgeState.isPageLoaded && !bridgeState.touching && !isSelecting &&
+                        hasWindowFocus() // not while a sheet is up
+                    ) {
+                        turner.peek(
+                            this, mark(seen),
+                            latestPreferences.backgroundColor ?: android.graphics.Color.WHITE,
+                        ) { step -> evaluateJavascript(buildTurnPageScript(step), null) }
+                    }
+                }
+                bridgeState.onSeen = {
+                    removeCallbacks(peek)
+                    postDelayed(peek, PEEK_AFTER_MS)
+                }
 
                 // a turn made by a tap
                 fun turnPage(step: Int) {
@@ -777,6 +808,7 @@ internal fun EpubWebView(
                 bridgeState.appliedHighlights = null
 
                 // out of sight until it is styled, so the text is never seen to shift
+                bridgeState.seen = null
                 view.animate().cancel()
                 view.alpha = 0f
                 view.loadUrl(chapterUrl)
@@ -876,7 +908,11 @@ internal fun reportPosition(
                 json.getInt("screen"),
                 json.getInt("screens"),
             )
-        }.getOrNull()?.let(onPosition)
+        }.getOrNull()?.let {
+            bridgeState.seen = it
+            bridgeState.onSeen?.invoke()
+            onPosition(it)
+        }
     }
 }
 
@@ -930,4 +966,5 @@ private fun applyScrollTarget(
 }
 
 private const val FADE_IN_MS = 160L // a newly loaded chapter appearing
+private const val PEEK_AFTER_MS = 400L // resting this long on a page
 private const val SWIPE_FAR = 24 // dp dragged that turns a page without a flick

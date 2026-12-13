@@ -5,7 +5,16 @@ package com.greenaltambe.folium.data.preferences
  * Set many styles to null to keep the original style provided in the epub
  */
 /** How one page gives way to the next in pages mode. */
-enum class TurnAnimation(val label: String) { NONE("None"), SLIDE("Slide"), COVER("Cover"), CURL("Curl") }
+enum class TurnAnimation(
+    val label: String,
+    val millis: Int, // how long a whole turn takes, unless the reader chooses
+) {
+    NONE("None", 0),
+    SLIDE("Slide", 230),
+    COVER("Cover", 230),
+    CURL("Curl", 380),
+    BEND("Bend", 320),
+}
 
 data class ReaderPreferences(
     val fontScale: Int = 100,
@@ -28,6 +37,7 @@ data class ReaderPreferences(
     val paged: Boolean = false, // pages to turn, instead of one long scroll
     val turnVertical: Boolean = false, // which way the swipe goes in pages mode
     val turnAnimation: TurnAnimation = TurnAnimation.SLIDE,
+    val turnMillis: Int? = null, // how long a turn takes; null leaves each animation its own
     // parts of the book's own styling to set aside
     val ignoreSizes: Boolean = false,
     val ignoreAlignment: Boolean = false,

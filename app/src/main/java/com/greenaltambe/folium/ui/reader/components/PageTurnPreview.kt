@@ -37,6 +37,7 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun PageTurnPreview(
     style: TurnAnimation,
+    millis: Int?,
     vertical: Boolean,
     paper: Int,
     ink: Int,
@@ -48,15 +49,19 @@ internal fun PageTurnPreview(
     val first = remember(w, h, paper, ink) { samplePage(w, h, paper, ink, 1) }
     val second = remember(w, h, paper, ink) { samplePage(w, h, paper, ink, 2) }
     val curl = remember { PageCurl() }
+    val bend = remember { PageBend() }
     val turned = remember { Animatable(0f) }
 
+    // Shown slower than in the book so that it can be followed, by the same amount at any length
+    val shown = if (millis == null || style.millis == 0) 1100 else 1100 * millis / style.millis
+
     // starts again whenever the choice changes
-    LaunchedEffect(style, vertical) {
+    LaunchedEffect(style, vertical, shown) {
         while (true) {
             turned.snapTo(0f)
             delay(600)
             if (style == TurnAnimation.NONE) turned.snapTo(1f)
-            else turned.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
+            else turned.animateTo(1f, tween(shown, easing = FastOutSlowInEasing))
             delay(900)
         }
     }
@@ -93,6 +98,11 @@ internal fun PageTurnPreview(
                     TurnAnimation.COVER -> {
                         page(second, 0f)
                         page(first, -progress * length)
+                    }
+
+                    TurnAnimation.BEND -> {
+                        page(second, 0f)
+                        bend.draw(native, first, progress, vertical, paper)
                     }
 
                     TurnAnimation.CURL -> {
@@ -132,6 +142,7 @@ internal fun PageTurnPreview(
                 TurnAnimation.SLIDE -> "Both pages move together"
                 TurnAnimation.COVER -> "The page slides off the next one"
                 TurnAnimation.CURL -> "The page rolls over, like paper"
+                TurnAnimation.BEND -> "The page lifts towards you as it goes"
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

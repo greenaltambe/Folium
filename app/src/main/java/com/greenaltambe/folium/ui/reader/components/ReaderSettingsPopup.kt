@@ -1,6 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
 import com.greenaltambe.folium.ui.theme.fadeThrough
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -516,8 +517,26 @@ private fun ReadingModeGroup(
                         onLayoutChanged(preferences.copy(turnAnimation = TurnAnimation.entries[it]))
                     },
                 )
+                if (preferences.turnAnimation != TurnAnimation.NONE) {
+                    // as with the other steppers, tapping the value goes back to the default
+                    val millis = preferences.turnMillis
+                    val now = millis ?: preferences.turnAnimation.millis
+                    fun last(value: Int) =
+                        onLayoutChanged(preferences.copy(turnMillis = value.coerceIn(100, 1000)))
+                    Stepper(
+                        icon = Icons.Default.Speed,
+                        label = "Duration",
+                        valueText = millis?.let { "%.2f s".format(it / 1000f) } ?: "Default",
+                        number = now.toDouble(),
+                        // to the next round step, as the defaults are not all on one
+                        onDecrease = { last((now - 1) / 50 * 50) },
+                        onIncrease = { last((now / 50 + 1) * 50) },
+                        onReset = { onLayoutChanged(preferences.copy(turnMillis = null)) },
+                    )
+                }
                 PageTurnPreview(
                     style = preferences.turnAnimation,
+                    millis = preferences.turnMillis,
                     vertical = preferences.turnVertical,
                     paper = preferences.backgroundColor ?: android.graphics.Color.WHITE,
                     ink = preferences.textColor ?: android.graphics.Color.BLACK,

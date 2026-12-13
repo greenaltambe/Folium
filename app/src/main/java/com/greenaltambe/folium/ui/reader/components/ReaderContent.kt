@@ -687,6 +687,11 @@ fun ReaderContent(
                             defineOnLongPress = defineOnLongPress,
                             brightnessSwipe = reading.brightnessSwipe,
                             onShown = { pageShown = true },
+                            mayPeek = !showToc && !showSaved && !showSearch && !showSettings &&
+                                    !showMore && !showFootnote && !showHighlight && !showImage &&
+                                    !showDictionary && !showSend && !showInfo && !showChrome &&
+                                    !editingTaps && draft == null && aid == null && !resting &&
+                                    !takingBreak,
                             onBrightnessSwipe = { swipeBrightness(it) },
                             onBrightnessSwipeEnd = {
                                 dial = null

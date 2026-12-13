@@ -33,6 +33,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val PAGED = booleanPreferencesKey("paged")
         val TURN_VERTICAL = booleanPreferencesKey("turn_vertical")
         val TURN_ANIMATION = stringPreferencesKey("turn_animation")
+        val TURN_MILLIS = intPreferencesKey("turn_millis")
         val IGNORE_SIZES = booleanPreferencesKey("ignore_sizes")
         val IGNORE_ALIGNMENT = booleanPreferencesKey("ignore_alignment")
         val IGNORE_SPACING = booleanPreferencesKey("ignore_spacing")
@@ -90,6 +91,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
                 turnVertical = preferences[TURN_VERTICAL] ?: defaults.turnVertical,
                 turnAnimation = TurnAnimation.entries
                     .firstOrNull { it.name == preferences[TURN_ANIMATION] } ?: defaults.turnAnimation,
+                turnMillis = preferences[TURN_MILLIS],
                 ignoreSizes = preferences[IGNORE_SIZES] ?: false,
                 ignoreAlignment = preferences[IGNORE_ALIGNMENT] ?: false,
                 ignoreSpacing = preferences[IGNORE_SPACING] ?: false,
@@ -195,6 +197,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
             put(PAGED, layout.paged.takeIf { it })
             put(TURN_VERTICAL, layout.turnVertical.takeIf { it })
             put(TURN_ANIMATION, layout.turnAnimation.name)
+            put(TURN_MILLIS, layout.turnMillis)
             put(FONT_WEIGHT, layout.fontWeight)
             put(ITALIC, layout.italic.takeIf { it })
             put(UNDERLINE, layout.underline.takeIf { it })

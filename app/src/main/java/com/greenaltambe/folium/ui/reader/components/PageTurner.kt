@@ -24,6 +24,16 @@ import androidx.core.animation.doOnEnd
 import androidx.core.graphics.createBitmap
 import com.greenaltambe.folium.data.preferences.TurnAnimation
 
+/** Which page of the book a picture shows. [look] changes with anything that redraws the text. */
+internal data class PageMark(val chapter: Int, val screen: Int, val screens: Int, val look: Int) {
+    fun isJustBefore(next: PageMark) = look == next.look &&
+            (chapter == next.chapter && screen == next.screen - 1 ||
+                    chapter == next.chapter - 1 && screen == screens && next.screen == 1)
+}
+
+private const val BEND_LEAD = 0.1f // about a page's margin, as a share of the screen
+private const val PAGES_KEPT = 3 // each is a screenful of memory
+
 /**
  * One animated page turn over the whole screen, which can be dragged by a finger.
  *
@@ -51,12 +61,23 @@ internal class PageTurner {
     private var animator: ValueAnimator? = null
     private var hurried = false // another turn is waiting for this one
     private var quick = false // this one was waited for, so it is kept short
+    private var millis = 0 // how long a whole turn takes
     private var held = false // a finger has it, so it cannot wait to be ready
     private var finishing = false // played to the end before the new page arrived
     private var fallingBack = false // and here, played back to the start before it did
     private var spare: Bitmap? = null // the screen, pictured ahead of a drag
     private var spareToken = 0
+    // pages turned past, newest last, so going back need not wait to see them again
+    private val passed = ArrayDeque<Pair<PageMark, Bitmap>>()
+    private var coming: Pair<PageMark, Bitmap>? = null // and the page after this one
     var onFinished: () -> Unit = {} // a turn played to its end
+
+    // a look at the pages either side, taken while the reader rests on this one
+    private var peekCover: TurnView? = null // keeps this page on screen meanwhile
+    private var peekPage: Bitmap? = null // this page's picture
+    private var peekReturn: (() -> Unit)? = null // set while the WebView is away
+    private var peekToken = 0
+    private val peeking get() = peekPage != null
     private val handler = Handler(Looper.getMainLooper())
 
     /** True while a fallen back turn is putting the page back, when no new one may start. */
@@ -66,9 +87,89 @@ internal class PageTurner {
     /** Pictures the screen in case the touch just begun turns into a drag. */
     fun prepare(view: View) {
         forgetSpare()
+        // the screen is already pictured, and copying it now could catch the other page
+        if (peeking) {
+            spare = peekPage
+            return
+        }
         if (isBusy) return // the page is about to change
         val current = spareToken
         copyScreen(view) { if (current == spareToken) spare = it }
+    }
+
+    /**
+     * Pictures the pages either side of [here], so that a turn need not wait to show them. A
+     * picture of this page is held over the screen while [webView] steps away and returns; [move]
+     * does the stepping. A turn begun meanwhile cuts it short.
+     */
+    fun peek(webView: WebView, here: PageMark, paper: Int, move: (step: Int) -> Unit) {
+        if (isBusy || peeking) return
+        val sides = buildList {
+            if (here.screen > 1 && passed.lastOrNull()?.first?.isJustBefore(here) != true) add(-1)
+            if (here.screen < here.screens && coming?.first?.let(here::isJustBefore) != true) add(1)
+        }
+        if (sides.isEmpty()) return
+        val current = ++peekToken
+        copyScreen(webView) { page ->
+            val activity = webView.context.activity()
+            if (current != peekToken || isBusy || page == null || activity == null) return@copyScreen
+            peekPage = page
+            val cover = TurnView(
+                activity, page, TurnAnimation.COVER, forward = true, vertical = false, paper, 0.5f
+            )
+            peekCover = cover
+            cover.attach(activity)
+            // never leave it up if the page does not answer
+            handler.postDelayed({ if (current == peekToken) endPeek() }, 2_000)
+
+            var away = 0 // pages from this one that the WebView is now
+
+            // moves to [side] pages from this one, and runs [then] once that is on the screen
+            fun goTo(side: Int, then: () -> Unit) {
+                move(side - away)
+                away = side
+                peekReturn = if (side == 0) null else ({ move(-side) })
+                webView.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+                    override fun onComplete(requestId: Long) {
+                        cover.afterFrames(3) { if (current == peekToken) then() }
+                    }
+                })
+            }
+
+            fun picture(from: Int) {
+                val side = sides.getOrNull(from)
+                if (side == null) {
+                    goTo(0) { endPeek() }
+                    return
+                }
+                goTo(side) {
+                    copyScreen(webView) { seen ->
+                        if (current != peekToken) return@copyScreen
+                        if (seen != null) {
+                            val at = here.copy(screen = here.screen + side)
+                            if (side < 0) keep(at to seen) else coming = at to seen
+                        }
+                        picture(from + 1)
+                    }
+                }
+            }
+            cover.afterFrames(2) { if (current == peekToken) picture(0) }
+        }
+    }
+
+    // puts the WebView back if it is away, and takes the cover down
+    private fun endPeek() {
+        peekToken++
+        peekReturn?.invoke()
+        peekReturn = null
+        peekCover?.detach()
+        peekCover = null
+        peekPage = null
+    }
+
+    private fun keep(page: Pair<PageMark, Bitmap>) {
+        passed.addLast(page)
+        if (passed.size > PAGES_KEPT) passed.removeFirst()
     }
 
     fun forgetSpare() {
@@ -85,13 +186,23 @@ internal class PageTurner {
         grab: Float,
         move: (step: Int) -> Unit,
         quick: Boolean = false,
+        lasting: Int? = null, // the reader's own choice of how long a turn takes
         held: Boolean = false,
+        here: PageMark? = null, // the page being left, if it is known for certain
     ) {
-        val ahead = spare.takeIf { held && !isBusy }
+        // cutting a look back short leaves this page's picture to start from
+        val ahead = peekPage ?: spare.takeIf { held && !isBusy }
         forgetSpare()
         finishNow()
-        this.held = held
+        val before = passed.lastOrNull()
+            ?.takeIf { step < 0 && here != null && it.first.isJustBefore(here) }
+            ?.also { passed.removeLast() }?.second
+        val after = coming?.takeIf { step > 0 && here?.isJustBefore(it.first) == true }?.second
+        coming = null
+        // with the other page already to hand there is nothing to wait for
+        this.held = held || before != null || after != null
         this.quick = quick
+        millis = lasting ?: style.millis
         this.step = step
         this.move = move
         val current = token
@@ -108,9 +219,12 @@ internal class PageTurner {
                 if (wanted) move(step)
                 return@show
             }
+            // the page being left is a neighbour of the one being turned to
+            if (here != null) if (step > 0) keep(here to page) else coming = here to page
             val turn = TurnView(activity, page, style, step > 0, vertical, paper, grab)
+            turn.newPage = before ?: after
             overlay = turn
-            turn.followsAtOnce = held
+            turn.followsAtOnce = this.held
             turn.lean = lean
             turn.progress = progress
             turn.attach(activity)
@@ -122,7 +236,7 @@ internal class PageTurner {
                 move(step)
             }
             // a flick may be over already
-            if (held) release?.let(::settle)
+            if (this.held) release?.let(::settle)
         }
         if (ahead != null) show(ahead) else copyScreen(view, show)
     }
@@ -203,9 +317,8 @@ internal class PageTurner {
         animator = ValueAnimator.ofFloat(turn.progress, target).apply {
             val full = when {
                 hurried -> 110
-                quick -> 220
-                turn.style == TurnAnimation.CURL -> 380
-                else -> 230
+                quick -> minOf(220, millis)
+                else -> millis
             }
             duration = (full * kotlin.math.abs(target - turn.progress)).toLong().coerceAtLeast(60)
             // from rest a page gathers speed and settles; let go on the way, it only settles
@@ -242,6 +355,7 @@ internal class PageTurner {
 
     /** Drops the animation of a turn under way, leaving the WebView where the turn was headed. */
     fun finishNow() {
+        endPeek()
         if (release != false && step != 0 && !moved) move(step)
         else if (release == false && moved && !returning) move(-step)
         close()
@@ -249,6 +363,7 @@ internal class PageTurner {
 
     /** Ends the turn at once; the screen shows whatever page the WebView is on. */
     fun close() {
+        endPeek()
         token++
         val running = animator
         animator = null
@@ -301,6 +416,7 @@ private class TurnView(
     val needsNewPage = !forward || style == TurnAnimation.SLIDE
 
     private val curl = PageCurl()
+    private val bend = PageBend()
     private val paint = Paint()
     private val shadow = Paint(Paint.DITHER_FLAG)
 
@@ -310,7 +426,14 @@ private class TurnView(
                 canvas.drawBitmap(oldPage, 0f, 0f, paint)
                 return
             }
-            canvas.drawColor(paper) // what is under the page until the next one is there
+            // Where the screen underneath is to show the next page, it is left to be seen: it
+            // changes within a frame or two, where blank paper would blink. Otherwise the other
+            // page is drawn here, and there is only paper for it until it has been pictured
+            // The page underneath is drawn too if it was pictured, so that nothing changes
+            // there when the screen underneath catches up
+            val under = newPage
+            if (needsNewPage) canvas.drawColor(paper)
+            else if (under != null) canvas.drawBitmap(under, 0f, 0f, paint)
         }
         val length = (if (vertical) height else width).toFloat()
         // going back with Cover or Curl, a blank page comes in until the real one can
@@ -326,6 +449,20 @@ private class TurnView(
                     canvas.drawBitmap(oldPage, 0f, 0f, paint)
                     if (incoming != null) {
                         curl.draw(canvas, incoming, 1f - progress, grab, lean, vertical, paper)
+                    }
+                }
+
+            TurnAnimation.BEND ->
+                if (forward) {
+                    bend.draw(canvas, oldPage, progress, vertical, paper)
+                } else {
+                    // the earlier page straightens out back over this one
+                    canvas.drawBitmap(oldPage, 0f, 0f, paint)
+                    // what comes in first is the page's blank margin, so it starts that far in,
+                    // for its words to show as soon as the finger moves
+                    val lead = BEND_LEAD * (progress / 0.03f).coerceAtMost(1f)
+                    if (incoming != null) {
+                        bend.draw(canvas, incoming, (1f - progress) * (1f - lead), vertical, paper)
                     }
                 }
 

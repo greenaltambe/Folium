@@ -128,6 +128,7 @@ internal fun ReaderPageCounter(
 
         // the animation is left out of the name, so counts saved before it existed still match
         var text = layout.toString().replace("turnAnimation=${TurnAnimation.SLIDE}, ", "")
+            .replace(Regex("turnMillis=\\w+, "), "")
         // nor are the newer settings while they are off
         listOf("ignoreSizes", "ignoreAlignment", "ignoreSpacing", "trimBlankLines").forEach {
             text = text.replace("$it=false, ", "")
