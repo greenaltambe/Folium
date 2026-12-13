@@ -1,5 +1,13 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.Text
@@ -40,6 +48,8 @@ internal fun ReaderSheet(
     onDismiss: () -> Unit,
     heightFraction: Float,
     dim: Float = 0.32f,
+    // for sheets that are worked in: scrolling past the top must not throw them away
+    closeFromTopOnly: Boolean = false,
     header: @Composable RowScope.() -> Unit, // sits beside the close button
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -80,7 +90,17 @@ internal fun ReaderSheet(
                         Icon(Icons.Default.Close, contentDescription = "Close")
                     }
                 }
-                content()
+                if (closeFromTopOnly) {
+                    // drags and left-over scrolling stop here, so only the handle and the title
+                    // bar above move the sheet
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .nestedScroll(KeepScrolls)
+                            .draggable(rememberDraggableState {}, Orientation.Vertical),
+                    ) { content() }
+                } else content()
             }
         }
     }
@@ -102,4 +122,13 @@ internal fun RowScope.SheetTitle(title: String, detail: String? = null) {
             modifier = Modifier.padding(end = 12.dp),
         )
     }
+}
+
+// takes what a list could not scroll or fling any further, before it reaches the sheet
+private val KeepScrolls = object : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
+        Offset(0f, available.y)
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity) =
+        Velocity(0f, available.y)
 }

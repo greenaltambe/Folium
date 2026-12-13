@@ -186,6 +186,7 @@ internal fun ReaderMoreSettings(
         visible = visible,
         onDismiss = onDismiss,
         heightFraction = 0.8f,
+        closeFromTopOnly = true,
         header = {
             if (page != Page.HOME) {
                 IconButton(onClick = { back() }) {

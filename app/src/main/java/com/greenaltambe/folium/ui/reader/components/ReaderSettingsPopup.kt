@@ -161,6 +161,7 @@ fun ReaderSettingsPopup(
         onDismiss = onDismiss,
         heightFraction = 0.6f,
         dim = 0.08f,
+        closeFromTopOnly = true,
         header = { SheetTitle("Appearance") },
     ) {
         Column {
