@@ -1,14 +1,10 @@
 package com.greenaltambe.folium.ui.library.components
 
-import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.foundation.layout.height
 import com.greenaltambe.folium.data.preferences.ShelfStyle
 import com.greenaltambe.folium.FoliumApplication
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material3.Icon
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.semantics.stateDescription
@@ -30,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -363,45 +358,6 @@ private fun Behind(book: Book, back: Int, modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.18f * back), coverShape)
-        )
-    }
-}
-
-// small white dots in the cover's corner, above the progress line, on a faint shadow; the touch
-// target is still 48dp, reaching inwards from the corner, while the ripple is a circle on the dots
-@Composable
-private fun MoreButton(title: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val press = remember { MutableInteractionSource() }
-    Box(
-        contentAlignment = Alignment.BottomEnd,
-        modifier = modifier
-            .size(48.dp)
-            .clickable(
-                interactionSource = press, indication = null,
-                role = Role.Button, onClick = onClick,
-            )
-            .semantics { contentDescription = "Options for $title" },
-    ) {
-        Icon(
-            Ph.DotsThreeVerticalBold,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier
-                .padding(end = 4.dp, bottom = 6.dp) // clear of the progress line
-                .size(16.dp)
-                .indication(press, ripple(bounded = false, radius = 12.dp, color = Color.White))
-                .drawBehind {
-                    val reach = size.width * 0.7f
-                    drawCircle(
-                        Brush.radialGradient(
-                            0f to Color.Black.copy(alpha = 0.4f),
-                            0.6f to Color.Black.copy(alpha = 0.25f),
-                            1f to Color.Transparent,
-                            radius = reach,
-                        ),
-                        radius = reach,
-                    )
-                },
         )
     }
 }
