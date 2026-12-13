@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader
 
+import com.greenaltambe.folium.data.db.Book
 import com.greenaltambe.folium.data.preferences.ReadingPreferences
 import com.greenaltambe.folium.data.preferences.TapPreferences
 import com.greenaltambe.folium.data.preferences.StatusBarPreferences
@@ -72,6 +73,7 @@ sealed class ReaderScreenUiState {
         val title: String = "", // shown in the top bar
         val author: String = "",
         val coverPath: String? = null,
+        val file: Book? = null, // the book as the library knows it
         val currentChapterIndex: Int = 0,
         // element id to scroll to once the chapter is loaded (null = none)
         val pendingFragment: String? = null,
@@ -157,6 +159,10 @@ class ReaderScreenViewModel(
     var bookLength by mutableStateOf(0)
         private set
 
+    /** How many words it has; known along with [bookLength]. */
+    var bookWords by mutableStateOf(0)
+        private set
+
     // called when the contents are first opened
     fun loadChapterPositions() {
         val session = bookSession ?: return
@@ -166,7 +172,15 @@ class ReaderScreenViewModel(
                 val texts = bookTexts(session)
                 val lengthBefore = texts.runningFold(0) { total, text -> total + text.length }
                 val length = lengthBefore.last().coerceAtLeast(1)
-                withContext(Dispatchers.Main) { bookLength = length }
+                val words = texts.sumOf { text ->
+                    text.indices.count {
+                        !text[it].isWhitespace() && (it == 0 || text[it - 1].isWhitespace())
+                    }
+                }
+                withContext(Dispatchers.Main) {
+                    bookLength = length
+                    bookWords = words
+                }
                 val bookLength = length.toFloat()
 
                 val positions = mutableMapOf<Pair<String, String?>, Float>()
@@ -462,6 +476,7 @@ class ReaderScreenViewModel(
                 positionsJob?.cancel()
                 chapterPositions = emptyMap()
                 bookLength = 0
+                bookWords = 0
                 openBookHash.value = session.contentHash
 
                 // the book id is the file uri, which is also the key of the books table
@@ -479,11 +494,12 @@ class ReaderScreenViewModel(
                         title = title,
                         author = author,
                         coverPath = coverPath,
+                        file = book,
                         currentChapterIndex = saved.chapterIndex.coerceIn(0, lastIndex),
                         initialProgress = saved.chapterProgress.coerceIn(0.0, 1.0),
                     )
                 } else {
-                    ReaderScreenUiState.Success(session, title, author, coverPath)
+                    ReaderScreenUiState.Success(session, title, author, coverPath, file = book)
                 }
             } catch (e: CancellationException) {
                 throw e

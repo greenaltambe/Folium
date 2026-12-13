@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
@@ -34,6 +38,7 @@ fun ReaderScreenTopBar(
     onBackClicked: () -> Unit,
     isBookmarked: Boolean,
     onBookmarkClicked: () -> Unit,
+    onTitleClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val barColor = MaterialTheme.colorScheme.surfaceContainer
@@ -79,7 +84,13 @@ fun ReaderScreenTopBar(
             }
         },
         title = {
-            Column {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClickLabel = "Book information", onClick = onTitleClicked)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
                 Text(
                     text = title,
                     maxLines = 1,

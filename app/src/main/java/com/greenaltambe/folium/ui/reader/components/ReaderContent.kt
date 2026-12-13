@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.data.db.Book
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.greenaltambe.folium.data.parser.BookImage
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -106,6 +107,7 @@ fun ReaderContent(
     title: String,
     author: String,
     coverPath: String?,
+    file: Book?,
     onBackClicked: () -> Unit,
     bookmarks: List<Bookmark>,
     onAddBookmark: (ReaderLocation, String) -> Unit,
@@ -143,6 +145,7 @@ fun ReaderContent(
     reading: ReadingPreferences,
     onReadingChanged: (ReadingPreferences) -> Unit,
     bookLength: Int,
+    bookWords: Int,
     onSeek: (to: ReaderLocation, from: ReaderLocation) -> Unit,
     onChapterSkip: (index: Int) -> Unit,
     onPrevButtonClicked: () -> Unit,
@@ -180,6 +183,7 @@ fun ReaderContent(
     var showMore by remember { mutableStateOf(false) } // settings that are not about the text
     var sentText by remember { mutableStateOf("") }
     var showSend by remember { mutableStateOf(false) } // the text is kept while it closes
+    var showInfo by remember { mutableStateOf(false) } // about the book
     fun send(text: String) {
         sentText = text
         showSend = true
@@ -580,7 +584,7 @@ fun ReaderContent(
                 val latestKey by rememberUpdatedState { up: Boolean, pressed: Boolean ->
                     val action = if (up) taps.volumeUp else taps.volumeDown
                     val covered = showToc || showSaved || showSearch || showSettings || showMore ||
-                            showFootnote || showHighlight || showImage || editingTaps || showDictionary || showSend ||
+                            showFootnote || showHighlight || showImage || editingTaps || showDictionary || showSend || showInfo ||
                             resting || takingBreak || draft != null
                     // while the voice is reading, the keys are for how loud it is
                     if (action == TapAction.NONE || covered || aid == Aid.SPEAK) false
@@ -785,6 +789,25 @@ fun ReaderContent(
                     showChrome = false
                 }
 
+                ReaderInfoSheet(
+                    visible = showInfo,
+                    session = bookSession,
+                    file = file,
+                    title = title,
+                    author = author,
+                    coverPath = coverPath,
+                    bookFraction = bookFraction,
+                    chapter = chapterTitle,
+                    chapterNumber = 1 + findActiveEntry(
+                        bookSession.book, bookSession.book.toc, chapterIndex,
+                    ),
+                    chapterTimeLeft = timeTo(chapterEnd),
+                    bookTimeLeft = timeTo(1f),
+                    words = bookWords,
+                    characters = bookLength,
+                    onDismiss = { showInfo = false },
+                )
+
                 ReaderBookSheet(
                     visible = showToc,
                     title = title,
@@ -890,7 +913,7 @@ fun ReaderContent(
                 // a sheet or the like is in front of the page
                 val covered = showToc || showSaved || showSearch || showSettings || showMore ||
                         showFootnote || showHighlight || showImage || editingTaps ||
-                        showDictionary || showSend || draft != null
+                        showDictionary || showSend || showInfo || draft != null
                 val controls = !covered && !showChrome
                 val pillModifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1200,6 +1223,7 @@ fun ReaderContent(
                         },
                         isBookmarked = bookmarksHere.isNotEmpty(),
                         onBookmarkClicked = { toggleBookmark() },
+                        onTitleClicked = { showInfo = true },
                     )
                 }
 
@@ -1224,7 +1248,7 @@ fun ReaderContent(
                         // out of the way of whatever a sheet is showing
                         AnimatedVisibility(
                             visible = !showToc && !showSettings && !showMore && !showSearch &&
-                                    !showSaved && !showFootnote && !showHighlight && !showDictionary && !showSend,
+                                    !showSaved && !showFootnote && !showHighlight && !showDictionary && !showSend && !showInfo,
                             // sinks towards the toolbar as it goes, and rises back out of it
                             enter = fadeIn(tween(220)) + slideInVertically(
                                 spring(

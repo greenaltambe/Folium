@@ -94,6 +94,7 @@ fun ReaderScreen(
                 title = state.title,
                 author = state.author,
                 coverPath = state.coverPath,
+                file = state.file,
                 bookmarks = bookmarks,
                 highlights = highlights,
                 onAddHighlight = { chapter, start, end, text, onAdded ->
@@ -145,6 +146,7 @@ fun ReaderScreen(
                 reading = reading,
                 onReadingChanged = { viewModel.setReading(it) },
                 bookLength = viewModel.bookLength,
+                bookWords = viewModel.bookWords,
                 onSeek = { to, from -> viewModel.seek(to, from) },
                 onChapterSkip = { viewModel.goToChapter(it) },
                 onPrevButtonClicked = { viewModel.goToPreviousChapter() },
