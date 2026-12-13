@@ -1,0 +1,456 @@
+package com.greenaltambe.folium.ui.library.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.Dp
+import kotlin.math.ceil
+import kotlin.math.log10
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import android.graphics.BitmapShader
+import android.graphics.Matrix
+import android.graphics.Shader
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.imageResource
+import com.greenaltambe.folium.R
+import coil3.compose.AsyncImage
+import com.greenaltambe.folium.data.db.Book
+
+private val SIDE = 26.dp // from the screen's edges to the books, clear of the bookcase's sides
+private val GAP = 20.dp // between one book and the next
+private val NARROWEST = 92.dp // a book is never narrower than this
+
+private val HEADROOM = 32.dp // above the books in each compartment
+private val DEPTH = 22.dp // how much of a board's top is seen
+private val STAND = 13.dp // how far forward of the back wall the books stand
+private val LIP = 13.dp // the front edge of a board
+private val WALL = 15.dp // how much of the bookcase's side walls is seen
+private const val TURN = 10f // degrees a held book turns
+private const val OPENING = 24f // degrees the cover of a held book opens
+
+/**
+ * The timber of the bookcase, which is not all one wood: the wall behind shows its grain running
+ * up, the sides are of a darker kind, and the boards are paler along their length.
+ */
+private class Wood(
+    val back: ShaderBrush,
+    val side: ShaderBrush,
+    val board: ShaderBrush,
+    val backShade: Color, // laid over the wall, and over the sides, to set them back
+    val sideShade: Color,
+    val boardTint: Color, // and over the boards, to set them apart
+)
+
+// oak and walnut by day; by night the same case with the lamps down
+@Composable
+private fun rememberWood(dark: Boolean): Wood {
+    val oak = ImageBitmap.imageResource(R.drawable.wood_oak)
+    val walnut = ImageBitmap.imageResource(R.drawable.wood_walnut)
+    val scale = LocalDensity.current.density / 2.75f // the grain is the same size on any screen
+    return remember(oak, walnut, scale, dark) {
+        fun grain(tile: ImageBitmap, up: Boolean) = ShaderBrush(
+            BitmapShader(tile.asAndroidBitmap(), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+                .apply {
+                    setLocalMatrix(Matrix().apply {
+                        setScale(scale, scale)
+                        if (up) postRotate(90f)
+                    })
+                }
+        )
+        Wood(
+            back = grain(if (dark) walnut else oak, up = true),
+            side = grain(walnut, up = true),
+            board = grain(oak, up = false),
+            backShade = Color.Black.copy(alpha = if (dark) 0.2f else 0.1f),
+            sideShade = Color.Black.copy(alpha = if (dark) 0.4f else 0f),
+            boardTint = if (dark) Color.Black.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.08f),
+        )
+    }
+}
+
+/** The library as a bookcase: books standing in rows, each row on its own board. */
+@Composable
+fun LibraryShelf(items: List<Book>, onBookClick: (String) -> Unit, modifier: Modifier = Modifier) {
+    val wood = rememberWood(dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f)
+
+    BoxWithConstraints(modifier.fillMaxSize().background(wood.back)) {
+        // as many to a shelf as the screen has room for, never fewer than three
+        val across = ((maxWidth - SIDE * 2 + GAP) / (NARROWEST + GAP)).toInt().coerceAtLeast(3)
+        val shelves = remember(items, across) { items.chunked(across) }
+        // empty boards carry the bookcase on to the foot of the screen
+        val slot = (maxWidth - SIDE * 2 - GAP * (across - 1)) / across
+        val tall = HEADROOM + slot * 1.5f + LIP + DEPTH - STAND
+        val boards = maxOf(shelves.size, ceil(maxHeight / tall).toInt())
+
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(boards, key = { shelves.getOrNull(it)?.first()?.uri ?: it }) { index ->
+                val books = shelves.getOrNull(index).orEmpty()
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(GAP),
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind { shelf(wood, index) }
+                        .padding(
+                            start = SIDE, end = SIDE,
+                            top = HEADROOM, bottom = LIP + DEPTH - STAND,
+                        ),
+                ) {
+                    books.forEach { ShelfBook(it, onBookClick, Modifier.weight(1f)) }
+                    // a part-filled shelf keeps its books the same size
+                    repeat(across - books.size) {
+                        Spacer(Modifier.weight(1f).aspectRatio(2f / 3f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun quad(a: Offset, b: Offset, c: Offset, d: Offset) = Path().apply {
+    moveTo(a.x, a.y)
+    lineTo(b.x, b.y)
+    lineTo(c.x, c.y)
+    lineTo(d.x, d.y)
+    close()
+}
+
+// One shelf of the bookcase: the wall set back in shade, the side walls going back to it, and the
+// board the books stand on seen from a little above. The case has no front frame: the screen is it
+private fun DrawScope.shelf(wood: Wood, index: Int) {
+    val width = size.width
+    val lip = size.height - LIP.toPx()
+    val back = lip - DEPTH.toPx() // the board's far edge, against the wall
+    val wall = WALL.toPx()
+    fun shade(alpha: Float) = Color.Black.copy(alpha = alpha)
+
+    // the wall behind, in the shadow of the board above
+    drawRect(wood.back, size = Size(width, back))
+    drawRect(wood.backShade, size = Size(width, back))
+    drawRect(
+        Brush.verticalGradient(
+            0f to shade(0.55f), 0.3f to shade(0.24f), 1f to Color.Transparent,
+            startY = 0f, endY = 56.dp.toPx(),
+        ),
+        size = Size(width, back),
+    )
+    // falling away into the corners
+    val fade = 34.dp.toPx()
+    listOf(wall to 1f, width - wall to -1f).forEach { (from, way) ->
+        drawRect(
+            Brush.horizontalGradient(
+                listOf(shade(0.3f), Color.Transparent), startX = from, endX = from + fade * way,
+            ),
+            Offset(if (way > 0) from else from - fade, 0f),
+            Size(fade, back),
+        )
+    }
+
+    // the board's top, darker towards the back. Each is a different length of the timber
+    val along = index * 197f % 512f
+    translate(left = -along) {
+        val top = quad(
+            Offset(wall + along, back), Offset(width - wall + along, back),
+            Offset(width + along, lip), Offset(along, lip),
+        )
+        drawPath(top, wood.board)
+        drawPath(top, wood.boardTint)
+        drawPath(top, Brush.verticalGradient(listOf(shade(0.34f), Color.Transparent), back, lip))
+        // and its front edge
+        drawRect(wood.board, Offset(along, lip), Size(width, size.height - lip))
+        drawRect(wood.boardTint, Offset(along, lip), Size(width, size.height - lip))
+    }
+    drawRect(
+        Brush.verticalGradient(
+            0f to Color.White.copy(alpha = 0.08f), 0.12f to Color.Transparent,
+            1f to shade(0.2f),
+            startY = lip, endY = size.height,
+        ),
+        Offset(0f, lip), Size(width, size.height - lip),
+    )
+    drawRect(shade(0.45f), Offset(0f, size.height - 1.dp.toPx()), Size(width, 1.dp.toPx()))
+
+    // the side walls, darkest where they meet the back
+    listOf(false, true).forEach { right ->
+        fun x(from: Float) = if (right) width - from else from
+        val side = quad(
+            Offset(x(0f), 0f), Offset(x(wall), 0f), Offset(x(wall), back), Offset(x(0f), lip),
+        )
+        drawPath(side, wood.side)
+        drawPath(side, wood.sideShade)
+        drawPath(
+            side,
+            Brush.horizontalGradient(
+                listOf(Color.Transparent, shade(0.45f)), startX = x(0f), endX = x(wall),
+            ),
+        )
+    }
+}
+
+// a longer book is a little thicker, going by the size of its file
+private fun thickness(bytes: Long): Dp =
+    (3f + (log10(bytes.coerceAtLeast(1).toFloat()) - 5f).coerceIn(0f, 2f)).dp
+
+// A book facing out, with its spine just showing on the left. Held or tapped, it is drawn out
+// from the shelf, turning a little to the left as its cover opens
+@Composable
+private fun ShelfBook(book: Book, onClick: (String) -> Unit, modifier: Modifier = Modifier) {
+    var unreadable by remember(book.coverPath) { mutableStateOf(false) }
+    val press = remember { MutableInteractionSource() }
+    val held by press.collectIsPressedAsState()
+    // 0 at rest, 1 drawn out, turned and open: all of it moves together
+    val stage = remember { Animatable(0f) }
+    var chosen by remember { mutableStateOf(false) } // tapped: it opens before the book does
+    LaunchedEffect(held, chosen) {
+        if (held || chosen) {
+            stage.animateTo(1f, tween(280))
+            if (chosen) {
+                onClick(book.uri)
+                delay(500) // the reader is in front by now
+                chosen = false
+            }
+        } else {
+            stage.animateTo(0f, tween(240))
+        }
+    }
+    val out = stage.value
+    val deep = thickness(book.sizeBytes)
+    val shape = RoundedCornerShape(topStart = 1.dp, bottomStart = 1.dp, topEnd = 3.dp, bottomEnd = 3.dp)
+    val cloth = MaterialTheme.colorScheme.secondaryContainer
+
+    Box(
+        modifier = modifier
+            .aspectRatio(2f / 3f)
+            .graphicsLayer {
+                translationY = -6.dp.toPx() * out
+                scaleX = 1f + 0.04f * out
+                scaleY = 1f + 0.04f * out
+                rotationY = -TURN * out // the right side comes forward, turning it to the left
+                cameraDistance = 14f * density
+            }
+            .drawBehind { shade() }
+            // the whole book answers the finger, not the cover, which moves away from it
+            .clickable(
+                interactionSource = press, indication = null, onClickLabel = "Open"
+            ) { chosen = true }
+            .semantics {
+                contentDescription = listOfNotNull(book.title, book.author).joinToString(", by ")
+            },
+    ) {
+        Spine(book.coverPath.takeUnless { unreadable }, cloth, deep)
+        // the first page, under the cover
+        Box(
+            Modifier
+                .padding(end = deep)
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationX = deep.toPx()
+                    alpha = if (out > 0f) 1f else 0f
+                }
+                .clip(shape)
+                .background(Color(0xFFEFE8D8))
+                .background(
+                    Brush.horizontalGradient(
+                        0f to Color.Black.copy(alpha = 0.35f), 0.35f to Color.Transparent,
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .padding(end = deep)
+                .fillMaxSize()
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0f, 0.5f) // hinged at the spine
+                    translationX = deep.toPx()
+                    rotationY = -OPENING * out // the far side comes forward
+                    cameraDistance = 14f * density
+                }
+                .clip(shape)
+                .background(cloth)
+                .drawWithContent {
+                    drawContent()
+                    finish()
+                }
+        ) {
+            if (book.coverPath == null || unreadable) {
+                Column(
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxSize().padding(8.dp),
+                ) {
+                    Text(
+                        text = book.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        textAlign = TextAlign.Center,
+                        maxLines = 5,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    book.author?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+            } else {
+                AsyncImage(
+                    model = book.coverPath,
+                    contentDescription = null, // the box says which book it is
+                    contentScale = ContentScale.Crop,
+                    onError = { unreadable = true },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+}
+
+// The shade the book throws: on the board under it, and on the wall behind to the right
+private fun DrawScope.shade() {
+    val foot = size.height
+    scale(1f, 0.1f, pivot = Offset(size.width / 2, foot)) {
+        drawCircle(
+            Brush.radialGradient(
+                0.6f to Color.Black.copy(alpha = 0.5f), 1f to Color.Transparent,
+                center = Offset(size.width / 2, foot), radius = size.width * 0.66f,
+            ),
+            radius = size.width * 0.66f,
+            center = Offset(size.width / 2, foot),
+        )
+    }
+    val reach = 9.dp.toPx()
+    val from = size.width - 4.dp.toPx()
+    drawRect(
+        Brush.horizontalGradient(
+            listOf(Color.Black.copy(alpha = 0.38f), Color.Transparent),
+            startX = from, endX = from + reach,
+        ),
+        topLeft = Offset(from, 6.dp.toPx()),
+        size = Size(reach, foot - 6.dp.toPx()),
+    )
+}
+
+// The side of the book, narrowing as it goes back. It takes its colours from the cover's own
+// left edge, in shade
+@Composable
+private fun Spine(coverPath: String?, cloth: Color, width: Dp) {
+    val shape = GenericShape { size, _ ->
+        val drop = size.width * 0.45f // how much shorter the far edge is, at each end
+        moveTo(0f, drop)
+        lineTo(size.width, 0f)
+        lineTo(size.width, size.height)
+        lineTo(0f, size.height - drop)
+        close()
+    }
+    Box(
+        Modifier
+            .width(width)
+            .fillMaxHeight()
+            .clip(shape)
+            .background(cloth)
+    ) {
+        if (coverPath != null) {
+            AsyncImage(
+                model = coverPath,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.CenterStart,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.horizontalGradient(
+                        0f to Color.Black.copy(alpha = 0.65f),
+                        0.6f to Color.Black.copy(alpha = 0.25f),
+                        1f to Color.Black.copy(alpha = 0.45f),
+                    )
+                )
+        )
+    }
+}
+
+// Over the cover: a faint crease where it hinges, and a soft sheen
+private fun DrawScope.finish() {
+    val hinge = size.width * 0.1f
+    drawRect(
+        Brush.horizontalGradient(
+            0f to Color.Black.copy(alpha = 0.14f),
+            0.5f to Color.Transparent,
+            0.72f to Color.Black.copy(alpha = 0.1f),
+            0.86f to Color.White.copy(alpha = 0.07f),
+            1f to Color.Transparent,
+            startX = 0f, endX = hinge,
+        ),
+        size = Size(hinge, size.height),
+    )
+    drawRect(
+        Brush.linearGradient(
+            0f to Color.White.copy(alpha = 0.07f),
+            0.45f to Color.Transparent,
+            1f to Color.Black.copy(alpha = 0.12f),
+            start = Offset.Zero, end = Offset(size.width, size.height),
+        )
+    )
+}

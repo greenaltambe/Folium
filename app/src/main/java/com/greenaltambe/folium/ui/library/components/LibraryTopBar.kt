@@ -3,6 +3,8 @@ package com.greenaltambe.folium.ui.library.components
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -21,7 +23,12 @@ import com.greenaltambe.folium.R
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryTopBar(onClickHamburgerMenu: () -> Unit, modifier: Modifier = Modifier) {
+fun LibraryTopBar(
+    asList: Boolean?,
+    onShowAsList: (Boolean) -> Unit,
+    onClickHamburgerMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     TopAppBar(
         modifier = modifier,
         navigationIcon = {
@@ -35,6 +42,16 @@ fun LibraryTopBar(onClickHamburgerMenu: () -> Unit, modifier: Modifier = Modifie
             Text(text = stringResource(R.string.folium_app_name))
         },
         actions = {
+            if (asList != null) {
+                // shows the other layout, the one a tap would give
+                IconButton(onClick = { onShowAsList(!asList) }) {
+                    Icon(
+                        imageVector = if (asList) Icons.Default.GridView
+                        else Icons.AutoMirrored.Filled.ViewList,
+                        contentDescription = if (asList) "Show as bookshelf" else "Show as list",
+                    )
+                }
+            }
             IconButton(
                 onClick = onClickHamburgerMenu
             ) {

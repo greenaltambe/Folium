@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greenaltambe.folium.ui.library.components.LibraryTopBar
 import com.greenaltambe.folium.ui.library.components.LibraryList
+import com.greenaltambe.folium.ui.library.components.LibraryShelf
 
 @Composable
 fun LibraryScreen(
@@ -23,6 +24,8 @@ fun LibraryScreen(
     Scaffold(
         modifier = modifier, topBar = {
             LibraryTopBar(
+                asList = viewModel.asList,
+                onShowAsList = viewModel::showAsList,
                 onClickHamburgerMenu = onSettingsButtonClicked
             )
         }) { paddingValues ->
@@ -35,9 +38,11 @@ fun LibraryScreen(
                     text = "Error, Failed to fetch library"
                 )
 
-                is LibraryUiState.Success -> LibraryList(
-                    items = uiState.library, onBookClick = onBookClick
-                )
+                is LibraryUiState.Success -> when (viewModel.asList) {
+                    true -> LibraryList(items = uiState.library, onBookClick = onBookClick)
+                    false -> LibraryShelf(items = uiState.library, onBookClick = onBookClick)
+                    null -> Unit // a frame or two, while the choice is read
+                }
             }
         }
     }

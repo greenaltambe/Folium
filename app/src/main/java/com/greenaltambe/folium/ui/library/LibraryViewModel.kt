@@ -12,6 +12,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.greenaltambe.folium.FoliumApplication
 import com.greenaltambe.folium.data.db.Book
 import com.greenaltambe.folium.data.db.BookRepository
+import com.greenaltambe.folium.data.preferences.ReaderPreferencesRepository
 import kotlinx.coroutines.launch
 
 sealed class LibraryUiState {
@@ -21,7 +22,8 @@ sealed class LibraryUiState {
 }
 
 class LibraryViewModel(
-    private val bookRepository: BookRepository
+    private val bookRepository: BookRepository,
+    private val preferences: ReaderPreferencesRepository,
 ) : ViewModel() {
     private var _uiState by mutableStateOf<LibraryUiState>(LibraryUiState.Loading)
     val uiState: LibraryUiState
@@ -34,13 +36,23 @@ class LibraryViewModel(
                 val bookRepository = container.bookRepository
                 LibraryViewModel(
                     bookRepository = bookRepository,
+                    preferences = container.readerPreferencesRepository,
                 )
             }
         }
     }
 
+    /** Whether the books are listed; null until the saved choice has been read. */
+    var asList by mutableStateOf<Boolean?>(null)
+        private set
+
     init {
+        viewModelScope.launch { preferences.libraryAsListFlow.collect { asList = it } }
         loadLibrary()
+    }
+
+    fun showAsList(list: Boolean) {
+        viewModelScope.launch { preferences.setLibraryAsList(list) }
     }
 
     fun loadLibrary() {
