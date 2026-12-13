@@ -1,7 +1,15 @@
 package com.greenaltambe.folium.ui.library.components
 
-import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
+import kotlin.math.roundToInt
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -58,6 +66,13 @@ import androidx.compose.runtime.LaunchedEffect
 import android.graphics.BitmapShader
 import android.graphics.Matrix
 import android.graphics.Shader
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -72,6 +87,8 @@ import androidx.compose.ui.unit.toSize
 import coil3.compose.AsyncImage
 import com.greenaltambe.folium.data.db.Book
 import com.greenaltambe.folium.ui.library.ReadStatus
+import com.greenaltambe.folium.ui.library.Section
+import com.greenaltambe.folium.ui.library.ShelfEntry
 import com.greenaltambe.folium.ui.library.ShelvedBook
 import com.greenaltambe.folium.ui.theme.Ribbon
 import androidx.compose.foundation.combinedClickable
@@ -142,9 +159,15 @@ data class TakenBook(
 /** The library as a bookcase: books standing in rows, each row on its own board. */
 @Composable
 fun LibraryShelf(
-    items: List<ShelvedBook>,
+    sections: List<Section>,
+    bottom: Dp, // room to scroll the last shelf clear of what floats over it
     onTake: (TakenBook) -> Unit,
+    onMore: (String) -> Unit,
     onHeld: (String) -> Unit,
+    onOpenSeries: (String) -> Unit,
+    selected: List<String>?, // the books picked, while picking
+    onPick: (String) -> Unit,
+    numbered: Boolean, // whether to say which volume each is
     modifier: Modifier = Modifier,
     booksShown: () -> Float = { 1f }, // the books only: the bookcase stays put
 ) {
@@ -153,7 +176,14 @@ fun LibraryShelf(
     BoxWithConstraints(modifier.fillMaxSize().background(wood.back)) {
         // as many to a shelf as the screen has room for, never fewer than three
         val across = ((maxWidth - SIDE * 2 + GAP) / (NARROWEST + GAP)).toInt().coerceAtLeast(3)
-        val shelves = remember(items, across) { items.chunked(across) }
+        // a heading goes over the first shelf of its section
+        val shelves = remember(sections, across) {
+            sections.flatMap { section ->
+                section.entries.chunked(across).mapIndexed { at, row ->
+                    section.heading.takeIf { at == 0 } to row
+                }
+            }
+        }
         // empty boards carry the bookcase on to the foot of the screen
         val slot = (maxWidth - SIDE * 2 - GAP * (across - 1)) / across
         val tall = HEADROOM + slot * 1.5f + LIP + DEPTH - STAND
@@ -163,36 +193,195 @@ fun LibraryShelf(
         val rows = rememberLazyListState()
         val returning = LocalBookOpening.current.from?.book?.uri
         LaunchedEffect(shelves, returning) {
-            val row = shelves.indexOfFirst { shelf -> shelf.any { it.book.uri == returning } }
+            val row = shelves.indexOfFirst { (_, entries) ->
+                entries.any { entry -> entry.books.any { it.book.uri == returning } }
+            }
             val seen = rows.layoutInfo.visibleItemsInfo
             if (row >= 0 && seen.isNotEmpty() && seen.none { it.index == row }) rows.scrollToItem(row)
         }
 
-        LazyColumn(Modifier.fillMaxSize(), state = rows) {
+        LazyColumn(
+            Modifier.fillMaxSize(), state = rows,
+            contentPadding = PaddingValues(bottom = bottom),
+        ) {
             items(boards) { index ->
-                val books = shelves.getOrNull(index).orEmpty()
+                val (heading, entries) = shelves.getOrNull(index) ?: (null to emptyList())
+                val above = if (heading == null) HEADROOM
+                else maxOf(HEADROOM, with(LocalDensity.current) { 16.sp.toDp() } + 16.dp)
+                Box {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(GAP),
                     verticalAlignment = Alignment.Bottom,
                     modifier = Modifier
                         .fillMaxWidth()
                         .drawBehind { shelf(wood, index) }
+                        // the whole row fades as one, after the wood: a part-faded layer is cut
+                        // off at its edges, which for a single book loses its shadow and the
+                        // volumes behind it until the fade ends
+                        .arriving(booksShown)
                         .padding(
                             start = SIDE, end = SIDE,
-                            top = HEADROOM, bottom = LIP + DEPTH - STAND,
+                            top = above, bottom = LIP + DEPTH - STAND,
                         ),
                 ) {
-                    books.forEach {
-                        key(it.book.uri) { ShelfBook(it, onTake, onHeld, Modifier.weight(1f).arriving(booksShown)) }
+                    entries.forEach { entry ->
+                        val place = Modifier.weight(1f)
+                        key(entry.key) {
+                            when (entry) {
+                                is ShelfEntry.One -> ShelfBook(
+                                    entry.shelved, onTake, onHeld, place,
+                                    onMore = onMore,
+                                    picking = selected != null,
+                                    picked = selected?.indexOf(entry.shelved.book.uri)
+                                        ?.takeIf { it >= 0 },
+                                    onPick = onPick,
+                                    numbered = numbered,
+                                )
+                                is ShelfEntry.Stack -> ShelfStack(entry, onOpenSeries, place)
+                            }
+                        }
                     }
                     // a part-filled shelf keeps its books the same size
-                    repeat(across - books.size) {
+                    repeat(across - entries.size) {
                         Spacer(Modifier.weight(1f).aspectRatio(2f / 3f))
                     }
+                }
+                if (heading != null) Plaque(heading, Modifier.arriving(booksShown))
                 }
             }
         }
     }
+}
+
+// whose shelf this is: a small nameplate on the wall above the books, stained like the case
+@Composable
+private fun Plaque(text: String, modifier: Modifier = Modifier) {
+    val plate = RoundedCornerShape(4.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = SIDE, end = SIDE, top = 5.dp, bottom = 5.dp), // room for its shadow
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = FontFamily.Serif,
+                letterSpacing = 0.8.sp,
+            ),
+            color = LETTERING,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .shadow(3.dp, plate)
+                .background(PLATE, plate)
+                .border(1.dp, BRASS, plate)
+                .padding(horizontal = 14.dp, vertical = 2.dp)
+                .semantics { heading() },
+        )
+    }
+}
+
+private val PLATE = Color(0xFF3A2416)
+private val BRASS = Color(0xFFB8955A)
+private val LETTERING = Color(0xFFF3E3BF)
+
+// A series: its next book in front, held and turned like any other, with a couple more of its
+// volumes standing behind it
+@Composable
+private fun ShelfStack(
+    stack: ShelfEntry.Stack,
+    onOpen: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val lead = stack.lead
+    val behind = stack.books.filter { it != lead }.take(2)
+    Box(modifier) {
+        // the furthest first
+        for (back in behind.size downTo 1) {
+            Behind(behind[back - 1].book, back, Modifier.matchParentSize())
+        }
+        ShelfBook(
+            lead, onTake = {}, onHeld = {},
+            series = stack, onOpenSeries = onOpen,
+        )
+        Badge("${stack.books.size}", Modifier.align(Alignment.BottomEnd))
+    }
+}
+
+// a whole book further back on the shelf: smaller, a little to the right, and in shade
+@Composable
+private fun Behind(book: Book, back: Int, modifier: Modifier = Modifier) {
+    val deep = thickness(book.sizeBytes)
+    Box(
+        modifier.graphicsLayer {
+            transformOrigin = TransformOrigin(1f, 1f)
+            val smaller = 1f - 0.05f * back
+            scaleX = smaller
+            scaleY = smaller
+            translationX = (5.dp * back).toPx()
+            translationY = -(2.dp * back).toPx()
+        }
+    ) {
+        Spine(book, Modifier.width(deep).fillMaxHeight())
+        Cover(
+            book,
+            Modifier
+                .padding(end = deep)
+                .fillMaxSize()
+                .graphicsLayer { translationX = deep.toPx() },
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.18f * back), coverShape)
+        )
+    }
+}
+
+// white dots on a soft shadow, with no edge of its own to fight the picture; the touch target is
+// the full size
+@Composable
+private fun MoreButton(title: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Options for $title" },
+    ) {
+        Icon(
+            Icons.Default.MoreVert,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier
+                .size(18.dp)
+                .drawBehind {
+                    drawCircle(
+                        Brush.radialGradient(
+                            0f to Color.Black.copy(alpha = 0.65f),
+                            0.5f to Color.Black.copy(alpha = 0.45f),
+                            1f to Color.Transparent,
+                            radius = size.width,
+                        ),
+                        radius = size.width,
+                    )
+                },
+        )
+    }
+}
+
+@Composable
+private fun Badge(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onPrimary,
+        modifier = modifier
+            .padding(4.dp)
+            .background(MaterialTheme.colorScheme.primary, CircleShape)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
 }
 
 private fun quad(a: Offset, b: Offset, c: Offset, d: Offset) = Path().apply {
@@ -287,9 +476,16 @@ private fun ShelfBook(
     onTake: (TakenBook) -> Unit,
     onHeld: (String) -> Unit,
     modifier: Modifier = Modifier,
+    picking: Boolean = false,
+    picked: Int? = null, // its place among the books picked
+    onPick: (String) -> Unit = {},
+    numbered: Boolean = false,
+    onMore: (String) -> Unit = {},
+    series: ShelfEntry.Stack? = null, // standing for a whole series, which a tap opens
+    onOpenSeries: (String) -> Unit = {},
 ) {
     val book = shelved.book
-    val mark = when (shelved.status) {
+    val mark = if (series != null) null else when (shelved.status) {
         ReadStatus.READING -> (shelved.fraction ?: 0f).coerceAtMost(0.99f)
         ReadStatus.FINISHED -> 1f
         else -> null
@@ -324,12 +520,30 @@ private fun ShelfBook(
             .drawBehind { shade() }
             // the whole book answers the finger, not the cover, which moves away from it
             .combinedClickable(
-                interactionSource = press, indication = null, onClickLabel = "Open",
-                onLongClickLabel = "Mark as read or unread",
-                onLongClick = { onHeld(book.uri) },
-            ) { onTake(TakenBook(book, bounds, stage.value, mark)) }
+                interactionSource = press, indication = null,
+                onClickLabel = if (series != null) "Open series" else "Open",
+                onLongClickLabel = "Select".takeIf { series == null },
+                onLongClick = if (series != null) null else ({ onHeld(book.uri) }),
+            ) {
+                when {
+                    series != null -> onOpenSeries(series.name)
+                    picking -> onPick(book.uri)
+                    else -> onTake(TakenBook(book, bounds, stage.value, mark))
+                }
+            }
             .semantics {
+                if (series != null) {
+                    contentDescription = "${series.name}, series of ${series.books.size} books"
+                    return@semantics
+                }
                 contentDescription = listOfNotNull(book.title, book.author).joinToString(", by ")
+                stateDescription = listOfNotNull(
+                    shelved.status.label,
+                    mark?.takeIf { it > 0f && it < 1f }?.let { "${(it * 100).roundToInt()}% read" },
+                    shelved.seriesIndex?.takeIf { numbered }?.let { "book ${volume(it)}" },
+                    picked?.let { "picked, number ${it + 1}" },
+                ).joinToString()
+                if (picking) selected = picked != null
             },
     ) {
         Spine(book, Modifier.width(deep).fillMaxHeight())
@@ -363,6 +577,14 @@ private fun ShelfBook(
                 },
             mark = mark,
         )
+        // picked books say their turn, which is the order they will be numbered in
+        val foot = Modifier.align(Alignment.BottomStart).padding(bottom = 6.dp)
+        if (picked != null) Badge("✓ ${picked + 1}", foot)
+        else if (numbered) shelved.seriesIndex?.let { Badge(volume(it), foot) }
+        // put away while the book is moving, which it would not move with
+        if (series == null && !picking && out == 0f) {
+            MoreButton(book.title, { onMore(book.uri) }, Modifier.align(Alignment.BottomEnd))
+        }
     }
 }
 
@@ -423,7 +645,7 @@ internal fun Cover(book: Book, modifier: Modifier = Modifier, mark: Float? = nul
     }
 }
 
-// How the reading stands: a ribbon that hangs lower the further in, or a tick once finished
+// How the reading stands: how far in, or a tick once finished
 private fun DrawScope.mark(read: Float) {
     if (read >= 1f) {
         val radius = size.width * 0.11f
@@ -437,19 +659,24 @@ private fun DrawScope.mark(read: Float) {
         drawPath(tick, Color.White, style = Stroke(radius * 0.22f))
         return
     }
-    val wide = size.width * 0.12f
-    val left = size.width - wide * 2f
-    val long = size.height * (0.14f + 0.4f * read)
-    val ribbon = Path().apply {
-        moveTo(left, 0f)
-        lineTo(left + wide, 0f)
-        lineTo(left + wide, long)
-        lineTo(left + wide / 2, long - wide / 2) // the notch in its tail
-        lineTo(left, long)
-        close()
-    }
-    drawPath(ribbon, Ribbon)
-    drawPath(ribbon, Color.White.copy(alpha = 0.5f), style = Stroke(1.dp.toPx()))
+    // a fine rounded line near the foot, over a shadow that fades up into the picture, so it
+    // reads on a pale cover and a dark one alike
+    drawRect(
+        Brush.verticalGradient(
+            listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
+            startY = size.height * 0.82f, endY = size.height,
+        ),
+        Offset(0f, size.height * 0.82f), Size(size.width, size.height * 0.18f),
+    )
+    val inset = 7.dp.toPx()
+    val high = 3.dp.toPx()
+    val top = size.height - inset - high
+    val long = size.width - inset * 2
+    val round = CornerRadius(high / 2)
+    drawRoundRect(Color.White.copy(alpha = 0.35f), Offset(inset, top), Size(long, high), round)
+    // a book barely begun still shows a dot of it
+    val done = (long * read).coerceAtLeast(high)
+    drawRoundRect(LETTERING, Offset(inset, top), Size(done, high), round)
 }
 
 // The shade the book throws: on the board under it, and on the wall behind to the right

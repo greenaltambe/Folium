@@ -30,4 +30,7 @@ data class Book(
     val sizeBytes: Long,
     // SHA-256 of the file, which progress, highlights and the rest are kept under
     val contentHash: String? = null,
+    // what the file says of its series: "" for none, null when not yet read
+    val series: String? = null,
+    val seriesIndex: Double? = null,
 )

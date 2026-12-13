@@ -127,7 +127,11 @@ internal fun RowScope.SheetTitle(title: String, detail: String? = null) {
             text = detail,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(end = 12.dp),
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .padding(end = 12.dp),
         )
     }
 }

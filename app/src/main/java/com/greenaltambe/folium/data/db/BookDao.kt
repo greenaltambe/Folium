@@ -33,6 +33,9 @@ interface BookDao {
     @Query("UPDATE Book SET contentHash = :contentHash WHERE uri = :uri")
     suspend fun setHash(uri: String, contentHash: String)
 
+    @Query("UPDATE Book SET series = :series, seriesIndex = :index WHERE uri = :uri")
+    suspend fun setSeries(uri: String, series: String, index: Double?)
+
     @Query("DELETE FROM Book WHERE uri IN (:uris)")
     suspend fun deleteByUris(uris: List<String>)
 }

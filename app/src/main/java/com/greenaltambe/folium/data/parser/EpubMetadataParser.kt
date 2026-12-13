@@ -61,9 +61,21 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
                 authors = opfInfo.authors,
                 cover = cover,
                 lastModified = fileMeta.lastModified,
-                sizeBytes = fileMeta.sizeBytes
+                sizeBytes = fileMeta.sizeBytes,
+                series = opfInfo.series,
             )
         } ?: throw IOException("Could not open zip file")
+    }
+
+    /** Only the series, for books scanned before it was read. */
+    override suspend fun parseSeries(uri: String): Series? = withContext(Dispatchers.IO) {
+        withEpubZip(uri) { zipFile ->
+            val container = zipFile.findEntry("META-INF/container.xml") ?: return@withEpubZip null
+            val opfPath = zipFile.getInputStream(container).use(::parseContainer)
+                ?: return@withEpubZip null
+            val opf = zipFile.findEntry(opfPath) ?: return@withEpubZip null
+            zipFile.getInputStream(opf).use(::parseOpf).series
+        }
     }
 
     // This function will extract the cover from the zip file and save it to the coverPath (in the directory accessible to app)
@@ -175,6 +187,7 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
         val title: String?,
         val authors: List<String>,
         val cover: String?,
+        val series: Series?,
     )
 
     private fun parseOpf(inputStream: InputStream): OpfInfo {
@@ -189,6 +202,7 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
         var coverIdEpub2: String? = null
         var coverHrefEpub3: String? = null
         val manifest = mutableMapOf<String, String>() // id -> href
+        val metas = mutableListOf<OpfMeta>()
 
         while (event != XmlPullParser.END_DOCUMENT) {
             if (event == XmlPullParser.START_TAG) {
@@ -200,8 +214,19 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
                         val creator = parser.nextText().trim()
                         if (creator.isNotEmpty()) authors.add(creator)
                     }
-                    "meta" -> if (parser.getAttributeValue(null, "name") == "cover") {
-                        coverIdEpub2 = parser.getAttributeValue(null, "content")
+                    "meta" -> {
+                        fun attribute(name: String) = parser.getAttributeValue(null, name)
+                        var meta = OpfMeta(
+                            name = attribute("name"),
+                            content = attribute("content"),
+                            property = attribute("property"),
+                            id = attribute("id"),
+                            refines = attribute("refines"),
+                        )
+                        // only the EPUB 3 kind has words inside it
+                        if (meta.property != null) meta = meta.copy(text = parser.nextText().trim())
+                        if (meta.name == "cover") coverIdEpub2 = meta.content
+                        metas.add(meta)
                     }
                     "item" -> {
                         val id = parser.getAttributeValue(null, "id")
@@ -222,6 +247,6 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
 
         // Prefer EPUB 3 cover, fall back to looking up the EPUB 2 ID in the manifest
         val coverHref = coverHrefEpub3 ?: coverIdEpub2?.let { manifest[it] }
-        return OpfInfo(title, authors, coverHref)
+        return OpfInfo(title, authors, coverHref, seriesFrom(metas))
     }
 }

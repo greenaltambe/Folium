@@ -10,6 +10,12 @@ interface BookRepository {
     suspend fun setHash(uri: String, contentHash: String)
     fun observeStates(): Flow<List<BookState>>
     suspend fun setStatus(contentHash: String, status: String?)
+
+    /** What the file at [uri] says of its series. */
+    suspend fun setFileSeries(uri: String, series: String, index: Double?)
+
+    /** What the reader says of it, which wins. */
+    suspend fun setSeries(contentHash: String, series: String, index: Double?)
 }
 
 /**
@@ -49,5 +55,13 @@ class DefaultBookRepository(
     override suspend fun setStatus(contentHash: String, status: String?) {
         states.add(contentHash, System.currentTimeMillis())
         states.setStatus(contentHash, status)
+    }
+
+    override suspend fun setFileSeries(uri: String, series: String, index: Double?) =
+        bookDao.setSeries(uri, series, index)
+
+    override suspend fun setSeries(contentHash: String, series: String, index: Double?) {
+        states.add(contentHash, System.currentTimeMillis())
+        states.setSeries(contentHash, series, index)
     }
 }

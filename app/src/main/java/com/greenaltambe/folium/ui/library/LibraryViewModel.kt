@@ -10,7 +10,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.greenaltambe.folium.FoliumApplication
+import android.util.Log
 import androidx.core.net.toUri
+import com.greenaltambe.folium.data.parser.BookMetadataParser
+import kotlin.coroutines.cancellation.CancellationException
 import com.greenaltambe.folium.data.db.BookRepository
 import com.greenaltambe.folium.data.preferences.ReaderPreferencesRepository
 import com.greenaltambe.folium.data.db.ReadingProgressRepository
@@ -31,6 +34,7 @@ class LibraryViewModel(
     private val preferences: ReaderPreferencesRepository,
     private val progressRepository: ReadingProgressRepository,
     private val hashOf: (String) -> String?, // of the file at a uri
+    private val parser: BookMetadataParser,
 ) : ViewModel() {
     private var _uiState by mutableStateOf<LibraryUiState>(LibraryUiState.Loading)
     val uiState: LibraryUiState
@@ -46,6 +50,7 @@ class LibraryViewModel(
                     bookRepository = bookRepository,
                     preferences = container.readerPreferencesRepository,
                     progressRepository = container.readingProgressRepository,
+                    parser = container.epubMetadataParser,
                     hashOf = { uri ->
                         resolver.openInputStream(uri.toUri())?.use(::sha256)
                     },
@@ -67,7 +72,21 @@ class LibraryViewModel(
     /** The only kind of book to show; null for all of them. */
     var only by mutableStateOf<ReadStatus?>(null)
 
+    var group by mutableStateOf(LibraryGroup.NONE)
+        private set
+
+    /** The series whose own shelf is open. */
+    var openSeries by mutableStateOf<String?>(null)
+
+    /** The uris of the books picked, in the order picked; null when not picking. */
+    var selected by mutableStateOf<List<String>?>(null)
+
     init {
+        viewModelScope.launch {
+            preferences.libraryGroupFlow.collect { saved ->
+                group = LibraryGroup.entries.find { it.name == saved } ?: LibraryGroup.NONE
+            }
+        }
         viewModelScope.launch { preferences.libraryAsListFlow.collect { asList = it } }
         viewModelScope.launch {
             preferences.librarySortFlow.collect { saved ->
@@ -75,7 +94,7 @@ class LibraryViewModel(
             }
         }
         loadLibrary()
-        hashOlderBooks()
+        readOlderBooks()
     }
 
     fun showAsList(list: Boolean) {
@@ -84,6 +103,25 @@ class LibraryViewModel(
 
     fun sortBy(sort: LibrarySort) {
         viewModelScope.launch { preferences.setLibrarySort(sort.name) }
+    }
+
+    fun groupBy(group: LibraryGroup) {
+        openSeries = null
+        viewModelScope.launch { preferences.setLibraryGroup(group.name) }
+    }
+
+    fun toggle(uri: String) {
+        val picked = selected ?: return
+        selected = if (uri in picked) picked - uri else picked + uri
+    }
+
+    fun setSeries(books: List<ShelvedBook>, name: String, start: Double?, fromTitles: Boolean) {
+        viewModelScope.launch {
+            seriesFor(books, name, start, fromTitles).forEach { (shelved, series, index) ->
+                shelved.book.contentHash?.let { bookRepository.setSeries(it, series, index) }
+            }
+        }
+        selected = null
     }
 
     fun setStatus(book: ShelvedBook, status: ReadStatus) {
@@ -105,14 +143,29 @@ class LibraryViewModel(
         }
     }
 
-    // books scanned before hashes were kept get theirs now, without waiting for another scan
-    private fun hashOlderBooks() {
+    // books scanned before their hash or series was kept get them now, without another scan
+    private fun readOlderBooks() {
         viewModelScope.launch(Dispatchers.IO) {
-            bookRepository.observeBooks().first().filter { it.contentHash == null }.forEach {
-                // a file that has gone or cannot be read is left for the next scan
-                val hash = runCatching { hashOf(it.uri) }.getOrNull() ?: return@forEach
-                bookRepository.setHash(it.uri, hash)
-            }
+            bookRepository.observeBooks().first()
+                .filter { it.contentHash == null || it.series == null }
+                .forEach { book ->
+                    // a file that has gone or cannot be read is left for the next scan
+                    try {
+                        if (book.contentHash == null) {
+                            hashOf(book.uri)?.let { bookRepository.setHash(book.uri, it) }
+                        }
+                        if (book.series == null) {
+                            val series = parser.parseSeries(book.uri)
+                            bookRepository.setFileSeries(
+                                book.uri, series?.name.orEmpty(), series?.index,
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w("Library", "Could not read ${book.uri}", e)
+                    }
+                }
         }
     }
 }

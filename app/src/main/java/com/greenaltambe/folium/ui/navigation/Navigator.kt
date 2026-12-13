@@ -1,5 +1,36 @@
 package com.greenaltambe.folium.ui.navigation
 
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.greenaltambe.folium.ui.library.LibraryViewModel
+import com.greenaltambe.folium.ui.library.LibraryUiState
+import com.greenaltambe.folium.ui.library.ReadStatus
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.navigation.compose.currentBackStackEntryAsState
 import com.greenaltambe.folium.ui.theme.Glide
 import com.greenaltambe.folium.ui.theme.ARRIVE
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -12,6 +43,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavHostController
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
+import com.greenaltambe.folium.ui.folders.FoldersScreen
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
@@ -33,6 +67,66 @@ fun Navigator(navController: NavHostController) {
     val glide = tween<IntOffset>(ARRIVE, easing = Glide)
     val glideFade = tween<Float>(ARRIVE, easing = Glide)
 
+    val openBook: (String) -> Unit = { navController.navigate(FoliumAppScreen.Reader(bookId = it)) }
+    // one of each page is kept, over the library, and comes back as it was left
+    val show: (Page) -> Unit = { page ->
+        navController.navigate(page.route) {
+            popUpTo(FoliumAppScreen.Library) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    // the bar stands over all the pages, one and the same, so that its buttons can change
+    // before your eyes; the pages only leave room for it
+    val entry by navController.currentBackStackEntryAsState()
+    val page = entry?.let { at -> Page.entries.find { at.destination.hasRoute(it.route::class) } }
+    var lastPage by remember { mutableStateOf(Page.LIBRARY) }
+    var scrolledAway by remember { mutableStateOf(false) }
+    LaunchedEffect(page) {
+        if (page != null) lastPage = page
+        scrolledAway = false
+    }
+    // with a screen reader on, the bar stays where it can be found
+    val context = LocalContext.current
+    val scrolls = remember {
+        val spoken = context.getSystemService(AccessibilityManager::class.java)
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset, available: Offset, source: NestedScrollSource,
+            ): Offset {
+                if (consumed.y < -2f) scrolledAway = !spoken.isTouchExplorationEnabled
+                else if (consumed.y > 2f) scrolledAway = false
+                return Offset.Zero
+            }
+        }
+    }
+    val away by animateFloatAsState(
+        targetValue = if (page == null && entry != null || scrolledAway) 1f else 0f,
+        animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
+        label = "bar",
+    )
+    var barHeight by remember { mutableIntStateOf(0) }
+    val room = if (barHeight == 0) 96.dp else with(LocalDensity.current) { barHeight.toDp() }
+    val gap: @Composable () -> Unit = { Spacer(Modifier.fillMaxWidth().height(room)) }
+
+    // the book to go on with: the one read most recently and not yet put down
+    val library: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory)
+    val reading = (library.uiState as? LibraryUiState.Success)?.library
+        ?.filter { it.status == ReadStatus.READING && it.lastRead > 0 }
+        ?.maxByOrNull { it.lastRead }
+
+    var peeking by remember { mutableStateOf(false) } // at which book that is
+    val goOn = {
+        reading?.book?.uri?.let {
+            peeking = false
+            opening.forget() // not taken off the shelf, so nothing goes back to it
+            openBook(it)
+        }
+        Unit
+    }
+
+    Box(Modifier.fillMaxSize().nestedScroll(scrolls)) {
     NavHost(
         navController = navController,
         startDestination = FoliumAppScreen.Library,
@@ -66,28 +160,27 @@ fun Navigator(navController: NavHostController) {
         },
     ) {
         composable<FoliumAppScreen.Library>(
+            enterTransition = { if (initialState.isPage()) arrive() else null },
             // a book opening has already filled the screen: the shelf stays put as the reader
             // fades in over it
             exitTransition = {
-                if (targetState.destination.hasRoute<FoliumAppScreen.Reader>()) {
-                    ExitTransition.KeepUntilTransitionsFinished
-                } else null
+                when {
+                    targetState.destination.hasRoute<FoliumAppScreen.Reader>() ->
+                        ExitTransition.KeepUntilTransitionsFinished
+                    targetState.isPage() -> leave()
+                    else -> null
+                }
             },
             // the book going back to the shelf is all the movement there is
             popEnterTransition = {
-                if (opening.from != null) EnterTransition.None else null
+                if (opening.from != null) EnterTransition.None
+                else if (initialState.isPage()) arrive() else null
             },
+            popExitTransition = { if (targetState.isPage()) leave() else null },
         ) {
             LibraryScreen(
-                onBookClick = {
-                    bookId ->
-                    navController.navigate(FoliumAppScreen.Reader(bookId = bookId))
-                },
-                onSettingsButtonClicked = {
-                    navController.navigate(
-                        FoliumAppScreen.LibrarySettings
-                    )
-                },
+                onBookClick = openBook,
+                navigationBar = gap,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -106,10 +199,69 @@ fun Navigator(navController: NavHostController) {
             ReaderScreen(readerRoute.bookId, modifier = Modifier.fillMaxSize(),)
         }
 
-        composable<FoliumAppScreen.LibrarySettings> {
-            LibrarySettingsScreen(onBackClicked = {
-                navController.popBackStack()
-            },modifier = Modifier.fillMaxSize())
+        page<FoliumAppScreen.Folders> {
+            FoldersScreen(
+                onBookClick = {
+                    opening.forget() // no shelf for it to go back to
+                    openBook(it)
+                },
+                navigationBar = gap,
+            )
+        }
+
+        page<FoliumAppScreen.Settings> {
+            LibrarySettingsScreen(
+                navigationBar = gap,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
+    if (away < 1f) {
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .onSizeChanged { barHeight = it.height }
+                .graphicsLayer { translationY = size.height * away }
+        ) {
+            FoliumNavigationBar(
+                current = page ?: lastPage,
+                onSelect = show,
+                reading = reading?.book?.title,
+                onContinue = goOn,
+                onDetails = { peeking = true },
+            )
+        }
+    }
+    }
+    ContinueSheet(peeking, reading, onContinue = goOn, onDismiss = { peeking = false })
 }
+
+private fun NavBackStackEntry.isPage() = Page.entries.any { destination.hasRoute(it.route::class) }
+
+private fun NavBackStackEntry.order() =
+    Page.entries.indexOfFirst { destination.hasRoute(it.route::class) }
+
+// between pages, each moves a little the way the bar's choice did, fading
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.way() =
+    if (targetState.order() > initialState.order()) 1 else -1
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.arrive(): EnterTransition {
+    val way = way()
+    return slideInHorizontally(tween(ARRIVE, easing = Glide)) { way * it / 6 } +
+            fadeIn(tween(220, delayMillis = 60))
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.leave(): ExitTransition {
+    val way = way()
+    return slideOutHorizontally(tween(ARRIVE, easing = Glide)) { -way * it / 6 } +
+            fadeOut(tween(140))
+}
+
+private inline fun <reified T : Any> NavGraphBuilder.page(
+    noinline content: @Composable (NavBackStackEntry) -> Unit,
+) = composable<T>(
+    enterTransition = { if (initialState.isPage()) arrive() else null },
+    exitTransition = { if (targetState.isPage()) leave() else null },
+    popEnterTransition = { if (initialState.isPage()) arrive() else null },
+    popExitTransition = { if (targetState.isPage()) leave() else null },
+) { content(it) }

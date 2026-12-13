@@ -37,6 +37,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val APP_MONOCHROME = booleanPreferencesKey("app_monochrome")
         val LIBRARY_AS_LIST = booleanPreferencesKey("library_as_list")
         val LIBRARY_SORT = stringPreferencesKey("library_sort")
+        val LIBRARY_GROUP = stringPreferencesKey("library_group")
         val IGNORE_SIZES = booleanPreferencesKey("ignore_sizes")
         val IGNORE_ALIGNMENT = booleanPreferencesKey("ignore_alignment")
         val IGNORE_SPACING = booleanPreferencesKey("ignore_spacing")
@@ -128,6 +129,12 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         .map { it[LIBRARY_SORT] }
 
     suspend fun setLibrarySort(sort: String) = updatePreferences(LIBRARY_SORT, sort)
+
+    val libraryGroupFlow: Flow<String?> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[LIBRARY_GROUP] }
+
+    suspend fun setLibraryGroup(group: String) = updatePreferences(LIBRARY_GROUP, group)
 
     val statusBarFlow: Flow<StatusBarPreferences> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }

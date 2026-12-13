@@ -12,6 +12,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,8 +24,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greenaltambe.folium.ui.library.components.BookSheet
 import com.greenaltambe.folium.ui.library.components.LibraryTopBar
 import com.greenaltambe.folium.ui.library.components.NoBooks
-import com.greenaltambe.folium.ui.library.components.SortSheet
-import com.greenaltambe.folium.ui.library.components.StatusChips
+import com.greenaltambe.folium.ui.library.components.ArrangeSheet
+import com.greenaltambe.folium.ui.library.components.SeriesSheet
+import com.greenaltambe.folium.ui.library.components.FilterSheet
+import com.greenaltambe.folium.ui.library.components.FilterTitle
 import com.greenaltambe.folium.ui.library.components.LibraryList
 import com.greenaltambe.folium.ui.library.components.LibraryShelf
 import com.greenaltambe.folium.ui.library.components.LocalBookOpening
@@ -33,7 +37,7 @@ import com.greenaltambe.folium.ui.library.components.rearranging
 @Composable
 fun LibraryScreen(
     onBookClick: (String) -> Unit,
-    onSettingsButtonClicked: () -> Unit,
+    navigationBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory)
 ) {
@@ -46,16 +50,32 @@ fun LibraryScreen(
         arrange(library, viewModel.query.orEmpty(), viewModel.sort)
     }
     val chosenBooks = viewModel.only?.let { only -> found.filter { it.status == only } } ?: found
+    val sections = layOut(chosenBooks, viewModel.group, viewModel.openSeries)
     // a new choice or order comes in softly; typing a search answers at once
-    val moving = rearranging(listOf(viewModel.only, viewModel.sort), chosenBooks)
+    val moving = rearranging(
+        listOf(viewModel.only, viewModel.sort, viewModel.group, viewModel.openSeries), sections,
+    )
     val shown = moving.items
+    val selected = viewModel.selected
+    var editing by remember { mutableStateOf<List<String>?>(null) } // whose series is being set
+    var next by remember { mutableStateOf<String?>(null) } // to be edited once the menu is away
+    LaunchedEffect(next) {
+        val uri = next ?: return@LaunchedEffect
+        delay(320)
+        editing = listOf(uri)
+        next = null
+    }
     var sorting by remember { mutableStateOf(false) }
+    var filtering by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<String?>(null) } // the book whose menu is open
 
+    // the last to be composed answers first: picking, then search, then the series
+    BackHandler(enabled = viewModel.openSeries != null) { viewModel.openSeries = null }
     BackHandler(enabled = viewModel.query != null) { viewModel.query = null }
+    BackHandler(enabled = selected != null) { viewModel.selected = null }
 
     Scaffold(
-        modifier = modifier, topBar = {
+        modifier = modifier, bottomBar = navigationBar, topBar = {
             // raised off the shelves, like the reader's top bar
             Column(
                 Modifier
@@ -63,21 +83,22 @@ fun LibraryScreen(
                     .background(MaterialTheme.colorScheme.surfaceContainer)
             ) {
                 LibraryTopBar(
-                    asList = viewModel.asList,
+                    filter = { FilterTitle(found, viewModel.only, onClick = { filtering = true }) },
                     query = viewModel.query,
                     onQueryChange = { viewModel.query = it },
                     onSort = { sorting = true },
-                    onShowAsList = viewModel::showAsList,
-                    onClickHamburgerMenu = onSettingsButtonClicked
+                    series = viewModel.openSeries,
+                    onCloseSeries = { viewModel.openSeries = null },
+                    picked = selected?.size,
+                    onStopPicking = { viewModel.selected = null },
+                    onSetSeries = { editing = selected },
                 )
-                if (library.isNotEmpty()) {
-                    StatusChips(found, viewModel.only, onSelect = { viewModel.only = it })
-                }
             }
         }) { paddingValues ->
         Box(
-            modifier = modifier.padding(paddingValues)
+            modifier = modifier.padding(top = paddingValues.calculateTopPadding())
         ) {
+            val under = paddingValues.calculateBottomPadding()
             when (uiState) {
                 is LibraryUiState.Loading -> CircularProgressIndicator()
                 is LibraryUiState.Error -> Text(
@@ -87,18 +108,31 @@ fun LibraryScreen(
                 is LibraryUiState.Success -> {
                     when (viewModel.asList) {
                         true -> LibraryList(
-                            items = shown,
+                            sections = shown,
+                            bottom = under,
                             onBookClick = {
-                                opening.forget()
-                                onBookClick(it)
+                                if (selected != null) viewModel.toggle(it) else {
+                                    opening.forget()
+                                    onBookClick(it)
+                                }
                             },
-                            onBookHeld = { chosen = it },
+                            onBookHeld = { if (selected == null) viewModel.selected = listOf(it) },
+                            onBookMore = { chosen = it },
+                            onOpenSeries = { viewModel.openSeries = it },
+                            selected = selected,
+                            numbered = viewModel.openSeries != null,
                             booksShown = moving.shown,
                         )
                         false -> LibraryShelf(
-                            items = shown,
+                            sections = shown,
+                            bottom = under,
                             onTake = opening::take,
-                            onHeld = { chosen = it },
+                            onHeld = { if (selected == null) viewModel.selected = listOf(it) },
+                            onMore = { chosen = it },
+                            onOpenSeries = { viewModel.openSeries = it },
+                            selected = selected,
+                            onPick = viewModel::toggle,
+                            numbered = viewModel.openSeries != null,
                             booksShown = moving.shown,
                         )
                         null -> Unit // a frame or two, while the choice is read
@@ -109,10 +143,40 @@ fun LibraryScreen(
         }
     }
 
-    SortSheet(sorting, viewModel.sort, viewModel::sortBy, onDismiss = { sorting = false })
+    FilterSheet(
+        visible = filtering,
+        books = found,
+        selected = viewModel.only,
+        onSelect = { viewModel.only = it },
+        onDismiss = { filtering = false },
+    )
+    ArrangeSheet(
+        visible = sorting,
+        asList = viewModel.asList == true,
+        onShowAsList = viewModel::showAsList,
+        group = viewModel.group,
+        onGroup = viewModel::groupBy,
+        sort = viewModel.sort,
+        onSort = viewModel::sortBy,
+        onDismiss = { sorting = false },
+    )
+    SeriesSheet(
+        books = editing?.mapNotNull { uri -> library.find { it.book.uri == uri } },
+        library = library,
+        onSave = viewModel::setSeries,
+        onDismiss = { editing = null },
+    )
     BookSheet(
         book = library.find { it.book.uri == chosen },
         onStatus = viewModel::setStatus,
+        onSeries = {
+            next = it
+            chosen = null
+        },
+        onPick = {
+            viewModel.selected = listOf(it)
+            chosen = null
+        },
         onDismiss = { chosen = null },
     )
 }

@@ -17,6 +17,9 @@ data class BookState(
     val bookHash: String,
     val addedAt: Long,
     val status: String? = null, // a status chosen by hand; null works it out from the reading
+    // a series given by hand, over the file's: "" takes the book out of one
+    val series: String? = null,
+    val seriesIndex: Double? = null,
 )
 
 @Dao
@@ -30,6 +33,9 @@ interface BookStateDao {
 
     @Query("UPDATE BookState SET status = :status WHERE bookHash = :bookHash")
     suspend fun setStatus(bookHash: String, status: String?)
+
+    @Query("UPDATE BookState SET series = :series, seriesIndex = :index WHERE bookHash = :bookHash")
+    suspend fun setSeries(bookHash: String, series: String, index: Double?)
 
     // opening a book again undoes "unread" or "set aside", but not "finished"
     @Query("UPDATE BookState SET status = NULL WHERE bookHash = :bookHash AND status != 'FINISHED'")
