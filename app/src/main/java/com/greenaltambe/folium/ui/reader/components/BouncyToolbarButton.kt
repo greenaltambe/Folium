@@ -1,5 +1,10 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -7,7 +12,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -25,6 +30,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 
+private const val PRESS_LINGER = 300L // milliseconds
+
 /**
  * A toolbar button that springs and morphs:
  * resting = soft circle, pressed = squeezes and squares off, selected = wide filled rounded square.
@@ -39,7 +46,20 @@ internal fun BouncyToolbarButton(
     selectedIcon: ImageVector = icon,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
+    // the pressed shape stays a moment after a quick tap, which is otherwise over before it shows.
+    // Each press is read as it comes, as a tap can report down and up at the same instant.
+    var pressed by remember { mutableStateOf(false) }
+    LaunchedEffect(interactionSource) {
+        interactionSource.interactions.collectLatest {
+            when (it) {
+                is PressInteraction.Press -> pressed = true
+                is PressInteraction.Release, is PressInteraction.Cancel -> {
+                    delay(PRESS_LINGER)
+                    pressed = false
+                }
+            }
+        }
+    }
 
     // Width and shape follow [selected] only, so each tap is one continuous movement. Driving the
     // width from the press as well made it grow and then snap back, which looked like jitter.

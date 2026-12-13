@@ -30,17 +30,13 @@ import androidx.compose.ui.unit.dp
 
 /**
  * The reader's floating toolbar: the chosen buttons, then settings.
- *
- * @param isOn whether what a button opens or starts is showing now
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ReaderScreenBottomBar(
     actions: List<TapAction>,
-    isOn: (TapAction) -> Boolean,
     onAction: (TapAction) -> Unit,
     onMoreClicked: () -> Unit,
-    isMoreOpen: Boolean,
     modifier: Modifier = Modifier,
 ) {
     // a pill floating over the page instead of a full-width bar
@@ -69,18 +65,13 @@ internal fun ReaderScreenBottomBar(
           ) {
             actions.forEach { action ->
                 key(action) {
-                    val (icon, selectedIcon) = when (action) {
-                        TapAction.CONTENTS -> Icons.AutoMirrored.Outlined.FormatListBulleted to
-                                Icons.AutoMirrored.Filled.FormatListBulleted
-
-                        TapAction.SAVED -> Icons.Outlined.Bookmarks to Icons.Filled.Bookmarks
-                        else -> tapIcon(action) to tapIcon(action)
-                    }
                     BouncyToolbarButton(
-                        icon = icon,
-                        selectedIcon = selectedIcon,
+                        icon = when (action) {
+                            TapAction.CONTENTS -> Icons.AutoMirrored.Outlined.FormatListBulleted
+                            TapAction.SAVED -> Icons.Outlined.Bookmarks
+                            else -> tapIcon(action)
+                        },
                         contentDescription = action.label,
-                        selected = isOn(action),
                         onClick = { onAction(action) },
                     )
                 }
@@ -89,9 +80,7 @@ internal fun ReaderScreenBottomBar(
             // everything that is not about how the text looks
             BouncyToolbarButton(
                 icon = Icons.Outlined.Settings,
-                selectedIcon = Icons.Filled.Settings,
                 contentDescription = "Settings",
-                selected = isMoreOpen,
                 onClick = onMoreClicked,
             )
           }

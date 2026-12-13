@@ -1276,22 +1276,6 @@ fun ReaderContent(
                         }
                         ReaderScreenBottomBar(
                             actions = reading.toolbar,
-                            isOn = { action ->
-                                when (action) {
-                                    TapAction.CONTENTS -> showToc
-                                    TapAction.SAVED -> showSaved
-                                    TapAction.SEARCH -> showSearch
-                                    TapAction.APPEARANCE -> showSettings
-                                    TapAction.BOOKMARK -> bookmarksHere.isNotEmpty()
-                                    TapAction.READ_ALOUD -> aid == Aid.SPEAK
-                                    TapAction.AUTO_SCROLL -> aid == Aid.SCROLL
-                                    TapAction.READING_RULER -> reading.ruler
-                                    TapAction.STATUS_BAR -> statusBar.enabled
-                                    TapAction.PAGES_MODE -> preferences.paged
-                                    TapAction.KEEP_AWAKE -> reading.keepAwake
-                                    else -> false
-                                }
-                            },
                             // only one popup at a time: a second press closes it again
                             onAction = { action ->
                                 val wasToc = showToc
@@ -1319,7 +1303,6 @@ fun ReaderContent(
                                 showSearch = false
                                 showToc = false
                             },
-                            isMoreOpen = showMore,
                         )
                     }
                 }
