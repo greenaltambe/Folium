@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BrightnessAuto
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Visibility
@@ -23,33 +19,9 @@ import com.greenaltambe.folium.data.preferences.ReadingPreferences
 
 private val breakLengths = listOf(20, 30, 45, 60, 90, 120, 180, 300, 600)
 
-/** The "Reading" tab: ways of having the book read or moved, and comforts while reading. */
+/** Whether the screen sleeps, how bright it is, and reminders to rest. */
 @Composable
-internal fun ReadingSettings(
-    reading: ReadingPreferences,
-    onChange: (ReadingPreferences) -> Unit,
-    paged: Boolean,
-    onReadAloud: () -> Unit,
-    onAutoScroll: () -> Unit,
-    pageColor: Color,
-    textColor: Color,
-) {
-    SettingsGroup("Start", Icons.Default.PlayArrow) {
-        ActionRow(
-            title = "Read aloud",
-            icon = Icons.Default.RecordVoiceOver,
-            detail = "Tap to pause, swipe up or down to move",
-            onClick = onReadAloud,
-        )
-        ActionRow(
-            title = "Auto scroll",
-            icon = Icons.Default.KeyboardDoubleArrowDown,
-            detail = if (paged) "Only in Scroll mode" else "Touch the page to hold it",
-            enabled = !paged,
-            onClick = onAutoScroll,
-        )
-    }
-
+internal fun ScreenSettings(reading: ReadingPreferences, onChange: (ReadingPreferences) -> Unit) {
     SettingsGroup("Screen", Icons.Default.Visibility) {
         SwitchRow("Keep the screen awake", reading.keepAwake) {
             onChange(reading.copy(keepAwake = it))
@@ -64,17 +36,13 @@ internal fun ReadingSettings(
             )
         }
         AnimatedVisibility(reading.brightness >= 0) {
-            ActionRow("Use the phone's brightness", Icons.Default.BrightnessAuto) {
+            ActionRow("Use the phone's brightness", icon = null) {
                 onChange(reading.copy(brightness = ReadingPreferences.PHONE_BRIGHTNESS))
             }
         }
     }
 
-    SettingsGroup("Focus", Icons.Default.SelfImprovement) {
-        SwitchRow("Reading ruler", reading.ruler) { onChange(reading.copy(ruler = it)) }
-        AnimatedVisibility(reading.ruler) {
-            RulerSettings(reading, onChange, pageColor, textColor)
-        }
+    SettingsGroup("Breaks", Icons.Default.SelfImprovement) {
         SwitchRow("Remind me to take breaks", reading.breakReminder) {
             onChange(reading.copy(breakReminder = it))
         }
@@ -86,11 +54,11 @@ internal fun ReadingSettings(
                     onSnooze = null, onDone = { preview = false },
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column {
                 fun every(value: Int) =
                     onChange(reading.copy(breakMinutes = value.coerceIn(5, 180)))
                 Stepper(
-                    Icons.Default.Timer, "Every", "${reading.breakMinutes} min",
+                    Icons.Default.Timer, "Read for", "${reading.breakMinutes} min",
                     reading.breakMinutes.toDouble(),
                     onDecrease = { every(reading.breakMinutes - 5) },
                     onIncrease = { every(reading.breakMinutes + 5) },
@@ -98,7 +66,7 @@ internal fun ReadingSettings(
                 )
                 fun lasts(value: Int) = onChange(reading.copy(breakSeconds = value))
                 Stepper(
-                    Icons.Default.HourglassBottom, "Lasting", breakLength(reading.breakSeconds),
+                    Icons.Default.HourglassBottom, "Break for", breakLength(reading.breakSeconds),
                     reading.breakSeconds.toDouble(),
                     onDecrease = {
                         lasts(breakLengths.lastOrNull { it < reading.breakSeconds } ?: breakLengths.first())
@@ -108,8 +76,37 @@ internal fun ReadingSettings(
                     },
                     onReset = { lasts(ReadingPreferences().breakSeconds) },
                 )
-                ActionRow("See the break screen", Icons.Default.Visibility) { preview = true }
+                ActionRow("See the break screen", icon = null) { preview = true }
             }
         }
+    }
+}
+
+@Composable
+internal fun RulerPage(
+    reading: ReadingPreferences,
+    onChange: (ReadingPreferences) -> Unit,
+    pageColor: Color,
+    textColor: Color,
+    onLook: () -> Unit,
+) {
+    RowGroup {
+        SwitchRow("Show ruler", reading.ruler) { onChange(reading.copy(ruler = it)) }
+    }
+    if (!reading.ruler) return
+    RulerSettings(reading, onChange, pageColor, textColor, onLook)
+    ResetButton("Reset reading ruler") {
+        val defaults = ReadingPreferences()
+        onChange(
+            reading.copy(
+                rulerHeight = defaults.rulerHeight,
+                rulerStyle = defaults.rulerStyle,
+                rulerColor = defaults.rulerColor,
+                rulerCustomColor = defaults.rulerCustomColor,
+                rulerStrength = defaults.rulerStrength,
+                rulerDim = defaults.rulerDim,
+                rulerTap = defaults.rulerTap,
+            )
+        )
     }
 }

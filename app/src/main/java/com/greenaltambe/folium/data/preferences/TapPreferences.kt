@@ -17,6 +17,13 @@ enum class TapAction(val label: String, val short: String) {
     LIBRARY("Back to library", "Library"),
     AUTO_SCROLL("Auto scroll", "Auto"),
     READ_ALOUD("Read aloud", "Speak"),
+    READING_RULER("Reading ruler", "Ruler"),
+    STATUS_BAR("Status bar", "Bar"),
+    PAGES_MODE("Pages mode", "Pages"),
+    TEXT_BIGGER("Bigger text", "Bigger"),
+    TEXT_SMALLER("Smaller text", "Smaller"),
+    KEEP_AWAKE("Keep screen awake", "Awake"),
+    TAKE_BREAK("Take a break", "Break"),
     NONE("Nothing", "None"),
 }
 

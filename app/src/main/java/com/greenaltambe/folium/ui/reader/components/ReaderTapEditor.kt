@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.ui.draw.drawBehind
@@ -266,14 +267,19 @@ internal fun namedSquares(zones: List<TapAction>): Set<Int> {
 
 // a little screen showing a ready-made layout
 @Composable
-internal fun LayoutPicture(layout: TapLayout, used: Boolean, onClick: () -> Unit) {
+internal fun LayoutPicture(
+    layout: TapLayout,
+    used: Boolean,
+    box: DpSize = DpSize(34.dp, 52.dp),
+    onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Canvas(
         Modifier
             .clip(RoundedCornerShape(6.dp))
             .clickable(role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = layout.label }
-            .size(34.dp, 52.dp)
+            .size(box)
             .border(
                 if (used) 2.5.dp else 1.dp,
                 if (used) colors.primary else colors.outlineVariant,

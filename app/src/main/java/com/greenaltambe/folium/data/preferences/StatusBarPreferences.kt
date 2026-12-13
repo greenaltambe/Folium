@@ -10,7 +10,7 @@ enum class StatusItem(val label: String) {
     BOOK_PERCENT("Book %"),
     CHAPTER_PERCENT("Chapter %"),
     CHAPTER_SCREEN("Page in chapter"),
-    BOOK_PAGE("Page in book (Pages mode)"),
+    BOOK_PAGE("Page in book"),
     TIME_LEFT_CHAPTER("Time left in chapter"),
     TIME_LEFT_BOOK("Time left in book"),
     TIME("Time"),
@@ -62,6 +62,9 @@ data class StatusBarPreferences(
     val bandCustomColor: Int = 0xFF7E57C2.toInt(),
     val bandStrength: Int = 10, // percent
     val bandRounded: Boolean = false, // a floating pill instead of edge to edge
+    val bandBorder: Boolean = false, // a line round the band
+    val borderColor: Int = 0, // chosen like bandColor
+    val borderCustomColor: Int = 0xFF7E57C2.toInt(),
     val progressLine: Boolean = false,
     val progressThickness: Int = 2, // dp
     val clock: StatusClock = StatusClock.PHONE,
@@ -89,6 +92,9 @@ data class StatusBarPreferences(
         put("bandRounded", bandRounded)
         put("bold", bold)
         put("tinted", tinted)
+        put("bandBorder", bandBorder)
+        put("borderColor", borderColor)
+        put("borderCustomColor", borderCustomColor)
         put("progressLine", progressLine)
         put("progressThickness", progressThickness)
         put("clock", clock.name)
@@ -134,6 +140,9 @@ data class StatusBarPreferences(
                 bandRounded = json.optBoolean("bandRounded", defaults.bandRounded),
                 bold = json.optBoolean("bold", defaults.bold),
                 tinted = json.optBoolean("tinted", defaults.tinted),
+                bandBorder = json.optBoolean("bandBorder", defaults.bandBorder),
+                borderColor = json.optInt("borderColor", defaults.borderColor),
+                borderCustomColor = json.optInt("borderCustomColor", defaults.borderCustomColor),
                 progressLine = json.optBoolean("progressLine", defaults.progressLine),
                 progressThickness = json.optInt("progressThickness", defaults.progressThickness),
                 clock = pick("clock", StatusClock.entries, defaults.clock),

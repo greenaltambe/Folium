@@ -1,40 +1,43 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import kotlin.math.abs
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.composed
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.border
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrightnessMedium
-import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Height
 import androidx.compose.material.icons.filled.Opacity
-import androidx.compose.material.icons.filled.Straighten
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -47,15 +50,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.greenaltambe.folium.data.preferences.ReadingPreferences
 import com.greenaltambe.folium.data.preferences.RulerStyle
 import com.greenaltambe.folium.data.preferences.RulerTap
-import kotlin.math.roundToInt
 
 private val rulerColors = listOf(Color(0xFF808080)) + statusColors
 private val rulerColorNames = listOf("Grey", "Blue", "Green", "Amber", "Red")
@@ -130,65 +130,104 @@ private fun DrawScope.drawRuler(
     }
 }
 
-/**
- * The ruler over the page. It is dragged by the grip at the right edge, and tapping the grip
- * opens its settings; touches anywhere else go through to the page.
- */
+/** The ruler over the page. It only draws: [rulerDrag], on the page under it, moves it. */
 @Composable
 internal fun ReadingRuler(
     reading: ReadingPreferences,
-    onMoved: (Float) -> Unit,
-    onSettings: () -> Unit,
+    dragged: Float?, // where a finger has it, if one does
 ) {
-    var dragged by remember { mutableStateOf<Float?>(null) } // where the finger has it
     // glides to a new place, but stays under a finger
     val place by animateFloatAsState(
         targetValue = dragged ?: reading.rulerAt,
         animationSpec = if (dragged != null) snap() else spring(),
         label = "ruler",
     )
-    val latestMoved by rememberUpdatedState(onMoved)
-    val latestAt by rememberUpdatedState(reading.rulerAt)
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val total = constraints.maxHeight.toFloat()
-        val density = LocalDensity.current
-        val band = with(density) { reading.rulerHeight.dp.toPx() }
-        val grip = with(density) { 48.dp.toPx() }
-        val top = (place * total - band / 2).coerceIn(0f, (total - band).coerceAtLeast(0f))
+    Canvas(Modifier.fillMaxSize()) {
+        val band = reading.rulerHeight.dp.toPx()
+        val top = (place * size.height - band / 2).coerceIn(0f, (size.height - band).coerceAtLeast(0f))
+        drawRuler(
+            reading.rulerStyle, reading.color(), reading.rulerStrength, reading.rulerDim,
+            top, band,
+        )
+    }
+}
 
-        Canvas(Modifier.fillMaxSize()) {
-            drawRuler(
-                reading.rulerStyle, reading.color(), reading.rulerStrength, reading.rulerDim,
-                top, band,
-            )
-        }
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset { IntOffset(0, (top + band / 2 - grip / 2).roundToInt()) }
-                .size(width = 28.dp, height = 48.dp)
-                .pointerInput(Unit) { detectTapGestures { onSettings() } }
-                .pointerInput(total) {
-                    detectDragGestures(
-                        onDragStart = { dragged = latestAt },
-                        onDragEnd = {
-                            dragged?.let(latestMoved)
-                            dragged = null
-                        },
-                        onDragCancel = { dragged = null },
-                    ) { change, amount ->
-                        change.consume()
-                        dragged = ((dragged ?: latestAt) + amount.y / total).coerceIn(0f, 1f)
-                    }
-                },
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.DragIndicator, contentDescription = "Move the reading ruler")
+/**
+ * Lets a drag up or down that starts anywhere on the ruler move it. Taps, sideways swipes and long
+ * presses there still reach the page underneath.
+ */
+internal fun Modifier.rulerDrag(
+    reading: ReadingPreferences?, // null when there is no ruler to move
+    onDrag: (Float?) -> Unit,
+    onMoved: (Float) -> Unit,
+): Modifier = composed {
+    val latest by rememberUpdatedState(reading)
+    val latestDrag by rememberUpdatedState(onDrag)
+    val latestMoved by rememberUpdatedState(onMoved)
+    pointerInput(Unit) {
+        awaitEachGesture {
+            // looked at before the page gets it, so the drag can be taken from it
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val ruler = latest ?: return@awaitEachGesture
+            val total = size.height.toFloat()
+            val band = ruler.rulerHeight.dp.toPx()
+            val start = (ruler.rulerAt * total - band / 2)
+                .coerceIn(0f, (total - band).coerceAtLeast(0f)) + band / 2
+            // a thin ruler still needs room for a finger
+            if (abs(down.position.y - start) > maxOf(band, 48.dp.toPx()) / 2) return@awaitEachGesture
+            // the left edge stays with the brightness swipe
+            if (ruler.brightnessSwipe && down.position.x < size.width * 0.1f) return@awaitEachGesture
+
+            var at = start / total
+            var dragging = false
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) {
+                    if (dragging) change.consume()
+                    break
+                }
+                val moved = change.position - down.position
+                if (!dragging) {
+                    // two fingers, a sideways swipe or a hold are the page's
+                    val held = change.uptimeMillis - down.uptimeMillis >
+                            viewConfiguration.longPressTimeoutMillis
+                    if (event.changes.size > 1 || held) break
+                    // starts a little sooner than the page's own scrolling would
+                    if (abs(moved.y) > viewConfiguration.touchSlop * 0.7f &&
+                        abs(moved.y) > abs(moved.x)
+                    ) dragging = true
+                    else if (abs(moved.x) > viewConfiguration.touchSlop) break
+                }
+                if (dragging) {
+                    change.consume()
+                    at = ((start + moved.y) / total).coerceIn(0f, 1f)
+                    latestDrag(at)
+                }
+            }
+            if (dragging) {
+                latestMoved(at)
+                latestDrag(null)
             }
         }
     }
+}
+
+/** The ruler as it will look, in the page's own colours. */
+@Composable
+internal fun RulerPreview(
+    reading: ReadingPreferences,
+    pageColor: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    RulerPicture(
+        reading, reading.rulerStyle, pageColor, textColor, 1f,
+        modifier
+            .fillMaxWidth()
+            .height(140.dp)
+            .semantics { contentDescription = "Preview of the ruler" },
+    )
 }
 
 // a few lines of make-believe text with the ruler over the middle one
@@ -221,53 +260,135 @@ private fun RulerPicture(
     }
 }
 
-/** Everything about the ruler, shown under its switch. */
+/** The ruler's page: how it looks at a glance, its size and taps, and the way to its colours. */
 @Composable
 internal fun RulerSettings(
     reading: ReadingPreferences,
     onChange: (ReadingPreferences) -> Unit,
     pageColor: Color,
     textColor: Color,
+    onLook: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // as it will look, in the page's own colours
-        RulerPicture(
-            reading, reading.rulerStyle, pageColor, textColor, 1f,
-            Modifier
-                .fillMaxWidth()
-                .height(140.dp)
-                .semantics { contentDescription = "Preview of the ruler" },
-        )
+    RowGroup("Style") {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 8.dp)
                 .selectableGroup(),
         ) {
             RulerStyle.entries.forEach { style ->
-                BouncyChip(
+                StyleTile(
+                    reading, style, pageColor, textColor,
                     selected = style == reading.rulerStyle,
-                    onClick = { onChange(reading.copy(rulerStyle = style)) },
-                    horizontalPadding = 4.dp,
-                    minHeight = 72.dp,
                     modifier = Modifier.weight(1f),
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(vertical = 6.dp),
-                    ) {
-                        RulerPicture(
-                            reading, style, pageColor, textColor, 0.4f,
-                            Modifier
-                                .fillMaxWidth()
-                                .height(44.dp),
-                        )
-                        Text(style.label, style = MaterialTheme.typography.labelMedium)
-                    }
-                }
+                ) { onChange(reading.copy(rulerStyle = style)) }
             }
         }
+    }
+
+    RowGroup("Size and taps") {
+        fun height(value: Int) = onChange(reading.copy(rulerHeight = value.coerceIn(20, 200)))
+        Stepper(
+            Icons.Default.Height, "Height", "${reading.rulerHeight}",
+            reading.rulerHeight.toDouble(),
+            onDecrease = { height(reading.rulerHeight - 4) },
+            onIncrease = { height(reading.rulerHeight + 4) },
+            onReset = { height(ReadingPreferences().rulerHeight) },
+        )
+        MenuRow("Tapping the ruler", RulerTap.entries, reading.rulerTap, { it.label }) {
+            onChange(reading.copy(rulerTap = it))
+        }
+        if (reading.rulerTap != RulerTap.NONE) {
+            Text(
+                text = "Tap its upper half to go back, its lower half to go on.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.cardInset(),
+            )
+        }
+    }
+
+    RowGroup {
+        ActionRow(
+            "Colour and shading", icon = null,
+            detail = rulerColorNames.getOrElse(reading.rulerColor) { "Your own colour" },
+            trailing = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            onClick = onLook,
+        )
+    }
+}
+
+// a small picture of one style; the ring round the chosen one follows the picture's own curve
+@Composable
+private fun StyleTile(
+    reading: ReadingPreferences,
+    style: RulerStyle,
+    pageColor: Color,
+    textColor: Color,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
+        label = "scale",
+    )
+    val colors = MaterialTheme.colorScheme
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .selectable(
+                selected = selected,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+            .padding(horizontal = 2.dp),
+    ) {
+        // the picture's corner, 12, plus the 4 between them
+        Box(
+            Modifier
+                .border(
+                    if (selected) 2.5.dp else 1.dp,
+                    if (selected) colors.primary else colors.outlineVariant,
+                    RoundedCornerShape(16.dp),
+                )
+                .padding(4.dp)
+        ) {
+            RulerPicture(
+                reading, style, pageColor, textColor, 0.4f,
+                Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            )
+        }
+        Text(
+            text = style.label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else null,
+            maxLines = 1,
+        )
+    }
+}
+
+/** The ruler's colour, and how strongly it and the dimming show. */
+@Composable
+internal fun RulerLook(
+    reading: ReadingPreferences,
+    onChange: (ReadingPreferences) -> Unit,
+    pageColor: Color,
+) {
+    val defaults = ReadingPreferences()
+    RowGroup("Colour") {
         Swatches(
             colors = rulerColors,
             names = rulerColorNames,
@@ -277,19 +398,18 @@ internal fun RulerSettings(
             onSelected = { onChange(reading.copy(rulerColor = it)) },
         )
         AnimatedVisibility(visible = reading.rulerColor == rulerColors.size) {
-            ColorPicker(reading.rulerCustomColor) { onChange(reading.copy(rulerCustomColor = it)) }
+            ColorPicker(reading.rulerCustomColor) {
+                onChange(reading.copy(rulerCustomColor = it))
+            }
         }
+    }
 
-        val defaults = ReadingPreferences()
-        fun height(value: Int) = onChange(reading.copy(rulerHeight = value.coerceIn(20, 200)))
-        Stepper(
-            Icons.Default.Height, "Height", "${reading.rulerHeight}",
-            reading.rulerHeight.toDouble(),
-            onDecrease = { height(reading.rulerHeight - 4) },
-            onIncrease = { height(reading.rulerHeight + 4) },
-            onReset = { height(defaults.rulerHeight) },
-        )
-        if (reading.rulerStyle == RulerStyle.TINT || reading.rulerStyle == RulerStyle.FRAME) {
+    val hasStrength =
+        reading.rulerStyle == RulerStyle.TINT || reading.rulerStyle == RulerStyle.FRAME
+    val hasDim = reading.rulerStyle != RulerStyle.LINE
+    if (!hasStrength && !hasDim) return
+    RowGroup("Shading") {
+        if (hasStrength) {
             fun strength(value: Int) =
                 onChange(reading.copy(rulerStrength = value.coerceIn(10, 100)))
             Stepper(
@@ -300,7 +420,7 @@ internal fun RulerSettings(
                 onReset = { strength(defaults.rulerStrength) },
             )
         }
-        if (reading.rulerStyle != RulerStyle.LINE) {
+        if (hasDim) {
             fun dim(value: Int) = onChange(reading.copy(rulerDim = value.coerceIn(0, 80)))
             Stepper(
                 Icons.Default.BrightnessMedium, "Dim the rest", "${reading.rulerDim}%",
@@ -308,16 +428,6 @@ internal fun RulerSettings(
                 onDecrease = { dim(reading.rulerDim - 10) },
                 onIncrease = { dim(reading.rulerDim + 10) },
                 onReset = { dim(defaults.rulerDim) },
-            )
-        }
-        MenuRow("Tapping the ruler", RulerTap.entries, reading.rulerTap, { it.label }) {
-            onChange(reading.copy(rulerTap = it))
-        }
-        if (reading.rulerTap != RulerTap.NONE) {
-            Text(
-                text = "Tap its upper half to go back, its lower half to go on.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

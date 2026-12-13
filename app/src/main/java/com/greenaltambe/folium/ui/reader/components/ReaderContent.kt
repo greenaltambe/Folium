@@ -12,7 +12,6 @@ import com.greenaltambe.folium.data.preferences.ReadingPreferences
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.greenaltambe.folium.data.dictionary.cleanWord
 import com.greenaltambe.folium.FoliumApplication
-import android.content.Intent
 import com.greenaltambe.folium.MainActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.animation.core.tween
@@ -175,8 +174,6 @@ fun ReaderContent(
     var showToc by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) } // settings that are not about the text
-    var rulerSettings by remember { mutableStateOf(false) } // they were opened from the ruler
-    LaunchedEffect(showMore) { if (!showMore) rulerSettings = false }
     var sentText by remember { mutableStateOf("") }
     var showSend by remember { mutableStateOf(false) } // the text is kept while it closes
     fun send(text: String) {
@@ -215,6 +212,8 @@ fun ReaderContent(
     var imageUrl by remember { mutableStateOf<String?>(null) }
     var showImage by remember { mutableStateOf(false) } // the url is kept while it closes
     var draft by remember { mutableStateOf<ThemeDraft?>(null) } // the theme being edited, if any
+    // back from the editor, appearance shows the mode whose theme was being made
+    var editedSlot by remember { mutableStateOf<Boolean?>(null) }
 
     // while editing, the page and the bars show the draft instead of the saved theme
     val shownPreferences = draft?.let {
@@ -232,6 +231,7 @@ fun ReaderContent(
 
     var aid by remember { mutableStateOf<Aid?>(null) } // reading aloud, or scrolling by itself
     var resting by remember { mutableStateOf(false) } // the break screen is up
+    var takingBreak by remember { mutableStateOf(false) } // one asked for, not reminded of
     fun toggleAid(wanted: Aid) {
         if (wanted == Aid.SCROLL && preferences.paged) {
             Toast.makeText(context, "Auto scroll works in Scroll mode", Toast.LENGTH_SHORT).show()
@@ -544,6 +544,25 @@ fun ReaderContent(
                         TapAction.NEXT_CHAPTER -> if (hasNextChapter) onNextButtonClicked()
                         TapAction.AUTO_SCROLL -> toggleAid(Aid.SCROLL)
                         TapAction.READ_ALOUD -> toggleAid(Aid.SPEAK)
+                        TapAction.READING_RULER ->
+                            onReadingChanged(reading.copy(ruler = !reading.ruler))
+
+                        TapAction.STATUS_BAR ->
+                            onStatusBarChanged(statusBar.copy(enabled = !statusBar.enabled))
+
+                        TapAction.PAGES_MODE ->
+                            onLayoutChanged(preferences.copy(paged = !preferences.paged))
+
+                        TapAction.TEXT_BIGGER -> onIncreaseFontClicked()
+                        TapAction.TEXT_SMALLER -> onDecreaseFontClicked()
+                        TapAction.KEEP_AWAKE -> {
+                            onReadingChanged(reading.copy(keepAwake = !reading.keepAwake))
+                            // nothing on the page shows this one, so it is said
+                            val now = if (reading.keepAwake) "Screen can sleep" else "Screen stays on"
+                            Toast.makeText(context, now, Toast.LENGTH_SHORT).show()
+                        }
+
+                        TapAction.TAKE_BREAK -> takingBreak = true
                         TapAction.NONE -> Unit
                     }
                 }
@@ -553,7 +572,7 @@ fun ReaderContent(
                     val action = if (up) taps.volumeUp else taps.volumeDown
                     val covered = showToc || showSaved || showSearch || showSettings || showMore ||
                             showFootnote || showHighlight || showImage || editingTaps || showDictionary || showSend ||
-                            resting || draft != null
+                            resting || takingBreak || draft != null
                     // while the voice is reading, the keys are for how loud it is
                     if (action == TapAction.NONE || covered || aid == Aid.SPEAK) false
                     else {
@@ -603,92 +622,97 @@ fun ReaderContent(
                         } else null
                 }
 
-                // taps in the margins around the page count too
+                var rulerDragged by remember { mutableStateOf<Float?>(null) }
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .pointerInput(pageState) {
-                            detectTapGestures {
-                                pageState.tapAt?.invoke(it.x / size.width, it.y / size.height)
+                        .rulerDrag(
+                            // swipes belong to the voice while it reads
+                            reading.takeIf { it.ruler && aid != Aid.SPEAK },
+                            onDrag = { rulerDragged = it },
+                            onMoved = { onReadingChanged(reading.copy(rulerAt = it)) },
+                        )
+                ) {
+                    // taps in the margins around the page count too
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .pointerInput(pageState) {
+                                detectTapGestures {
+                                    pageState.tapAt?.invoke(it.x / size.width, it.y / size.height)
+                                }
                             }
-                        }
-                )
-
-                key(bookSession) {
-                    EpubWebView(
-                        assetLoader = assessLoader,
-                        highlights = highlights.filter { it.chapterIndex == chapterIndex },
-                        highlightColors = highlightColors,
-                        onHighlightSelection = { start, end, text, lower ->
-                            // the new highlight opens, to pick its colour or add a note
-                            onAddHighlight(chapterIndex, start, end, text) { openHighlight(it, lower) }
-                        },
-                        onHighlightTapped = ::openHighlight,
-                        defineOnLongPress = defineOnLongPress,
-                        brightnessSwipe = reading.brightnessSwipe,
-                        onBrightnessSwipe = { swipeBrightness(it) },
-                        onBrightnessSwipeEnd = {
-                            swiped?.let { onReadingChanged(reading.copy(brightness = it)) }
-                        },
-                        onWordPicked = {
-                            definedWord = it
-                            showDictionary = true
-                            showSettings = false
-                            showMore = false
-                            showSaved = false
-                            showSearch = false
-                            showToc = false
-                        },
-                        onImageTapped = {
-                            imageUrl = it
-                            showImage = true
-                        },
-                        bridgeState = pageState,
-                        chromeShown = showChrome,
-                        onPositionChanged = { position = it },
-                        chapterUrl = chapterUrl,
-                        chapterIndex = chapterIndex,
-                        pendingFragment = pendingFragment,
-                        pendingSearch = pendingSearch,
-                        initialProgress = initialProgress,
-                        navigationId = navigationId,
-                        onInternalLinkClicked = { href, fragment -> followLink(href, fragment) },
-                        onSaveProgress = onSaveProgress,
-                        onFootnote = {
-                            footnote = it
-                            showFootnote = true
-                            showSaved = false
-                            showSearch = false
-                            showToc = false
-                            showSettings = false
-                            showMore = false
-                        },
-                        preferences = shownPreferences,
-                        languageTag = bookSession.languageTag.orEmpty(),
-                        onToggleChrome = {
-                            // tapping the page does nothing while the theme editor is open
-                            if (draft == null) showChrome = !showChrome
-                        },
-                        taps = taps,
-                        onTapAction = { runAction(it) },
-                        hasNextChapter = hasNextChapter,
-                        hasPreviousChapter = hasPrevChapter,
-                        onPreviousChapter = onPrevButtonClicked,
-                        onNextChapter = onNextButtonClicked,
-                        modifier = pageModifier
                     )
+
+                    key(bookSession) {
+                        EpubWebView(
+                            assetLoader = assessLoader,
+                            highlights = highlights.filter { it.chapterIndex == chapterIndex },
+                            highlightColors = highlightColors,
+                            onHighlightSelection = { start, end, text, lower ->
+                                // the new highlight opens, to pick its colour or add a note
+                                onAddHighlight(chapterIndex, start, end, text) { openHighlight(it, lower) }
+                            },
+                            onHighlightTapped = ::openHighlight,
+                            defineOnLongPress = defineOnLongPress,
+                            brightnessSwipe = reading.brightnessSwipe,
+                            onBrightnessSwipe = { swipeBrightness(it) },
+                            onBrightnessSwipeEnd = {
+                                swiped?.let { onReadingChanged(reading.copy(brightness = it)) }
+                            },
+                            onWordPicked = {
+                                definedWord = it
+                                showDictionary = true
+                                showSettings = false
+                                showMore = false
+                                showSaved = false
+                                showSearch = false
+                                showToc = false
+                            },
+                            onImageTapped = {
+                                imageUrl = it
+                                showImage = true
+                            },
+                            bridgeState = pageState,
+                            chromeShown = showChrome,
+                            onPositionChanged = { position = it },
+                            chapterUrl = chapterUrl,
+                            chapterIndex = chapterIndex,
+                            pendingFragment = pendingFragment,
+                            pendingSearch = pendingSearch,
+                            initialProgress = initialProgress,
+                            navigationId = navigationId,
+                            onInternalLinkClicked = { href, fragment -> followLink(href, fragment) },
+                            onSaveProgress = onSaveProgress,
+                            onFootnote = {
+                                footnote = it
+                                showFootnote = true
+                                showSaved = false
+                                showSearch = false
+                                showToc = false
+                                showSettings = false
+                                showMore = false
+                            },
+                            preferences = shownPreferences,
+                            languageTag = bookSession.languageTag.orEmpty(),
+                            onToggleChrome = {
+                                // tapping the page does nothing while the theme editor is open
+                                if (draft == null) showChrome = !showChrome
+                            },
+                            taps = taps,
+                            onTapAction = { runAction(it) },
+                            hasNextChapter = hasNextChapter,
+                            hasPreviousChapter = hasPrevChapter,
+                            onPreviousChapter = onPrevButtonClicked,
+                            onNextChapter = onNextButtonClicked,
+                            modifier = pageModifier
+                        )
+                    }
                 }
 
                 // over the page but under everything that opens above it
                 if (reading.ruler) {
-                    ReadingRuler(
-                        reading,
-                        onMoved = { onReadingChanged(reading.copy(rulerAt = it)) },
-                        onSettings = {
-                            rulerSettings = true
-                            showMore = true
-                        },
-                    )
+                    ReadingRuler(reading, rulerDragged)
                 }
 
                 if (statusBar.enabled) {
@@ -831,11 +855,7 @@ fun ReaderContent(
                     paged = preferences.paged,
                     onReadAloud = { toggleAid(Aid.SPEAK) },
                     onAutoScroll = { toggleAid(Aid.SCROLL) },
-                    openOnReading = rulerSettings,
-                    onDismiss = {
-                        showMore = false
-                        rulerSettings = false
-                    },
+                    onDismiss = { showMore = false },
                 )
 
                 // a sheet or the like is in front of the page
@@ -862,7 +882,7 @@ fun ReaderContent(
                         onPreviousChapter = { onChapterSkip(chapterIndex - 1) },
                         onNextChapter = onNextButtonClicked,
                         showControls = controls,
-                        waiting = resting,
+                        waiting = resting || takingBreak,
                         buttonLift = if (statusBar.atTop) 0.dp else statusRoom,
                         onClose = { aid = null },
                     )
@@ -872,7 +892,7 @@ fun ReaderContent(
                         chapterIndex = chapterIndex,
                         speed = reading.scrollSpeed,
                         onSpeed = { onReadingChanged(reading.copy(scrollSpeed = it)) },
-                        waiting = !controls || resting,
+                        waiting = !controls || resting || takingBreak,
                         hasNextChapter = hasNextChapter,
                         onNextChapter = onNextButtonClicked,
                         showControls = controls,
@@ -881,6 +901,15 @@ fun ReaderContent(
                     )
 
                     null -> Unit
+                }
+
+                if (takingBreak) {
+                    BreakScreen(
+                        readFor = null,
+                        seconds = reading.breakSeconds,
+                        onSnooze = null,
+                        onDone = { takingBreak = false },
+                    )
                 }
 
                 if (reading.breakReminder) {
@@ -1042,7 +1071,7 @@ fun ReaderContent(
                     visible = showSettings,
                     preferences = preferences,
                     themes = themes,
-                    useDarkSlot = useDarkTheme,
+                    useDarkSlot = editedSlot ?: useDarkTheme,
                     onDecreaseFontClicked = onDecreaseFontClicked,
                     onIncreaseFontClicked = onIncreaseFontClicked,
                     onFontFamilySelected = onFontFamilySelected,
@@ -1064,11 +1093,15 @@ fun ReaderContent(
                             text = base.textColor!!,
                             forDark = forDark,
                         )
+                        editedSlot = forDark
                         showSettings = false
                         showMore = false
                     },
                     onLayoutChanged = onLayoutChanged,
-                    onDismiss = { showSettings = false },
+                    onDismiss = {
+                        showSettings = false
+                        editedSlot = null
+                    },
                 )
 
                 // the pill glides up and down with the toolbar, bouncing only on the way up like it does
@@ -1196,38 +1229,43 @@ fun ReaderContent(
                             )
                         }
                         ReaderScreenBottomBar(
-                            // only one popup at a time
-                            onChaptersClicked = {
-                                showToc = !showToc
+                            actions = reading.toolbar,
+                            isOn = { action ->
+                                when (action) {
+                                    TapAction.CONTENTS -> showToc
+                                    TapAction.SAVED -> showSaved
+                                    TapAction.SEARCH -> showSearch
+                                    TapAction.APPEARANCE -> showSettings
+                                    TapAction.BOOKMARK -> bookmarksHere.isNotEmpty()
+                                    TapAction.READ_ALOUD -> aid == Aid.SPEAK
+                                    TapAction.AUTO_SCROLL -> aid == Aid.SCROLL
+                                    TapAction.READING_RULER -> reading.ruler
+                                    TapAction.STATUS_BAR -> statusBar.enabled
+                                    TapAction.PAGES_MODE -> preferences.paged
+                                    TapAction.KEEP_AWAKE -> reading.keepAwake
+                                    else -> false
+                                }
+                            },
+                            // only one popup at a time: a second press closes it again
+                            onAction = { action ->
+                                val wasToc = showToc
+                                val wasSaved = showSaved
+                                val wasSearch = showSearch
+                                val wasSettings = showSettings
+                                showToc = false
                                 showSaved = false
                                 showSearch = false
                                 showSettings = false
                                 showMore = false
+                                val closing = when (action) {
+                                    TapAction.CONTENTS -> wasToc
+                                    TapAction.SAVED -> wasSaved
+                                    TapAction.SEARCH -> wasSearch
+                                    TapAction.APPEARANCE -> wasSettings
+                                    else -> false
+                                }
+                                if (!closing) runAction(action)
                             },
-                            isChaptersOpen = showToc,
-                            onSavedClicked = {
-                                showSaved = !showSaved
-                                showToc = false
-                                showSearch = false
-                                showSettings = false
-                                showMore = false
-                            },
-                            isSavedOpen = showSaved,
-                            onSearchClicked = {
-                                showSearch = !showSearch
-                                showSaved = false
-                                showToc = false
-                                showSettings = false
-                                showMore = false
-                            },
-                            isSearchOpen = showSearch,
-                            onSettingsClicked = {
-                                showSettings = !showSettings
-                                showSaved = false
-                                showSearch = false
-                                showToc = false
-                            },
-                            isSettingsOpen = showSettings,
                             onMoreClicked = {
                                 showMore = !showMore
                                 showSettings = false
@@ -1261,10 +1299,16 @@ fun ReaderContent(
                             // taps on the panel while it is leaving are ignored
                             onDraftChange = { if (draft != null) draft = it },
                             onSave = {
-                                if (draft != null) onThemeSaved(current)
+                                if (draft != null) {
+                                    onThemeSaved(current)
+                                    showSettings = true
+                                }
                                 draft = null
                             },
-                            onCancel = { draft = null },
+                            onCancel = {
+                                if (draft != null) showSettings = true
+                                draft = null
+                            },
                         )
                     }
                 }

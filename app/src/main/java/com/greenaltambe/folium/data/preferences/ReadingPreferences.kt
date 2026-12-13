@@ -12,13 +12,42 @@ enum class RulerStyle(val label: String) {
 
 /** What tapping the ruler does: its upper half goes back, its lower half on. */
 enum class RulerTap(val label: String) {
-    NONE("Nothing special"),
+    NONE("Same as the page"),
     RULER("Moves the ruler"),
     PAGE("Moves the text"),
 }
 
 /** Helps for reading that neither restyle the text nor belong to a tap or the status bar. */
+/** What can be put on the bottom bar, under the headings they are offered in. */
+val toolbarGroups = listOf(
+    "Open" to listOf(
+        TapAction.CONTENTS, TapAction.SAVED, TapAction.SEARCH, TapAction.APPEARANCE,
+        TapAction.LIBRARY,
+    ),
+    "Move" to listOf(
+        TapAction.PREVIOUS_PAGE, TapAction.NEXT_PAGE,
+        TapAction.PREVIOUS_CHAPTER, TapAction.NEXT_CHAPTER,
+    ),
+    "Reading aids" to listOf(
+        TapAction.READ_ALOUD, TapAction.AUTO_SCROLL, TapAction.READING_RULER,
+        TapAction.BOOKMARK, TapAction.TAKE_BREAK,
+    ),
+    "Text and screen" to listOf(
+        TapAction.TEXT_BIGGER, TapAction.TEXT_SMALLER, TapAction.DAY_NIGHT,
+        TapAction.PAGES_MODE, TapAction.STATUS_BAR, TapAction.KEEP_AWAKE,
+    ),
+)
+
+val toolbarChoices = toolbarGroups.flatMap { it.second }
+
+/** Five on the bar in all: four chosen, and settings. */
+const val TOOLBAR_MOST = 4
+
 data class ReadingPreferences(
+    // left to right
+    val toolbar: List<TapAction> = listOf(
+        TapAction.CONTENTS, TapAction.SAVED, TapAction.SEARCH, TapAction.APPEARANCE,
+    ),
     val keepAwake: Boolean = true,
     val brightnessSwipe: Boolean = false, // up and down along the left edge
     val brightness: Float = PHONE_BRIGHTNESS, // 0.01 to 1 while reading
@@ -39,6 +68,7 @@ data class ReadingPreferences(
     val speechPitch: Float = 1f,
 ) {
     fun toJson(): String = JSONObject().apply {
+        put("toolbar", toolbar.joinToString(",") { it.name })
         put("keepAwake", keepAwake)
         put("brightnessSwipe", brightnessSwipe)
         put("brightness", brightness.toDouble())
@@ -68,7 +98,13 @@ data class ReadingPreferences(
             val json = text?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return defaults
             fun float(key: String, fallback: Float) =
                 json.optDouble(key, fallback.toDouble()).toFloat()
+            // an empty one is a choice too: settings alone
+            val toolbar = if (!json.has("toolbar")) defaults.toolbar
+            else json.optString("toolbar").split(",")
+                .mapNotNull { name -> toolbarChoices.firstOrNull { it.name == name } }
+                .distinct().take(TOOLBAR_MOST)
             return ReadingPreferences(
+                toolbar = toolbar,
                 keepAwake = json.optBoolean("keepAwake", defaults.keepAwake),
                 brightnessSwipe = json.optBoolean("brightnessSwipe", defaults.brightnessSwipe),
                 brightness = float("brightness", defaults.brightness),

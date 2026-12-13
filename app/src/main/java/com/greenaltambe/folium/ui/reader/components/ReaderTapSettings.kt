@@ -1,5 +1,15 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.Coffee
+import androidx.compose.material.icons.filled.TextDecrease
+import androidx.compose.material.icons.filled.TextIncrease
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -65,6 +75,13 @@ internal fun tapIcon(action: TapAction): ImageVector = when (action) {
     TapAction.LIBRARY -> Icons.Default.Home
     TapAction.AUTO_SCROLL -> Icons.Default.KeyboardDoubleArrowDown
     TapAction.READ_ALOUD -> Icons.Default.RecordVoiceOver
+    TapAction.READING_RULER -> Icons.Default.Straighten
+    TapAction.STATUS_BAR -> Icons.Default.Info
+    TapAction.PAGES_MODE -> Icons.Default.AutoStories
+    TapAction.TEXT_BIGGER -> Icons.Default.TextIncrease
+    TapAction.TEXT_SMALLER -> Icons.Default.TextDecrease
+    TapAction.KEEP_AWAKE -> Icons.Default.Coffee
+    TapAction.TAKE_BREAK -> Icons.Default.SelfImprovement
     TapAction.NONE -> Icons.Default.Block
 }
 
@@ -77,45 +94,78 @@ internal fun TapSettings(
 ) {
     ScreenPicture(taps, onEditOnPage)
 
-    Text(
-        text = TapLayout.entries.firstOrNull { it.zones == taps.zones }?.label ?: "Your own layout",
-        style = MaterialTheme.typography.titleSmall,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Row(
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier.fillMaxWidth(),
+    if (TapLayout.entries.none { it.zones == taps.zones }) {
+        Text(
+            text = "Using your own layout",
+            style = MaterialTheme.typography.titleSmall,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    // four to a line, each with its name, so none is told apart by colour alone
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup(),
     ) {
-        TapLayout.entries.forEach { layout ->
-            LayoutPicture(layout, used = taps.zones == layout.zones) {
-                onChange(taps.copy(zones = layout.zones))
+        TapLayout.entries.chunked(4).forEach { layouts ->
+            Row(Modifier.fillMaxWidth()) {
+                layouts.forEach { layout ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        LayoutPicture(
+                            layout, used = taps.zones == layout.zones, DpSize(48.dp, 68.dp),
+                        ) {
+                            onChange(taps.copy(zones = layout.zones))
+                        }
+                        Text(
+                            text = layout.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center,
+                            // the picture already says it to a screen reader
+                            modifier = Modifier.clearAndSetSemantics {},
+                        )
+                    }
+                }
             }
         }
     }
 
-    SwitchRow("Bookmark in the top corner", taps.corner) { onChange(taps.copy(corner = it)) }
-    SwitchRow("Use in Scroll mode too", taps.inScroll) { onChange(taps.copy(inScroll = it)) }
+    RowGroup {
+        SwitchRow("Tap top corner to bookmark", taps.corner) { onChange(taps.copy(corner = it)) }
+        SwitchRow("Use these taps when scrolling", taps.inScroll) { onChange(taps.copy(inScroll = it)) }
+    }
 
-    SettingsGroup("Volume keys", Icons.AutoMirrored.Filled.VolumeUp) {
-        // "nothing" for a volume key means it keeps its usual job
-        val name = { action: TapAction ->
-            if (action == TapAction.NONE) "Change volume" else action.label
-        }
-        MenuRow("Volume up", TapAction.entries, taps.volumeUp, name) {
+    ResetButton("Reset screen taps") {
+        onChange(TapPreferences(volumeUp = taps.volumeUp, volumeDown = taps.volumeDown))
+    }
+}
+
+// "nothing" leaves the key changing the volume, so it is drawn as that
+private fun keyIcon(action: TapAction) =
+    if (action == TapAction.NONE) Icons.AutoMirrored.Filled.VolumeUp else tapIcon(action)
+
+@Composable
+internal fun VolumeKeySettings(taps: TapPreferences, onChange: (TapPreferences) -> Unit) {
+    // "nothing" for a volume key means it keeps its usual job
+    val name = { action: TapAction ->
+        if (action == TapAction.NONE) "Change volume" else action.label
+    }
+    RowGroup {
+        MenuRow("Volume up", TapAction.entries, taps.volumeUp, name, icon = ::keyIcon) {
             onChange(taps.copy(volumeUp = it))
         }
-        MenuRow("Volume down", TapAction.entries, taps.volumeDown, name) {
+        MenuRow("Volume down", TapAction.entries, taps.volumeDown, name, icon = ::keyIcon) {
             onChange(taps.copy(volumeDown = it))
         }
     }
-
-    TextButton(
-        onClick = { onChange(TapPreferences()) },
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Icon(Icons.Default.RestartAlt, contentDescription = null)
-        Text("Reset controls", modifier = Modifier.padding(start = 8.dp))
+    ResetButton("Reset volume keys") {
+        val defaults = TapPreferences()
+        onChange(taps.copy(volumeUp = defaults.volumeUp, volumeDown = defaults.volumeDown))
     }
 }
 
@@ -131,7 +181,7 @@ private fun ScreenPicture(taps: TapPreferences, onClick: () -> Unit) {
     ) {
         Box(
             modifier = Modifier
-                .size(180.dp, 300.dp)
+                .size(150.dp, 230.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .border(1.dp, colors.outlineVariant, RoundedCornerShape(20.dp))
                 .clickable(onClickLabel = "Change on the full screen", onClick = onClick),

@@ -152,14 +152,8 @@ fun ReaderScreen(
                 onThemeSelected = { dark, id -> viewModel.setSlotTheme(dark, id) },
                 onThemeDeleted = { viewModel.deleteTheme(it) },
                 onThemeSaved = { draft ->
-                    // if the other slot is showing, switch to this theme's mode so it can be seen
-                    val showMode = when {
-                        draft.forDark == useDarkSlot -> null
-                        draft.forDark -> ThemeMode.DARK
-                        else -> ThemeMode.LIGHT
-                    }
                     viewModel.saveTheme(
-                        draft.id, draft.name, draft.background, draft.text, draft.forDark, showMode
+                        draft.id, draft.name, draft.background, draft.text, draft.forDark
                     )
                 },
                 onLayoutChanged = { viewModel.setLayout(it) },

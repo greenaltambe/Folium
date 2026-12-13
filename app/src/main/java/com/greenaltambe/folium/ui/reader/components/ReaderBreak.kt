@@ -74,12 +74,12 @@ internal fun breakLength(seconds: Int): String = listOfNotNull(
 /**
  * The break itself: a ring that empties as the time runs out, with something to do meanwhile.
  *
- * @param readFor minutes read before it
+ * @param readFor minutes read before it, or null for a break that was asked for
  * @param onSnooze null when there is nothing to put off, as in the preview
  */
 @Composable
 internal fun BreakScreen(
-    readFor: Int,
+    readFor: Int?,
     seconds: Int,
     onSnooze: (() -> Unit)?,
     onDone: () -> Unit,
@@ -127,12 +127,14 @@ internal fun BreakScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
-                Text(
-                    text = "You've been reading for $readFor minutes",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
+                if (readFor != null) {
+                    Text(
+                        text = "You've been reading for $readFor minutes",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 CountdownRing(
                     left = 1f - passed.toFloat() / total,
                     secondsLeft = ((total - passed + 999) / 1000).toInt(),

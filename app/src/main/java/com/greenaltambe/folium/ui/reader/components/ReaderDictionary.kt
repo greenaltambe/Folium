@@ -1,5 +1,18 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.activity.compose.BackHandler
 import com.greenaltambe.folium.data.dictionary.cleanWord
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.text.input.ImeAction
@@ -11,7 +24,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.gestures.detectTapGestures
 import android.net.ConnectivityManager
 import androidx.compose.ui.zIndex
@@ -33,7 +45,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.Check
 import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.Role
@@ -226,6 +237,8 @@ internal fun ReaderDictionaryPopup(
         },
     ) {
         var managing by remember(word) { mutableStateOf(false) }
+        var adding by remember(word) { mutableStateOf(false) }
+        BackHandler(enabled = managing) { if (adding) adding = false else managing = false }
         var scale by remember { mutableFloatStateOf(repository.textScale) }
         fun resize(by: Float) {
             scale = (scale + by).coerceIn(0.85f, 1.9f)
@@ -240,11 +253,14 @@ internal fun ReaderDictionaryPopup(
                 .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
         ) {
             if (managing) {
-                TextButton(onClick = { managing = false }) {
+                TextButton(onClick = { if (adding) adding = false else managing = false }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    Text("Back to the meaning", Modifier.padding(start = 8.dp))
+                    Text(
+                        if (adding) "Your dictionaries" else "Back to the meaning",
+                        Modifier.padding(start = 8.dp),
+                    )
                 }
-                DictionarySettings()
+                DictionarySettings(adding, onAdd = { adding = true })
                 return@Column
             }
 
@@ -472,7 +488,7 @@ private fun LinkRow(label: String, icon: ImageVector, onClick: () -> Unit) {
 @Composable
 internal fun ActionRow(
     title: String,
-    icon: ImageVector,
+    icon: ImageVector?,
     detail: String? = null,
     trailing: ImageVector? = null,
     action: String? = null, // said by a screen reader: "double tap to …"
@@ -487,7 +503,9 @@ internal fun ActionRow(
             clickable(it, indication, enabled, onClickLabel = action, role = Role.Button, onClick = onClick)
         },
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (detail != null) {
@@ -540,142 +558,44 @@ private fun sourcesInOrder(
     return all.sortedBy { order.indexOf(it.key).takeIf { at -> at >= 0 } ?: Int.MAX_VALUE }
 }
 
-// which card comes first in the popup, moved a step at a time
+/** Adding and removing offline dictionaries, and switching the online ones. */
 @Composable
-private fun DictionaryOrder(repository: DictionaryRepository) {
-    val installed by repository.installed.collectAsStateWithLifecycle()
-    val online by repository.online.collectAsStateWithLifecycle()
-    val order by repository.order.collectAsStateWithLifecycle()
-    val hidden by repository.hidden.collectAsStateWithLifecycle()
-    val sources = sourcesInOrder(installed.filter { it.id !in hidden }, online, order)
-    if (sources.size < 2) return
-
-    val latestSources by rememberUpdatedState(sources)
-    fun move(from: Int, to: Int) {
-        val keys = latestSources.map { it.key }.toMutableList()
-        keys.add(to, keys.removeAt(from))
-        repository.setOrder(keys)
-    }
-
-    // the row in hand follows the finger, and the rows it passes step out of its way
-    var held by remember { mutableStateOf<String?>(null) }
-    var moved by remember { mutableFloatStateOf(0f) } // how far the finger has taken it
-    var step by remember { mutableFloatStateOf(0f) } // from one row to the next
-    val gap = with(LocalDensity.current) { 8.dp.toPx() } // what SettingsGroup puts between rows
-    val from = sources.indexOfFirst { it.key == held }
-    val to = if (from < 0 || step == 0f) from
-    else (from + (moved / step).roundToInt()).coerceIn(sources.indices)
-    val haptics = LocalHapticFeedback.current
-    LaunchedEffect(to) {
-        if (held != null) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-    }
-
-    SettingsGroup("Order in the popup", Icons.Default.SwapVert) {
-        sources.forEachIndexed { index, source ->
-            key(source.key) {
-                val inHand = source.key == held
-                // the drag is watched from a block that outlives this pass, so it reads these
-                val latestIndex by rememberUpdatedState(index)
-                val latestTo by rememberUpdatedState(to)
-                val aside by animateFloatAsState(
-                    targetValue = when {
-                        from < 0 || inHand -> 0f
-                        index in (from + 1)..to -> -step
-                        index in to..<from -> step
-                        else -> 0f
-                    },
-                    // once dropped, the list itself has the new order: nothing left to glide
-                    animationSpec = if (held == null) snap() else spring(),
-                    label = "aside",
-                )
-                val lift by animateDpAsState(if (inHand) 8.dp else 0.dp, label = "lift")
-
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    shadowElevation = lift,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .zIndex(if (inHand) 1f else 0f)
-                        .onSizeChanged { step = it.height + gap }
-                        .graphicsLayer {
-                            translationY = if (inHand) {
-                                // no further than the ends of the list
-                                moved.coerceIn(-latestIndex * step, (sources.lastIndex - latestIndex) * step)
-                            } else aside
-                        }
-                        // without dragging, a screen reader offers these instead
-                        .semantics(mergeDescendants = true) {
-                            customActions = listOfNotNull(
-                                CustomAccessibilityAction("Move up") {
-                                    move(index, index - 1)
-                                    true
-                                }.takeIf { index > 0 },
-                                CustomAccessibilityAction("Move down") {
-                                    move(index, index + 1)
-                                    true
-                                }.takeIf { index < sources.lastIndex },
-                            )
-                        },
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 16.dp),
-                    ) {
-                        Text(
-                            text = "${(if (inHand) to else index) + 1}. ${source.name}",
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f),
-                        )
-                        // dragging starts here only, so the sheet can still be scrolled
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(56.dp)
-                                .pointerInput(source.key, sources.size) {
-                                    detectDragGestures(
-                                        onDragStart = {
-                                            moved = 0f
-                                            held = source.key
-                                        },
-                                        onDragEnd = {
-                                            val target = latestTo
-                                            if (target >= 0 && target != latestIndex) {
-                                                move(latestIndex, target)
-                                            }
-                                            held = null
-                                        },
-                                        onDragCancel = { held = null },
-                                    ) { change, amount ->
-                                        change.consume()
-                                        moved += amount.y
-                                    }
-                                },
-                        ) {
-                            Icon(Icons.Default.DragHandle, contentDescription = "Drag to reorder")
-                        }
-                    }
-                }
-            }
-        }
+internal fun DictionarySettings(adding: Boolean, onAdd: () -> Unit) {
+    CompositionLocalProvider(LocalCardGroups provides true) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { DictionaryPages(adding, onAdd) }
     }
 }
 
-/** Adding and removing offline dictionaries, and switching the online ones. */
+/** For the settings list: which one answers first, and how many more there are. */
 @Composable
-internal fun DictionarySettings() {
+internal fun dictionarySummary(): String {
+    val repository = rememberDictionaries()
+    val installed by repository.installed.collectAsStateWithLifecycle()
+    val online by repository.online.collectAsStateWithLifecycle()
+    val hidden by repository.hidden.collectAsStateWithLifecycle()
+    val order by repository.order.collectAsStateWithLifecycle()
+    val on = sourcesInOrder(installed.filter { it.id !in hidden }, online.toList(), order)
+    return when (on.size) {
+        0 -> "None switched on"
+        1 -> on.first().name
+        else -> "${on.first().name} and ${on.size - 1} more"
+    }
+}
+
+@Composable
+private fun DictionaryPages(more: Boolean, onAdd: () -> Unit) {
     val repository = rememberDictionaries()
     val context = LocalContext.current
     val installed by repository.installed.collectAsStateWithLifecycle()
     val online by repository.online.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var adding by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
         if (it.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
-            adding = true
+            importing = true
             val added = repository.import(it)
-            adding = false
+            importing = false
             val message = if (added == 0) "No dictionary found in what you picked"
             else "Added $added"
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
@@ -700,85 +620,160 @@ internal fun DictionarySettings() {
 
     val hidden by repository.hidden.collectAsStateWithLifecycle()
     val onLongPress by repository.defineOnLongPress.collectAsStateWithLifecycle()
-    SwitchRow("Define on long press", onLongPress) { repository.setDefineOnLongPress(it) }
-
-    SettingsGroup("On this phone", Icons.AutoMirrored.Filled.MenuBook) {
-        installed.forEach { dictionary ->
-            val shown = dictionary.id !in hidden
-            BouncyRow(
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                action = {
-                    toggleable(shown, it, null, role = Role.Switch) { on ->
-                        repository.setShown(dictionary.id, on)
+    if (!more) {
+        val order by repository.order.collectAsStateWithLifecycle()
+        // every online one is listed, on or off, so a switch never makes a row vanish
+        val sources = sourcesInOrder(installed, OnlineSource.entries.toList(), order)
+        RowGroup {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp),
+            ) {
+                Text(
+                    text = "My dictionaries",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
+                )
+                // the same round, shape-changing button as the sheet's close button
+                FilledTonalIconButton(onClick = onAdd, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Default.Add, contentDescription = "Add dictionaries")
+                }
+            }
+            Text(
+                text = "Drag a handle to reorder; the top one answers first. " +
+                        "Online ones receive the word you look up.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            )
+            DragList(
+                items = sources.map { it.key to it.name },
+                onOrder = { repository.setOrder(it) },
+                detail = { itemKey ->
+                    when (OnlineSource.entries.firstOrNull { it.name == itemKey }) {
+                        null -> "On this phone, works offline"
+                        OnlineSource.WIKTIONARY -> "Online · word meanings"
+                        OnlineSource.WIKIPEDIA -> "Online · encyclopedia"
+                        OnlineSource.MERRIAM_WEBSTER -> "Online · needs your own key"
+                        OnlineSource.URBAN -> "Online · slang, often crude"
+                        OnlineSource.TRANSLATION -> "Online · into another language"
                     }
                 },
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(dictionary.name, style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = if (shown) "Shown" else "Hidden",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                handleFirst = true,
+            ) { itemKey ->
+                val dictionary = installed.firstOrNull { it.id == itemKey }
+                val source = OnlineSource.entries.firstOrNull { it.name == itemKey }
+                val name = dictionary?.name ?: source?.label.orEmpty()
+                val on = if (dictionary != null) itemKey !in hidden else source in online
+                val turn = { wanted: Boolean ->
+                    if (dictionary != null) repository.setShown(itemKey, wanted)
+                    else if (source != null) repository.setOnline(source, wanted)
                 }
-                Switch(checked = shown, onCheckedChange = null)
-                IconButton(onClick = { removing = dictionary }) {
-                    Icon(Icons.Default.Delete, contentDescription = "Remove ${dictionary.name}")
+                // the same switch as everywhere else in the settings
+                Switch(
+                    checked = on,
+                    onCheckedChange = { turn(it) },
+                    thumbContent = {
+                        AnimatedVisibility(on, enter = scaleIn(), exit = scaleOut()) {
+                            Icon(Icons.Default.Check, contentDescription = null, Modifier.size(16.dp))
+                        }
+                    },
+                    modifier = Modifier.semantics { contentDescription = "Use $name" },
+                )
+
+                var menu by remember { mutableStateOf(false) }
+                val at = sources.indexOfFirst { it.key == itemKey }
+                fun moveTo(to: Int) {
+                    val keys = sources.map { it.key }.toMutableList()
+                    keys.add(to, keys.removeAt(at))
+                    repository.setOrder(keys)
+                }
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(
+                            Icons.Default.MoreVert,
+                            contentDescription = "More for $name",
+                            tint = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        @Composable
+                        fun item(label: String, action: () -> Unit) = DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                menu = false
+                                action()
+                            },
+                        )
+                        item(if (on) "Turn off" else "Turn on") { turn(!on) }
+                        if (at > 0) item("Move up") { moveTo(at - 1) }
+                        if (at < sources.lastIndex) item("Move down") { moveTo(at + 1) }
+                        if (dictionary != null) item("Remove…") { removing = dictionary }
+                    }
                 }
             }
         }
-        ActionRow(
-            title = if (adding) "Adding…" else "Add from a file",
-            icon = Icons.Default.Add,
-            detail = "A StarDict archive, or its files picked together",
-            enabled = !adding,
-        ) { picker.launch(arrayOf("*/*")) }
-    }
 
-    DictionaryOrder(repository)
-
-    FreeDictionaries(repository)
-
-    SettingsGroup("Online", Icons.Default.Language) {
-        OnlineSource.entries.forEach { source ->
-            SwitchRow(source.label, source in online) { repository.setOnline(source, it) }
-        }
+        // what the ones that are on still need to know
         if (OnlineSource.TRANSLATION in online) {
             var target by remember { mutableStateOf(repository.translateTo) }
-            MenuRow(
-                label = "Translate into",
-                options = (translationLanguages + target).distinct(),
-                selected = target,
-                name = { Locale(it).getDisplayLanguage(Locale.ENGLISH) },
-            ) {
-                target = it
-                repository.translateTo = it
+            RowGroup {
+                MenuRow(
+                    label = "Translate into",
+                    options = (translationLanguages + target).distinct(),
+                    selected = target,
+                    name = { Locale(it).getDisplayLanguage(Locale.ENGLISH) },
+                ) {
+                    target = it
+                    repository.translateTo = it
+                }
             }
         }
         if (OnlineSource.MERRIAM_WEBSTER in online) {
             var key by remember { mutableStateOf(repository.merriamKey) }
-            OutlinedTextField(
-                value = key,
-                onValueChange = {
-                    key = it
-                    repository.merriamKey = it
-                },
-                label = { Text("Merriam-Webster key") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-                text = "Free for personal use: register at dictionaryapi.com and ask for the " +
-                        "Collegiate Dictionary.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            RowGroup {
+                OutlinedTextField(
+                    value = key,
+                    onValueChange = {
+                        key = it
+                        repository.merriamKey = it
+                    },
+                    label = { Text("Merriam-Webster key") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .cardInset(),
+                )
+                Text(
+                    text = "Free for personal use: register at dictionaryapi.com and ask for the " +
+                            "Collegiate Dictionary.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.cardInset(),
+                )
+            }
         }
-        Text(
-            text = "These receive the word or passage you look up.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+
+        RowGroup {
+            SwitchRow("Define when I long-press a word", onLongPress) {
+                repository.setDefineOnLongPress(it)
+            }
+        }
+        return
+    }
+
+    FreeDictionaries(repository)
+
+    RowGroup("From your files") {
+        ActionRow(
+            title = if (importing) "Adding…" else "Add from a file",
+            icon = Icons.Default.Add,
+            detail = "StarDict format: the zipped download, or all its files together",
+            enabled = !importing,
+        ) { picker.launch(arrayOf("*/*")) }
     }
 }
 
@@ -826,7 +821,9 @@ private fun FreeDictionaries(repository: DictionaryRepository) {
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Find a language") },
                 singleLine = true,
                 shape = CircleShape,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .cardInset(),
             )
             // from English to begin with
             val matches = all.filter {
@@ -846,6 +843,7 @@ private fun FreeDictionaries(repository: DictionaryRepository) {
                     text = it,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.cardInset(),
                 )
             }
         }
@@ -925,3 +923,162 @@ private fun DownloadRow(
 
 private fun size(bytes: Long) =
     if (bytes >= 1_000_000) "${bytes / 1_000_000} MB" else "${maxOf(1, bytes / 1_000)} KB"
+
+/**
+ * A list put in order by dragging its handles. Items are (key, name).
+ *
+ * @param onOrder given all the keys in their new order
+ */
+@Composable
+internal fun DragList(
+    items: List<Pair<String, String>>,
+    onOrder: (List<String>) -> Unit,
+    detail: (key: String) -> String? = { null },
+    handleFirst: Boolean = false, // handles at the start, and a line between the rows
+    leading: @Composable (key: String) -> Unit = {}, // beside the name, before it
+    trailing: @Composable (key: String) -> Unit = {},
+) {
+    val latestItems by rememberUpdatedState(items)
+    fun move(from: Int, to: Int) {
+        val keys = latestItems.map { it.first }.toMutableList()
+        keys.add(to, keys.removeAt(from))
+        onOrder(keys)
+    }
+
+    // the row in hand follows the finger, and the rows it passes step out of its way
+    var held by remember { mutableStateOf<String?>(null) }
+    var moved by remember { mutableFloatStateOf(0f) } // how far the finger has taken it
+    var step by remember { mutableFloatStateOf(0f) } // from one row to the next
+    val inCard = LocalInCard.current
+    val between = if (inCard) 0.dp else 8.dp
+    val gap = with(LocalDensity.current) { between.toPx() }
+    val from = items.indexOfFirst { it.first == held }
+    val to = if (from < 0 || step == 0f) from
+    else (from + (moved / step).roundToInt()).coerceIn(items.indices)
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(to) {
+        if (held != null) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(between)) {
+        items.forEachIndexed { index, (itemKey, name) ->
+            key(itemKey) {
+                val inHand = itemKey == held
+                // the drag is watched from a block that outlives this pass, so it reads these
+                val latestIndex by rememberUpdatedState(index)
+                val latestTo by rememberUpdatedState(to)
+                val aside by animateFloatAsState(
+                    targetValue = when {
+                        from < 0 || inHand -> 0f
+                        index in (from + 1)..to -> -step
+                        index in to..<from -> step
+                        else -> 0f
+                    },
+                    // once dropped, the list itself has the new order: nothing left to glide
+                    animationSpec = if (held == null) snap() else spring(),
+                    label = "aside",
+                )
+                val lift by animateDpAsState(if (inHand) 8.dp else 0.dp, label = "lift")
+
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    // solid, so a lifted row hides the ones it passes
+                    color = if (inCard && !inHand) MaterialTheme.colorScheme.surfaceContainerHigh
+                    else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    shadowElevation = lift,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(if (inHand) 1f else 0f)
+                        .onSizeChanged { step = it.height + gap }
+                        .graphicsLayer {
+                            translationY = if (inHand) {
+                                // no further than the ends of the list
+                                moved.coerceIn(-latestIndex * step, (items.lastIndex - latestIndex) * step)
+                            } else aside
+                        }
+                        // without dragging, a screen reader offers these instead
+                        .semantics(mergeDescendants = true) {
+                            customActions = listOfNotNull(
+                                CustomAccessibilityAction("Move up") {
+                                    move(index, index - 1)
+                                    true
+                                }.takeIf { index > 0 },
+                                CustomAccessibilityAction("Move down") {
+                                    move(index, index + 1)
+                                    true
+                                }.takeIf { index < items.lastIndex },
+                            )
+                        },
+                ) {
+                    // dragging starts at the handle only, so the sheet can still be scrolled
+                    val handle: @Composable () -> Unit = {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(if (handleFirst) 48.dp else 56.dp)
+                                .pointerInput(itemKey, items.size) {
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            moved = 0f
+                                            held = itemKey
+                                        },
+                                        onDragEnd = {
+                                            val target = latestTo
+                                            if (target >= 0 && target != latestIndex) {
+                                                move(latestIndex, target)
+                                            }
+                                            held = null
+                                        },
+                                        onDragCancel = { held = null },
+                                    ) { change, amount ->
+                                        change.consume()
+                                        moved += amount.y
+                                    }
+                                },
+                        ) {
+                            Icon(
+                                if (handleFirst) Icons.Default.DragIndicator
+                                else Icons.Default.DragHandle,
+                                contentDescription = "Drag to reorder",
+                                // quieter than the words beside it
+                                tint = MaterialTheme.colorScheme.outline,
+                            )
+                        }
+                    }
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = if (handleFirst) 0.dp else 16.dp),
+                        ) {
+                            if (handleFirst) handle()
+                            leading(itemKey)
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .padding(vertical = 12.dp)
+                            ) {
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (handleFirst) FontWeight.SemiBold else null,
+                                )
+                                detail(itemKey)?.let {
+                                    Text(
+                                        text = it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            trailing(itemKey)
+                            if (!handleFirst) handle()
+                        }
+                        if (handleFirst && index < items.lastIndex) {
+                            HorizontalDivider(Modifier.padding(horizontal = 12.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

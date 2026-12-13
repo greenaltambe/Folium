@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Timelapse
 import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material.icons.filled.AutoStories
@@ -80,6 +83,10 @@ import java.util.Date
 import java.util.Locale
 
 private val SlotInset = 10.dp
+
+private val BorderWidth = 1.dp
+
+private val BandShape = RoundedCornerShape(12.dp) // of the band, when it is not edge to edge
 
 /** What the status bar can say about the book; null while it is not known yet. */
 data class StatusInfo(
@@ -334,10 +341,29 @@ internal fun ReaderStatusBar(
                         if (settings.bandRounded) {
                             Modifier
                                 .padding(horizontal = 8.dp)
-                                .clip(CircleShape)
+                                .clip(BandShape)
                         } else Modifier
                     )
-                    .background(band.copy(alpha = settings.bandStrength.coerceIn(0, 100) / 100f)),
+                    .background(band.copy(alpha = settings.bandStrength.coerceIn(0, 100) / 100f))
+                    .then(
+                        if (!settings.bandBorder) Modifier else {
+                            val line = when (settings.borderColor) {
+                                // softened, as the page's full text colour is a heavy line
+                                0 -> textColor.copy(alpha = 0.5f)
+                                StatusBarPreferences.CUSTOM_BAND -> Color(settings.borderCustomColor)
+                                else -> statusColors.getOrElse(settings.borderColor - 1) { textColor }
+                            }
+                            // all round a rounded band; edge to edge has no sides to draw,
+                            // only the screen's own
+                            if (settings.bandRounded) Modifier.border(BorderWidth, line, BandShape)
+                            else Modifier.drawBehind {
+                                val width = BorderWidth.toPx()
+                                listOf(width / 2, size.height - width / 2).forEach { y ->
+                                    drawLine(line, Offset(0f, y), Offset(size.width, y), width)
+                                }
+                            }
+                        }
+                    ),
             )
         }
         Row(
@@ -371,31 +397,20 @@ internal fun ReaderStatusBar(
         if (settings.progressLine) {
             val fraction = info.bookFraction?.coerceIn(0f, 1f) ?: 0f
             val edge = if (settings.atTop) Alignment.TopStart else Alignment.BottomStart
-            if (settings.tinted && settings.bandRounded) {
-                // inside the pill: kept to its straight part, with round ends of its own
-                Box(
-                    modifier = Modifier
-                        .align(edge)
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = 8.dp + statusBarHeight(settings) / 2,
-                            vertical = 2.dp,
-                        )
-                        .height(settings.progressThickness.dp)
-                        .clip(CircleShape)
-                        .background(color.copy(alpha = 0.2f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .widthIn(min = 6.dp)
-                            .fillMaxWidth(fraction)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(color),
-                    )
-                }
-            } else {
-                // on the edge of the screen side, over a faint track so it can be found
+            // along the screen side's edge, of the screen or of a rounded band, over a faint track.
+            // A rounded band's corners cut the ends of the line, so it follows their curve.
+            val rounded = settings.tinted && settings.bandRounded
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .then(
+                        if (rounded) {
+                            Modifier
+                                .padding(horizontal = 8.dp)
+                                .clip(BandShape)
+                        } else Modifier
+                    ),
+            ) {
                 Box(
                     modifier = Modifier
                         .align(edge)
@@ -405,8 +420,9 @@ internal fun ReaderStatusBar(
                 ) {
                     Box(
                         modifier = Modifier
-                            // early in a long book the true length would be too thin to see
-                            .widthIn(min = 6.dp)
+                            // early in a long book the true length would be too thin to see,
+                            // or be lost in a corner
+                            .widthIn(min = if (rounded) 16.dp else 6.dp)
                             .fillMaxWidth(fraction)
                             .fillMaxHeight()
                             .background(color),

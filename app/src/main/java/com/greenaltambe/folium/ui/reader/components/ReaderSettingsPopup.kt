@@ -1,5 +1,13 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material.icons.filled.CleaningServices
 import com.greenaltambe.folium.data.preferences.TurnAnimation
 import com.greenaltambe.folium.data.preferences.ReaderFont
@@ -706,20 +714,32 @@ internal fun Stepper(
     onIncrease: () -> Unit,
     onReset: (() -> Unit)? = null,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
+    // in a card it lines up with the rows around it, and its buttons keep clear of the next one's
+    val inCard = LocalInCard.current
+    val inset = if (inCard) 16.dp else 0.dp
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = inset, end = if (inCard) 8.dp else 0.dp)
+            .padding(vertical = if (inCard) 4.dp else 0.dp),
+    ) {
+        // rows in a card start with their name, like the switches beside them
+        if (!inCard) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 12.dp),
+                .padding(start = if (inCard) 0.dp else 12.dp, end = 12.dp),
         )
 
         RepeatingButton(Icons.Default.Remove, "Less $label", onDecrease)
@@ -835,26 +855,27 @@ private fun ThemeGroup(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // tiles of one size, three to a line, each painted in its own theme; null = a new one
+        Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.selectableGroup(),
         ) {
-            themes.forEach { theme ->
-                BouncyChip(
-                    selected = theme.id == selectedId,
-                    onClick = { onThemeSelected(darkSlot, theme.id) },
-                    horizontalPadding = 10.dp,
-                    minHeight = 48.dp,
-                ) {
-                    ThemeLabel(theme)
+            (themes + null).chunked(3).forEach { line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    line.forEach { theme ->
+                        ThemeTile(
+                            theme = theme,
+                            newLabel = "New $slotName theme",
+                            selected = theme?.id == selectedId,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            if (theme == null) onEditTheme(null, darkSlot)
+                            else onThemeSelected(darkSlot, theme.id)
+                        }
+                    }
+                    // a short last line keeps the same widths
+                    repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
                 }
-            }
-            BouncyChip(
-                onClick = { onEditTheme(null, darkSlot) },
-                horizontalPadding = 14.dp,
-                minHeight = 48.dp,
-            ) {
-                IconLabel(Icons.Default.Add, "New $slotName theme")
             }
         }
 
@@ -924,34 +945,66 @@ private fun SlotCard(
     }
 }
 
-// A colour sample and the name
+// A theme as a small page in its own colours, or the way to make one
 @Composable
-private fun ThemeLabel(theme: ReaderTheme) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun ThemeTile(
+    theme: ReaderTheme?,
+    newLabel: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
+        label = "scale",
+    )
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(16.dp),
+        // the publisher theme has no colours of its own
+        color = theme?.backgroundColor?.let { Color(it) }
+            ?: if (theme == null) colors.surfaceContainerHighest else colors.surface,
+        contentColor = theme?.textColor?.let { Color(it) } ?: colors.onSurface,
+        border = if (selected) BorderStroke(3.dp, colors.primary)
+        else BorderStroke(1.dp, colors.outlineVariant),
+        modifier = modifier
+            .heightIn(min = 76.dp)
+            .scale(scale)
+            .semantics { if (theme == null) contentDescription = newLabel },
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
             modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(theme.backgroundColor?.let { Color(it) } ?: MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                .heightIn(min = 76.dp)
+                .padding(8.dp),
         ) {
+            if (theme == null) Icon(Icons.Default.Add, contentDescription = null)
+            else Text("Aa", style = MaterialTheme.typography.titleLarge)
             Text(
-                text = "Aa",
+                text = theme?.name ?: "New",
                 style = MaterialTheme.typography.labelMedium,
-                color = theme.textColor?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (selected) FontWeight.Bold else null,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        ChipLabel(theme.name)
     }
 }
 
 // A titled card that keeps related controls together
 @Composable
 internal fun SettingsGroup(title: String, icon: ImageVector, content: @Composable () -> Unit) {
+    if (LocalCardGroups.current) {
+        RowGroup(title, content)
+        return
+    }
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,

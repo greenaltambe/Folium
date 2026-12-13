@@ -577,12 +577,11 @@ class ReaderScreenViewModel(
 
     // saves the theme and puts it in the given slot; [showMode] switches the reader so it is visible
     fun saveTheme(
-        id: String?, name: String, background: Int, text: Int, darkSlot: Boolean, showMode: ThemeMode?
+        id: String?, name: String, background: Int, text: Int, darkSlot: Boolean
     ) {
         viewModelScope.launch {
             val savedId = readerThemeRepository.save(id, name.trim(), background, text)
             readerPreferencesRepository.setSlotTheme(darkSlot, savedId)
-            if (showMode != null) readerPreferencesRepository.setThemeMode(showMode)
         }
     }
 

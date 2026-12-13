@@ -1,10 +1,13 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.data.preferences.TapAction
+import androidx.compose.runtime.key
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.outlined.Bookmarks
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
-import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.runtime.Composable
@@ -27,20 +29,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * The reader's floating toolbar: opens the contents, the bookmarks and highlights, search and the appearance settings
- * (chapters are changed by pulling past the page edge).
+ * The reader's floating toolbar: the chosen buttons, then settings.
+ *
+ * @param isOn whether what a button opens or starts is showing now
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun ReaderScreenBottomBar(
-    onChaptersClicked: () -> Unit,
-    isChaptersOpen: Boolean,
-    onSavedClicked: () -> Unit,
-    isSavedOpen: Boolean,
-    onSearchClicked: () -> Unit,
-    isSearchOpen: Boolean,
-    onSettingsClicked: () -> Unit,
-    isSettingsOpen: Boolean,
+internal fun ReaderScreenBottomBar(
+    actions: List<TapAction>,
+    isOn: (TapAction) -> Boolean,
+    onAction: (TapAction) -> Unit,
     onMoreClicked: () -> Unit,
     isMoreOpen: Boolean,
     modifier: Modifier = Modifier,
@@ -64,36 +62,29 @@ fun ReaderScreenBottomBar(
                 spotColor = Color.Black.copy(alpha = 0.5f),
             ),
         content = {
-          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            BouncyToolbarButton(
-                icon = Icons.AutoMirrored.Outlined.FormatListBulleted,
-                selectedIcon = Icons.AutoMirrored.Filled.FormatListBulleted,
-                contentDescription = "Contents",
-                selected = isChaptersOpen,
-                onClick = onChaptersClicked,
-            )
+          // scrolls only on a screen too narrow for them all
+          Row(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              modifier = Modifier.horizontalScroll(rememberScrollState()),
+          ) {
+            actions.forEach { action ->
+                key(action) {
+                    val (icon, selectedIcon) = when (action) {
+                        TapAction.CONTENTS -> Icons.AutoMirrored.Outlined.FormatListBulleted to
+                                Icons.AutoMirrored.Filled.FormatListBulleted
 
-            BouncyToolbarButton(
-                icon = Icons.Outlined.Bookmarks,
-                selectedIcon = Icons.Filled.Bookmarks,
-                contentDescription = "Bookmarks and highlights",
-                selected = isSavedOpen,
-                onClick = onSavedClicked,
-            )
-
-            BouncyToolbarButton(
-                icon = Icons.Default.Search,
-                contentDescription = "Search",
-                selected = isSearchOpen,
-                onClick = onSearchClicked,
-            )
-
-            BouncyToolbarButton(
-                icon = Icons.Default.TextFields,
-                contentDescription = "Appearance",
-                selected = isSettingsOpen,
-                onClick = onSettingsClicked,
-            )
+                        TapAction.SAVED -> Icons.Outlined.Bookmarks to Icons.Filled.Bookmarks
+                        else -> tapIcon(action) to tapIcon(action)
+                    }
+                    BouncyToolbarButton(
+                        icon = icon,
+                        selectedIcon = selectedIcon,
+                        contentDescription = action.label,
+                        selected = isOn(action),
+                        onClick = { onAction(action) },
+                    )
+                }
+            }
 
             // everything that is not about how the text looks
             BouncyToolbarButton(
