@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data.db
 
+import androidx.room3.Update
 import androidx.room3.ColumnInfo
 import androidx.room3.Dao
 import androidx.room3.Entity
@@ -42,6 +43,12 @@ interface BookStateDao {
 
     @Query("UPDATE BookState SET series = :series, seriesIndex = :index WHERE bookHash = :bookHash")
     suspend fun setSeries(bookHash: String, series: String, index: Double?)
+
+    @Query("UPDATE BookState SET series = NULL, seriesIndex = NULL WHERE bookHash = :bookHash")
+    suspend fun resetSeries(bookHash: String)
+
+    @Update
+    suspend fun update(states: List<BookState>)
 
     @Query("SELECT * FROM BookState WHERE bookHash = :bookHash")
     suspend fun get(bookHash: String): BookState?

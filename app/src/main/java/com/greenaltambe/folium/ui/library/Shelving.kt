@@ -36,6 +36,7 @@ data class ShelvedBook(
     val addedAt: Long,
     val series: String? = null,
     val seriesIndex: Double? = null,
+    val seriesByHand: Boolean = false, // the reader changed it, so there is a file's to go back to
 )
 
 /** One place on a shelf: a book, or a series standing together. */
@@ -148,6 +149,7 @@ fun shelve(
             // what was said by hand wins, including that it is in no series
             series = (state?.series ?: book.series)?.ifBlank { null },
             seriesIndex = if (state?.series != null) state.seriesIndex else book.seriesIndex,
+            seriesByHand = state?.series != null,
         )
     }
     val removed = states.filter { it.series == "" }.map { it.bookHash }.toSet()

@@ -1,5 +1,10 @@
 package com.greenaltambe.folium.ui.library
 
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import com.greenaltambe.folium.data.db.ScanDirectoryRepository
+import com.greenaltambe.folium.data.db.BookState
 import com.greenaltambe.folium.data.parser.FileDetails
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +41,7 @@ class LibraryViewModel(
     private val progressRepository: ReadingProgressRepository,
     private val hashOf: (String) -> String?, // of the file at a uri
     private val parser: BookMetadataParser,
+    private val folders: ScanDirectoryRepository,
 ) : ViewModel() {
     private var _uiState by mutableStateOf<LibraryUiState>(LibraryUiState.Loading)
     val uiState: LibraryUiState
@@ -52,6 +58,7 @@ class LibraryViewModel(
                     preferences = container.readerPreferencesRepository,
                     progressRepository = container.readingProgressRepository,
                     parser = container.epubMetadataParser,
+                    folders = container.scanDirectoryRepository,
                     hashOf = { uri ->
                         resolver.openInputStream(uri.toUri())?.use(::sha256)
                     },
@@ -59,6 +66,20 @@ class LibraryViewModel(
             }
         }
     }
+
+    /** A change to several books that can still be taken back. */
+    class Change(
+        val message: String,
+        val before: List<BookState>,
+        val series: String?, // whose shelf was open
+    )
+
+    var change by mutableStateOf<Change?>(null)
+        private set
+    var scanning by mutableStateOf(false) // looking through the folders for books
+        private set
+    var hasFolders by mutableStateOf(false)
+        private set
 
     /** Whether the books are in a grid; null until the saved choice has been read. */
     var asGrid by mutableStateOf<Boolean?>(null)
@@ -113,6 +134,9 @@ class LibraryViewModel(
                 sort = LibrarySort.entries.find { it.name == saved } ?: LibrarySort.RECENT
             }
         }
+        viewModelScope.launch {
+            folders.observeDirectories().collect { hasFolders = it.isNotEmpty() }
+        }
         loadLibrary()
         readOlderBooks()
     }
@@ -131,19 +155,108 @@ class LibraryViewModel(
         viewModelScope.launch { preferences.setLibraryGroup(group.name) }
     }
 
+    /** Picks all of [uris], or lets them all go if all were picked; starts picking if need be. */
+    fun toggleAll(uris: List<String>) {
+        val picked = selected.orEmpty()
+        selected = (if (picked.containsAll(uris)) picked - uris.toSet() else (picked + uris).distinct())
+            .ifEmpty { null }
+    }
+
     fun toggle(uri: String) {
         val picked = selected ?: return
         // putting the last one back ends the picking
         selected = (if (uri in picked) picked - uri else picked + uri).ifEmpty { null }
     }
 
-    fun setSeries(books: List<ShelvedBook>, name: String, start: Double?, fromTitles: Boolean) {
+    /** Looks through every folder again, for books added or gone. */
+    fun rescan() {
+        if (scanning) return
+        scanning = true
         viewModelScope.launch {
-            seriesFor(books, name, start, fromTitles).forEach { (shelved, series, index) ->
-                shelved.book.contentHash?.let { bookRepository.setSeries(it, series, index) }
+            try {
+                coroutineScope {
+                    folders.getDirectories().map { folder ->
+                        async {
+                            // one that cannot be read does not stop the others
+                            try {
+                                folders.scanDirectory(folder)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.w("Library", "Could not scan ${folder.displayName}", e)
+                            }
+                        }
+                    }.awaitAll()
+                }
+            } finally {
+                scanning = false
             }
         }
+    }
+
+    fun addFolder(uri: String, name: String) {
+        viewModelScope.launch {
+            folders.addDirectory(uri, name)
+            rescan()
+        }
+    }
+
+    // does [to] each of [books], remembering how they were
+    private fun changing(
+        books: List<ShelvedBook>,
+        message: String,
+        to: suspend (ShelvedBook, String) -> Unit,
+    ) {
+        val series = openSeries
+        viewModelScope.launch {
+            val hashes = books.mapNotNull { it.book.contentHash }.toSet()
+            val now = bookRepository.observeStates().first().filter { it.bookHash in hashes }
+            books.forEach { book -> book.book.contentHash?.let { to(book, it) } }
+            // several changes before the offer is seen are undone together, to the earliest
+            val earlier = change?.before.orEmpty()
+            val kept = earlier.map { it.bookHash }.toSet()
+            change = Change(
+                message, earlier + now.filterNot { it.bookHash in kept },
+                change?.series ?: series,
+            )
+        }
+    }
+
+    private fun counted(books: List<ShelvedBook>) =
+        if (books.size == 1) "1 book" else "${books.size} books"
+
+    fun undo() {
+        val last = change ?: return
+        change = null
+        // a renamed series' page goes back with its name
+        if (openSeries != null) openSeries = last.series
+        viewModelScope.launch { bookRepository.restore(last.before) }
+    }
+
+    fun keepChange() {
+        change = null
+    }
+
+    fun setSeries(books: List<ShelvedBook>, name: String, start: Double?, fromTitles: Boolean) {
+        val given = seriesFor(books, name, start, fromTitles)
+            .associate { it.first.book.uri to (it.second to it.third) }
+        changing(books, "Series changed for ${counted(books)}") { book, hash ->
+            val (series, index) = given.getValue(book.book.uri)
+            bookRepository.setSeries(hash, series, index)
+        }
         selected = null
+    }
+
+    fun setStatuses(books: List<ShelvedBook>, status: ReadStatus) {
+        changing(books, "${counted(books)} marked ${status.label}") { _, hash ->
+            bookRepository.setStatus(hash, status.name)
+        }
+    }
+
+    fun resetSeries(books: List<ShelvedBook>) {
+        changing(books, "Using the file's series for ${counted(books)}") { _, hash ->
+            bookRepository.resetSeries(hash)
+        }
     }
 
     fun setStatus(book: ShelvedBook, status: ReadStatus) {
@@ -151,9 +264,10 @@ class LibraryViewModel(
         viewModelScope.launch { bookRepository.setStatus(hash, status.name) }
     }
 
-    fun removeSeries(book: ShelvedBook) {
-        val hash = book.book.contentHash ?: return
-        viewModelScope.launch { bookRepository.setSeries(hash, "", null) }
+    fun removeSeries(books: List<ShelvedBook>) {
+        changing(books, "${counted(books)} taken out of the series") { _, hash ->
+            bookRepository.setSeries(hash, "", null)
+        }
     }
 
     fun setNames(book: ShelvedBook, title: String?, author: String?) {
@@ -175,20 +289,15 @@ class LibraryViewModel(
     }
 
     fun setAuthor(books: List<ShelvedBook>, author: String?) {
-        viewModelScope.launch {
-            books.mapNotNull { it.book.contentHash }
-                .forEach { bookRepository.setAuthor(it, author) }
+        changing(books, "Author changed for ${counted(books)}") { _, hash ->
+            bookRepository.setAuthor(hash, author)
         }
     }
 
     // each keeps its number; another series' name joins the two
     fun renameSeries(books: List<ShelvedBook>, name: String) {
-        viewModelScope.launch {
-            books.forEach { shelved ->
-                shelved.book.contentHash?.let {
-                    bookRepository.setSeries(it, name, shelved.seriesIndex)
-                }
-            }
+        changing(books, "Series renamed to $name") { shelved, hash ->
+            bookRepository.setSeries(hash, name, shelved.seriesIndex)
         }
     }
 

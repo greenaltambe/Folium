@@ -227,7 +227,7 @@ fun FoldersScreen(
 
 // asks for a folder and keeps the right to read it
 @Composable
-private fun rememberFolderPicker(onPicked: (uri: String, name: String) -> Unit): () -> Unit {
+internal fun rememberFolderPicker(onPicked: (uri: String, name: String) -> Unit): () -> Unit {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()

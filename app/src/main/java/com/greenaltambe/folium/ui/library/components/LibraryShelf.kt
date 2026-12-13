@@ -178,6 +178,7 @@ fun LibraryShelf(
     onHeld: (String) -> Unit,
     onOpenSeries: (String) -> Unit,
     onSeriesMore: (String) -> Unit,
+    onPickAll: (List<String>) -> Unit, // every book of a series
     countPlates: Boolean,
     groupPlates: Boolean,
     selected: List<String>?, // the books picked, while picking
@@ -264,6 +265,9 @@ fun LibraryShelf(
                                 is ShelfEntry.Stack -> ShelfStack(
                                     entry, onOpenSeries,
                                     onSeriesMore.takeIf { selected == null }, countPlates, place,
+                                    picking = selected != null,
+                                    picked = selected?.containsAll(entry.books.map { it.book.uri }) == true,
+                                    onPickAll = onPickAll,
                                 )
                             }
                         }
@@ -293,6 +297,9 @@ private fun ShelfStack(
     onMore: ((String) -> Unit)?,
     counted: Boolean,
     modifier: Modifier = Modifier,
+    picking: Boolean = false,
+    picked: Boolean = false, // all of it
+    onPickAll: (List<String>) -> Unit = {},
 ) {
     val lead = stack.lead
     val behind = stack.books.filter { it != lead }.take(2)
@@ -302,7 +309,11 @@ private fun ShelfStack(
             Behind(behind[back - 1].book, back, Modifier.matchParentSize())
         }
         ShelfBook(
-            lead, onTake = {}, onHeld = {},
+            lead, onTake = {},
+            onHeld = { onPickAll(stack.books.map { it.book.uri }) },
+            onPick = { onPickAll(stack.books.map { it.book.uri }) },
+            picking = picking,
+            picked = 0.takeIf { picked },
             series = stack, onOpenSeries = onOpen, onSeriesMore = onMore,
         )
         // on the front of the board, below the books
@@ -512,19 +523,24 @@ private fun ShelfBook(
             // the whole book answers the finger, not the cover, which moves away from it
             .combinedClickable(
                 interactionSource = press, indication = null,
-                onClickLabel = if (series != null) "Open series" else "Open",
-                onLongClickLabel = "Select".takeIf { series == null },
-                onLongClick = if (series != null) null else ({ onHeld(book.uri) }),
+                onClickLabel = when {
+                    picking -> "Select"
+                    series != null -> "Open series"
+                    else -> "Open"
+                },
+                onLongClickLabel = "Select",
+                onLongClick = { onHeld(book.uri) },
             ) {
                 when {
-                    series != null -> onOpenSeries(series.name)
                     picking -> onPick(book.uri)
+                    series != null -> onOpenSeries(series.name)
                     else -> onTake(TakenBook(book, bounds, stage.value, mark))
                 }
             }
             .semantics {
                 if (series != null) {
                     contentDescription = "${series.name}, series of ${series.books.size} books"
+                    if (picking) selected = picked != null
                     return@semantics
                 }
                 contentDescription = listOfNotNull(book.title, book.author).joinToString(", by ")

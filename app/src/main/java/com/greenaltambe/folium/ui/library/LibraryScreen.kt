@@ -1,5 +1,14 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.ui.folders.rememberFolderPicker
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import com.greenaltambe.folium.ui.library.components.NO_SERIES
 import com.greenaltambe.folium.ui.library.components.BulkActions
 import com.greenaltambe.folium.ui.library.components.BulkSheet
@@ -169,8 +178,21 @@ fun LibraryScreen(
         }
     }
 
+    val addFolder = rememberFolderPicker(viewModel::addFolder)
+    // offered once no sheet is in the way of seeing it
+    val undoHost = remember { SnackbarHostState() }
+    val covered = acting || seriesMenu != null || editing != null || next != null || chosen != null
+    LaunchedEffect(viewModel.change, covered) {
+        val change = viewModel.change ?: return@LaunchedEffect
+        if (covered) return@LaunchedEffect
+        val answer = undoHost.showSnackbar(change.message, "Undo", duration = SnackbarDuration.Long)
+        if (answer == SnackbarResult.ActionPerformed) viewModel.undo() else viewModel.keepChange()
+    }
+
     Scaffold(
-        modifier = modifier, bottomBar = navigationBar, topBar = {
+        modifier = modifier, bottomBar = navigationBar,
+        snackbarHost = { SnackbarHost(undoHost) },
+        topBar = {
             Box {
                 // keeps the status bar readable over books scrolling beneath it
                 Box(
@@ -224,7 +246,23 @@ fun LibraryScreen(
                 )
 
                 is LibraryUiState.Success -> {
-                    when (viewModel.asGrid) {
+                    val pull = rememberPullToRefreshState()
+                    PullToRefreshBox(
+                        isRefreshing = viewModel.scanning,
+                        onRefresh = viewModel::rescan,
+                        state = pull,
+                        modifier = Modifier.fillMaxSize(),
+                        indicator = {
+                            // below what floats over the books
+                            PullToRefreshDefaults.Indicator(
+                                state = pull,
+                                isRefreshing = viewModel.scanning,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = over),
+                            )
+                        },
+                    ) { when (viewModel.asGrid) {
                         true -> LibraryGrid(
                             sections = shown,
                             bySeries = drawn.bySeries,
@@ -257,12 +295,27 @@ fun LibraryScreen(
                             onMore = { chosen = it },
                             onOpenSeries = { viewModel.openSeries = it },
                             onSeriesMore = { seriesMenu = it },
+                            onPickAll = viewModel::toggleAll,
                             selected = selected,
                             onPick = viewModel::toggle,
                             numbered = viewModel.openSeries != null,
                             booksShown = moving.shown,
                         )
                         null -> Unit // a frame or two, while the choice is read
+                    } }
+                    if (library.isEmpty()) {
+                        NoBooks(
+                            message = if (viewModel.scanning) "Looking for books…" else "No books yet",
+                            action = when {
+                                viewModel.scanning -> null
+                                viewModel.hasFolders -> "Look for books"
+                                else -> "Add a folder"
+                            },
+                            onAction = {
+                                if (viewModel.hasFolders) viewModel.rescan() else addFolder()
+                            },
+                            modifier = Modifier.align(Alignment.Center),
+                        )
                     }
                     if (shown.isEmpty() && library.isNotEmpty()) {
                         // whichever is hiding them is the thing to offer to undo
@@ -351,12 +404,13 @@ fun LibraryScreen(
         visible = acting,
         books = selected.orEmpty().mapNotNull { uri -> library.find { it.book.uri == uri } },
         actions = BulkActions(
-            setStatus = { books, status -> books.forEach { viewModel.setStatus(it, status) } },
+            setStatus = viewModel::setStatuses,
             editSeries = { books ->
                 acting = false
                 next = books.map { it.book.uri }
             },
-            removeSeries = { books -> books.forEach(viewModel::removeSeries) },
+            removeSeries = viewModel::removeSeries,
+            resetSeries = viewModel::resetSeries,
             setAuthor = viewModel::setAuthor,
             startOver = { books -> books.forEach(viewModel::startOver) },
             remove = { books ->
@@ -375,14 +429,18 @@ fun LibraryScreen(
                 .sortedBy { it.seriesIndex ?: Double.MAX_VALUE }
         }.orEmpty(),
         actions = BulkActions(
-            setStatus = { books, status -> books.forEach { viewModel.setStatus(it, status) } },
+            setStatus = viewModel::setStatuses,
             editSeries = { books ->
                 seriesMenu = null
                 next = books.map { it.book.uri }
             },
             removeSeries = { books ->
-                books.forEach(viewModel::removeSeries)
+                viewModel.removeSeries(books)
                 viewModel.openSeries = null // there is no series to be in any more
+            },
+            resetSeries = { books ->
+                viewModel.resetSeries(books)
+                viewModel.openSeries = null
             },
             setAuthor = viewModel::setAuthor,
             startOver = { books -> books.forEach(viewModel::startOver) },
@@ -423,7 +481,8 @@ fun LibraryScreen(
                 next = listOf(it)
                 chosen = null
             },
-            removeSeries = viewModel::removeSeries,
+            removeSeries = { viewModel.removeSeries(listOf(it)) },
+            resetSeries = { viewModel.resetSeries(listOf(it)) },
             openSeries = {
                 viewModel.query = null
                 viewModel.openSeries = it

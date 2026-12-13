@@ -75,6 +75,7 @@ internal class BookActions(
     val setStatus: (ShelvedBook, ReadStatus) -> Unit,
     val editSeries: (String) -> Unit,
     val removeSeries: (ShelvedBook) -> Unit,
+    val resetSeries: (ShelvedBook) -> Unit,
     val openSeries: (String) -> Unit,
     val byAuthor: (String) -> Unit,
     val pick: (String) -> Unit,
@@ -275,6 +276,11 @@ private fun Menu(
         shown.series?.let { series ->
             ActionRow("More in this series", Ph.Books, series, Ph.CaretRight) { actions.openSeries(series) }
             ActionRow("Remove from series", Ph.Minus) { actions.removeSeries(shown) }
+        }
+        if (shown.seriesByHand) {
+            ActionRow("Use the file's series", Ph.ArrowCounterClockwise, "Undoes your series changes") {
+                actions.resetSeries(shown)
+            }
         }
         firstAuthor(shown.book.author)?.takeIf { it != "Unknown" }?.let { author ->
             ActionRow("More by this author", Ph.User, author, Ph.CaretRight) { actions.byAuthor(author) }

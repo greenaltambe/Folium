@@ -52,6 +52,7 @@ internal class BulkActions(
     val setStatus: (List<ShelvedBook>, ReadStatus) -> Unit,
     val editSeries: (List<ShelvedBook>) -> Unit,
     val removeSeries: (List<ShelvedBook>) -> Unit,
+    val resetSeries: (List<ShelvedBook>) -> Unit,
     val setAuthor: (List<ShelvedBook>, String?) -> Unit,
     val startOver: (List<ShelvedBook>) -> Unit,
     val remove: (List<ShelvedBook>) -> Unit,
@@ -224,6 +225,12 @@ internal fun BulkSheet(
                     if (last.any { it.series != null }) {
                         ActionRow("Remove from series", Ph.Minus) { actions.removeSeries(last) }
                     }
+                }
+                if (last.any { it.seriesByHand }) {
+                    ActionRow(
+                        "Use the files' series", Ph.ArrowCounterClockwise,
+                        "Undoes your series changes",
+                    ) { actions.resetSeries(last) }
                 }
                 ActionRow("Set author", Ph.User, trailing = Ph.CaretRight) { naming = Naming.AUTHOR }
                 ActionRow("Share the files", Ph.ShareNetwork) { shareAll(context, last) }

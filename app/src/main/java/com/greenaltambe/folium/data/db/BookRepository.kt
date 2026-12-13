@@ -28,6 +28,12 @@ interface BookRepository {
 
     /** What the reader says of it, which wins. */
     suspend fun setSeries(contentHash: String, series: String, index: Double?)
+
+    /** Goes back to the series the file itself gives. */
+    suspend fun resetSeries(contentHash: String)
+
+    /** Puts these back exactly as they are, to undo a change. */
+    suspend fun restore(states: List<BookState>)
 }
 
 /**
@@ -101,4 +107,8 @@ class DefaultBookRepository(
         states.add(contentHash, System.currentTimeMillis())
         states.setSeries(contentHash, series, index)
     }
+
+    override suspend fun resetSeries(contentHash: String) = states.resetSeries(contentHash)
+
+    override suspend fun restore(states: List<BookState>) = this.states.update(states)
 }
