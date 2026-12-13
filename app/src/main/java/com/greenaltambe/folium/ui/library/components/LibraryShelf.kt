@@ -69,8 +69,6 @@ import android.graphics.Matrix
 import android.graphics.Shader
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.foundation.border
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.heading
@@ -276,38 +274,7 @@ fun LibraryShelf(
     }
 }
 
-// whose shelf this is: a small nameplate on the wall above the books, stained like the case
-@Composable
-private fun Plaque(text: String, modifier: Modifier = Modifier) {
-    val plate = RoundedCornerShape(4.dp)
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = SIDE, end = SIDE, top = 5.dp, bottom = 5.dp), // room for its shadow
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontFamily = FontFamily.Serif,
-                letterSpacing = 0.8.sp,
-            ),
-            color = LETTERING,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .shadow(3.dp, plate)
-                .background(PLATE, plate)
-                .border(1.dp, BRASS, plate)
-                .padding(horizontal = 14.dp, vertical = 2.dp)
-                .semantics { heading() },
-        )
-    }
-}
-
-private val PLATE = Color(0xFF3A2416)
-private val BRASS = Color(0xFFB8955A)
-private val LETTERING = Color(0xFFF3E3BF)
+private val LETTERING = Color(0xFFF3E3BF) // the cream of the progress line
 
 // A series: its next book in front, held and turned like any other, with a couple more of its
 // volumes standing behind it
