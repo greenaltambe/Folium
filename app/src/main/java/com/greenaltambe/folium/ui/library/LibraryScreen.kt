@@ -1,17 +1,34 @@
 package com.greenaltambe.folium.ui.library
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.greenaltambe.folium.ui.library.components.BookSheet
 import com.greenaltambe.folium.ui.library.components.LibraryTopBar
+import com.greenaltambe.folium.ui.library.components.NoBooks
+import com.greenaltambe.folium.ui.library.components.SortSheet
+import com.greenaltambe.folium.ui.library.components.StatusChips
 import com.greenaltambe.folium.ui.library.components.LibraryList
 import com.greenaltambe.folium.ui.library.components.LibraryShelf
 import com.greenaltambe.folium.ui.library.components.LocalBookOpening
+import com.greenaltambe.folium.ui.library.components.arriving
+import com.greenaltambe.folium.ui.library.components.rearranging
 
 @Composable
 fun LibraryScreen(
@@ -24,13 +41,39 @@ fun LibraryScreen(
 
     val opening = LocalBookOpening.current
 
+    val library = (uiState as? LibraryUiState.Success)?.library.orEmpty()
+    val found = remember(library, viewModel.query, viewModel.sort) {
+        arrange(library, viewModel.query.orEmpty(), viewModel.sort)
+    }
+    val chosenBooks = viewModel.only?.let { only -> found.filter { it.status == only } } ?: found
+    // a new choice or order comes in softly; typing a search answers at once
+    val moving = rearranging(listOf(viewModel.only, viewModel.sort), chosenBooks)
+    val shown = moving.items
+    var sorting by remember { mutableStateOf(false) }
+    var chosen by remember { mutableStateOf<String?>(null) } // the book whose menu is open
+
+    BackHandler(enabled = viewModel.query != null) { viewModel.query = null }
+
     Scaffold(
         modifier = modifier, topBar = {
-            LibraryTopBar(
-                asList = viewModel.asList,
-                onShowAsList = viewModel::showAsList,
-                onClickHamburgerMenu = onSettingsButtonClicked
-            )
+            // raised off the shelves, like the reader's top bar
+            Column(
+                Modifier
+                    .shadow(8.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                LibraryTopBar(
+                    asList = viewModel.asList,
+                    query = viewModel.query,
+                    onQueryChange = { viewModel.query = it },
+                    onSort = { sorting = true },
+                    onShowAsList = viewModel::showAsList,
+                    onClickHamburgerMenu = onSettingsButtonClicked
+                )
+                if (library.isNotEmpty()) {
+                    StatusChips(found, viewModel.only, onSelect = { viewModel.only = it })
+                }
+            }
         }) { paddingValues ->
         Box(
             modifier = modifier.padding(paddingValues)
@@ -41,20 +84,37 @@ fun LibraryScreen(
                     text = "Error, Failed to fetch library"
                 )
 
-                is LibraryUiState.Success -> when (viewModel.asList) {
-                    true -> LibraryList(
-                        items = uiState.library,
-                        onBookClick = {
-                            opening.forget()
-                            onBookClick(it)
-                        },
-                    )
-                    false -> LibraryShelf(items = uiState.library, onTake = opening::take)
-                    null -> Unit // a frame or two, while the choice is read
+                is LibraryUiState.Success -> {
+                    when (viewModel.asList) {
+                        true -> LibraryList(
+                            items = shown,
+                            onBookClick = {
+                                opening.forget()
+                                onBookClick(it)
+                            },
+                            onBookHeld = { chosen = it },
+                            booksShown = moving.shown,
+                        )
+                        false -> LibraryShelf(
+                            items = shown,
+                            onTake = opening::take,
+                            onHeld = { chosen = it },
+                            booksShown = moving.shown,
+                        )
+                        null -> Unit // a frame or two, while the choice is read
+                    }
+                    if (shown.isEmpty() && library.isNotEmpty()) NoBooks(Modifier.align(Alignment.Center).arriving(moving.shown))
                 }
             }
         }
     }
+
+    SortSheet(sorting, viewModel.sort, viewModel::sortBy, onDismiss = { sorting = false })
+    BookSheet(
+        book = library.find { it.book.uri == chosen },
+        onStatus = viewModel::setStatus,
+        onDismiss = { chosen = null },
+    )
 }
 
 /**

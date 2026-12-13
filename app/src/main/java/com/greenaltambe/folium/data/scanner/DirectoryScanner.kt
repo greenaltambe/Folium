@@ -6,6 +6,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.core.net.toUri
 import com.greenaltambe.folium.FoliumApplication
 import com.greenaltambe.folium.data.db.Book
+import com.greenaltambe.folium.data.util.sha256
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -24,11 +25,11 @@ class DirectoryScanner(private val context: Context) {
     // now we only have the tree uri of the path
     // so we first convert it to the document file (directory)
     // then we scan that path
-    suspend fun scanDirectory(treeUri: String): ScanResult {
+    suspend fun scanDirectory(treeUri: String, known: List<Book> = emptyList()): ScanResult {
         // root is the directory where we will scan the books
         val root = DocumentFile.fromTreeUri(context, treeUri.toUri())
             ?: error("Cannot open directory: $treeUri")
-        return scan(root, treeUri)
+        return scan(root, treeUri, known.associateBy { it.uri })
     }
 
     /**
@@ -36,14 +37,18 @@ class DirectoryScanner(private val context: Context) {
      * @param directory The directory to scan.
      * @param rootUri The root URI of the directory.
      */
-    private suspend fun scan(directory: DocumentFile, rootUri: String): ScanResult {
+    private suspend fun scan(
+        directory: DocumentFile,
+        rootUri: String,
+        known: Map<String, Book>,
+    ): ScanResult {
         val books = mutableListOf<Book>()
         val parser = (context as FoliumApplication).container.epubMetadataParser
         var failed = 0
 
         for (content in directory.listFiles()) {
             if (content.isDirectory) {
-                val scanRes = scan(content, rootUri)
+                val scanRes = scan(content, rootUri, known)
                 books.addAll(scanRes.books)
                 failed += scanRes.failed
                 continue
@@ -53,6 +58,13 @@ class DirectoryScanner(private val context: Context) {
                 try {
                     val metadataParserResult =
                         parser.parse(content.uri.toString()) // parse the books for details
+                    // reading a whole file is slow, so an unchanged one keeps its hash
+                    val old = known[content.uri.toString()]?.takeIf {
+                        it.lastModified == metadataParserResult.lastModified &&
+                                it.sizeBytes == metadataParserResult.sizeBytes
+                    }
+                    val contentHash = old?.contentHash
+                        ?: context.contentResolver.openInputStream(content.uri)?.use(::sha256)
                     books.add(
                         Book(
                             uri = content.uri.toString(),
@@ -63,7 +75,8 @@ class DirectoryScanner(private val context: Context) {
                             ) else "Unknown",
                             coverPath = metadataParserResult.cover,
                             lastModified = metadataParserResult.lastModified,
-                            sizeBytes = metadataParserResult.sizeBytes
+                            sizeBytes = metadataParserResult.sizeBytes,
+                            contentHash = contentHash,
                         )
                     )
                 } catch (e : CancellationException) {

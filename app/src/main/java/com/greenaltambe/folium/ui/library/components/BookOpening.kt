@@ -67,7 +67,16 @@ class BookOpeningState {
     var from by mutableStateOf<TakenBook?>(null)
         private set
 
+    // where its place on the shelf is now, which sorting may have moved
+    var spot by mutableStateOf<Rect?>(null)
+        private set
+
+    fun placed(uri: String, bounds: Rect) {
+        if (uri == from?.book?.uri) spot = bounds
+    }
+
     fun take(book: TakenBook) {
+        spot = null
         ready = false
         closing = false
         from = book
@@ -159,7 +168,7 @@ fun BookOpening(state: BookOpeningState, onOpen: (String) -> Unit) {
 
     val density = LocalDensity.current
     // where the whole book stood, spine and all, within this layer
-    val from = taken.bounds.translate(-origin.x, -origin.y)
+    val from = (state.spot ?: taken.bounds).translate(-origin.x, -origin.y)
     val deep = thickness(taken.book.sizeBytes)
     val spine = with(density) { deep.toPx() }
     val cover = Rect(from.left + spine, from.top, from.right, from.bottom) // and its front
@@ -235,7 +244,7 @@ fun BookOpening(state: BookOpeningState, onOpen: (String) -> Unit) {
                         alpha = ((1f - p) / if (closing) 0.45f else 0.2f).coerceIn(0f, 1f)
                     }
             ) {
-                Cover(taken.book, Modifier.fillMaxSize())
+                Cover(taken.book, Modifier.fillMaxSize(), mark = taken.mark)
                 // the spine goes wherever the front does
                 val across = wide * spine / cover.width
                 Spine(

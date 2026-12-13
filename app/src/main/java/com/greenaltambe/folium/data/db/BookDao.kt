@@ -27,6 +27,12 @@ interface BookDao {
     @Query("SELECT uri FROM Book WHERE directoryUri = :directoryUri")
     suspend fun getUrisForDirectory(directoryUri: String): List<String>
 
+    @Query("SELECT * FROM Book WHERE directoryUri = :directoryUri")
+    suspend fun getForDirectory(directoryUri: String): List<Book>
+
+    @Query("UPDATE Book SET contentHash = :contentHash WHERE uri = :uri")
+    suspend fun setHash(uri: String, contentHash: String)
+
     @Query("DELETE FROM Book WHERE uri IN (:uris)")
     suspend fun deleteByUris(uris: List<String>)
 }

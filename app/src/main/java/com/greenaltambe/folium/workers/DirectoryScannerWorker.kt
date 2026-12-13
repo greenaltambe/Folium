@@ -30,12 +30,10 @@ class DirectoryScannerWorker(context: Context, params: WorkerParameters) :
         try {
             val uri = inputData.getString(KEY_URI)
                 ?: return@withContext Result.failure() // Return with failure if uri is null
-            val scanResult =
-                DirectoryScanner(applicationContext).scanDirectory(uri) // Scan the directory
-
-            // with the books uri, parse the metadata, and set the book object in the repository
             val repository =
                 (applicationContext as FoliumApplication).container.bookRepository // access the book repository from the application container
+            val scanResult = DirectoryScanner(applicationContext)
+                .scanDirectory(uri, repository.booksIn(uri)) // Scan the directory
             repository.syncDirectory(
                 uri, scanResult.books
             ) // Sync the books with the repository (database) // removes the deleted books as well

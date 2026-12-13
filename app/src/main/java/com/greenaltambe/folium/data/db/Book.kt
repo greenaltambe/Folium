@@ -28,4 +28,6 @@ data class Book(
     val coverPath: String? = null, // the cover will be saved in the app's directory path instead of using the cover from the epub
     val lastModified: Long,
     val sizeBytes: Long,
+    // SHA-256 of the file, which progress, highlights and the rest are kept under
+    val contentHash: String? = null,
 )

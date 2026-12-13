@@ -17,4 +17,5 @@ data class ReadingProgress(
     val chapterIndex: Int, // the chapter number
     val chapterProgress: Double, // the progress obtained via js
     val updatedAt: Long,
+    val fraction: Double? = null, // how far through the whole book, when that was known
 )

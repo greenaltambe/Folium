@@ -4,6 +4,24 @@ import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
+// 5 -> 6: books get their hash, reading gets how far through, and a table for what is said of them
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `Book` ADD COLUMN `contentHash` TEXT")
+        connection.execSQL("ALTER TABLE `ReadingProgress` ADD COLUMN `fraction` REAL")
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `BookState` (
+                `bookHash` TEXT NOT NULL,
+                `addedAt` INTEGER NOT NULL,
+                `status` TEXT,
+                PRIMARY KEY(`bookHash`)
+            )
+            """.trimIndent()
+        )
+    }
+}
+
 // 4 -> 5: adds the highlights table
 val MIGRATION_4_5 = object : Migration(4, 5) {
     override suspend fun migrate(connection: SQLiteConnection) {

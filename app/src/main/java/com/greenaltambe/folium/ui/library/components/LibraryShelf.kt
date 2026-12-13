@@ -71,6 +71,13 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.toSize
 import coil3.compose.AsyncImage
 import com.greenaltambe.folium.data.db.Book
+import com.greenaltambe.folium.ui.library.ReadStatus
+import com.greenaltambe.folium.ui.library.ShelvedBook
+import com.greenaltambe.folium.ui.theme.Ribbon
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.drawscope.Stroke
 
 private val SIDE = 26.dp // from the screen's edges to the books, clear of the bookcase's sides
 private val GAP = 20.dp // between one book and the next
@@ -125,11 +132,22 @@ private fun rememberWood(dark: Boolean): Wood {
 }
 
 /** A book taken off the shelf to be opened: where it stood, and how far it was already open. */
-data class TakenBook(val book: Book, val bounds: Rect, val stage: Float)
+data class TakenBook(
+    val book: Book,
+    val bounds: Rect,
+    val stage: Float,
+    val mark: Float? = null, // see [Cover]
+)
 
 /** The library as a bookcase: books standing in rows, each row on its own board. */
 @Composable
-fun LibraryShelf(items: List<Book>, onTake: (TakenBook) -> Unit, modifier: Modifier = Modifier) {
+fun LibraryShelf(
+    items: List<ShelvedBook>,
+    onTake: (TakenBook) -> Unit,
+    onHeld: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    booksShown: () -> Float = { 1f }, // the books only: the bookcase stays put
+) {
     val wood = rememberWood(dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
     BoxWithConstraints(modifier.fillMaxSize().background(wood.back)) {
@@ -141,8 +159,17 @@ fun LibraryShelf(items: List<Book>, onTake: (TakenBook) -> Unit, modifier: Modif
         val tall = HEADROOM + slot * 1.5f + LIP + DEPTH - STAND
         val boards = maxOf(shelves.size, ceil(maxHeight / tall).toInt())
 
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(boards, key = { shelves.getOrNull(it)?.first()?.uri ?: it }) { index ->
+        // a book coming back may have moved along: its shelf has to be in sight to take it
+        val rows = rememberLazyListState()
+        val returning = LocalBookOpening.current.from?.book?.uri
+        LaunchedEffect(shelves, returning) {
+            val row = shelves.indexOfFirst { shelf -> shelf.any { it.book.uri == returning } }
+            val seen = rows.layoutInfo.visibleItemsInfo
+            if (row >= 0 && seen.isNotEmpty() && seen.none { it.index == row }) rows.scrollToItem(row)
+        }
+
+        LazyColumn(Modifier.fillMaxSize(), state = rows) {
+            items(boards) { index ->
                 val books = shelves.getOrNull(index).orEmpty()
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(GAP),
@@ -155,7 +182,9 @@ fun LibraryShelf(items: List<Book>, onTake: (TakenBook) -> Unit, modifier: Modif
                             top = HEADROOM, bottom = LIP + DEPTH - STAND,
                         ),
                 ) {
-                    books.forEach { ShelfBook(it, onTake, Modifier.weight(1f)) }
+                    books.forEach {
+                        key(it.book.uri) { ShelfBook(it, onTake, onHeld, Modifier.weight(1f).arriving(booksShown)) }
+                    }
                     // a part-filled shelf keeps its books the same size
                     repeat(across - books.size) {
                         Spacer(Modifier.weight(1f).aspectRatio(2f / 3f))
@@ -253,7 +282,18 @@ internal fun thickness(bytes: Long): Dp =
 // A book facing out, with its spine just showing on the left. Held, it is drawn out from the
 // shelf, turning a little to the left as its cover opens; tapped, it is taken down to be read
 @Composable
-private fun ShelfBook(book: Book, onTake: (TakenBook) -> Unit, modifier: Modifier = Modifier) {
+private fun ShelfBook(
+    shelved: ShelvedBook,
+    onTake: (TakenBook) -> Unit,
+    onHeld: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val book = shelved.book
+    val mark = when (shelved.status) {
+        ReadStatus.READING -> (shelved.fraction ?: 0f).coerceAtMost(0.99f)
+        ReadStatus.FINISHED -> 1f
+        else -> null
+    }
     val press = remember { MutableInteractionSource() }
     val held by press.collectIsPressedAsState()
     // 0 at rest, 1 drawn out, turned and open: all of it moves together
@@ -268,7 +308,10 @@ private fun ShelfBook(book: Book, onTake: (TakenBook) -> Unit, modifier: Modifie
         modifier = modifier
             .aspectRatio(2f / 3f)
             // before the book is moved; the whole of it, though part may be off the screen
-            .onGloballyPositioned { bounds = Rect(it.positionInRoot(), it.size.toSize()) }
+            .onGloballyPositioned {
+                bounds = Rect(it.positionInRoot(), it.size.toSize())
+                opening.placed(book.uri, bounds)
+            }
             .graphicsLayer {
                 // gone from the shelf while it is being opened
                 alpha = if (opening.lifted == book.uri) 0f else 1f
@@ -280,9 +323,11 @@ private fun ShelfBook(book: Book, onTake: (TakenBook) -> Unit, modifier: Modifie
             }
             .drawBehind { shade() }
             // the whole book answers the finger, not the cover, which moves away from it
-            .clickable(
-                interactionSource = press, indication = null, onClickLabel = "Open"
-            ) { onTake(TakenBook(book, bounds, stage.value)) }
+            .combinedClickable(
+                interactionSource = press, indication = null, onClickLabel = "Open",
+                onLongClickLabel = "Mark as read or unread",
+                onLongClick = { onHeld(book.uri) },
+            ) { onTake(TakenBook(book, bounds, stage.value, mark)) }
             .semantics {
                 contentDescription = listOfNotNull(book.title, book.author).joinToString(", by ")
             },
@@ -316,6 +361,7 @@ private fun ShelfBook(book: Book, onTake: (TakenBook) -> Unit, modifier: Modifie
                     rotationY = -OPENING * out // the far side comes forward
                     cameraDistance = 14f * density
                 },
+            mark = mark,
         )
     }
 }
@@ -326,7 +372,7 @@ internal val coverShape =
 
 /** The front of a book: its picture, or its name where it has none. */
 @Composable
-internal fun Cover(book: Book, modifier: Modifier = Modifier) {
+internal fun Cover(book: Book, modifier: Modifier = Modifier, mark: Float? = null) {
     var unreadable by remember(book.coverPath) { mutableStateOf(false) }
 
     Box(
@@ -336,6 +382,7 @@ internal fun Cover(book: Book, modifier: Modifier = Modifier) {
             .drawWithContent {
                 drawContent()
                 finish()
+                if (mark != null) mark(mark)
             }
     ) {
         if (book.coverPath == null || unreadable) {
@@ -374,6 +421,35 @@ internal fun Cover(book: Book, modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+// How the reading stands: a ribbon that hangs lower the further in, or a tick once finished
+private fun DrawScope.mark(read: Float) {
+    if (read >= 1f) {
+        val radius = size.width * 0.11f
+        val centre = Offset(size.width - radius * 1.5f, radius * 1.5f)
+        drawCircle(Ribbon, radius, centre)
+        val tick = Path().apply {
+            moveTo(centre.x - radius * 0.45f, centre.y)
+            lineTo(centre.x - radius * 0.1f, centre.y + radius * 0.35f)
+            lineTo(centre.x + radius * 0.5f, centre.y - radius * 0.35f)
+        }
+        drawPath(tick, Color.White, style = Stroke(radius * 0.22f))
+        return
+    }
+    val wide = size.width * 0.12f
+    val left = size.width - wide * 2f
+    val long = size.height * (0.14f + 0.4f * read)
+    val ribbon = Path().apply {
+        moveTo(left, 0f)
+        lineTo(left + wide, 0f)
+        lineTo(left + wide, long)
+        lineTo(left + wide / 2, long - wide / 2) // the notch in its tail
+        lineTo(left, long)
+        close()
+    }
+    drawPath(ribbon, Ribbon)
+    drawPath(ribbon, Color.White.copy(alpha = 0.5f), style = Stroke(1.dp.toPx()))
 }
 
 // The shade the book throws: on the board under it, and on the wall behind to the right

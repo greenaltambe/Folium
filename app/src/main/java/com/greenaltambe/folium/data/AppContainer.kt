@@ -26,7 +26,7 @@ class AppContainer(context: Context) {
     private val database by lazy { FoliumDatabase.getFoliumDatabase(context) }
 
     val bookRepository: BookRepository by lazy {
-        DefaultBookRepository(database.bookDao())
+        DefaultBookRepository(database.bookDao(), database.bookStateDao())
     }
 
     val bookmarkDao: BookmarkDao by lazy {
@@ -38,7 +38,9 @@ class AppContainer(context: Context) {
     }
 
     val readingProgressRepository: ReadingProgressRepository by lazy {
-        DefaultReadingProgressRepository(database.readingProgressDao())
+        DefaultReadingProgressRepository(
+            database.readingProgressDao(), database.bookStateDao()
+        )
     }
 
     val fontRepository: FontRepository by lazy {

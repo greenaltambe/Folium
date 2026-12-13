@@ -501,6 +501,7 @@ class ReaderScreenViewModel(
                 } else {
                     ReaderScreenUiState.Success(session, title, author, coverPath, file = book)
                 }
+                loadChapterPositions() // the library is told how far through the book we are
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -655,14 +656,25 @@ class ReaderScreenViewModel(
         }
     }
 
+    // how far through the whole book a place is; null until the chapters have been measured
+    private fun fractionAt(location: ReaderLocation): Double? {
+        val spine = bookSession?.book?.spine ?: return null
+        val file = spine.getOrNull(location.chapterIndex) ?: return null
+        val start = chapterPositions[file.href to null] ?: return null
+        val end = spine.getOrNull(location.chapterIndex + 1)
+            ?.let { chapterPositions[it.href to null] } ?: 1f
+        return start + location.chapterProgress * (end - start)
+    }
+
     // persist the reading position for the open book
     fun saveProgress(location: ReaderLocation) {
         val hash = bookSession?.contentHash ?: return
+        val fraction = fractionAt(location) // now, while the book is still here to ask
         viewModelScope.launch {
             // on Back the ViewModel is cleared right after this call, which would cancel the save
             withContext(NonCancellable) {
                 readingProgressRepository.saveProgress(
-                    hash, location.chapterIndex, location.chapterProgress
+                    hash, location.chapterIndex, location.chapterProgress, fraction
                 )
             }
         }

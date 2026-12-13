@@ -1,0 +1,45 @@
+package com.greenaltambe.folium.ui.library.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
+
+/** The books to draw for now, and how far in they are (0 to 1). */
+class Rearranging<T>(val items: List<T>, val shown: () -> Float)
+
+/**
+ * When [arrangement] changes, the books there go out before the new ones come in. Other changes
+ * to [items], such as a book moving along after being read, show at once.
+ */
+@Composable
+fun <T> rearranging(arrangement: Any, items: List<T>): Rearranging<T> {
+    var current by remember { mutableStateOf(arrangement) }
+    var last by remember { mutableStateOf(items) }
+    val shown = remember { Animatable(1f) }
+    val settled = current == arrangement
+    SideEffect { if (settled) last = items }
+    LaunchedEffect(arrangement) {
+        if (current != arrangement) {
+            shown.animateTo(0f, tween(110))
+            current = arrangement
+        }
+        shown.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+    }
+    return Rearranging(if (settled) items else last) { shown.value }
+}
+
+// fading, and rising a little as it arrives
+fun Modifier.arriving(shown: () -> Float): Modifier = graphicsLayer {
+    alpha = shown()
+    translationY = (1f - shown()) * 10.dp.toPx()
+}
