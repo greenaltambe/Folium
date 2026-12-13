@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.foundation.rememberOverscrollEffect
+import androidx.compose.foundation.overscroll
+import androidx.compose.foundation.OverscrollEffect
 import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.material3.MotionScheme
 import com.greenaltambe.folium.ui.theme.SheetMotion
@@ -39,7 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 
 /**
- * A sheet that slides up over the page and can be dragged down to close.
+ * A sheet that slides up over the page, and can be dragged down by its top to close.
  * It always takes [heightFraction] of the screen, so its contents never make it jump.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -49,8 +52,6 @@ internal fun ReaderSheet(
     onDismiss: () -> Unit,
     heightFraction: Float,
     dim: Float = 0.32f,
-    // for sheets that are worked in: scrolling past the top must not throw them away
-    closeFromTopOnly: Boolean = false,
     header: @Composable RowScope.() -> Unit, // sits beside the close button
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -95,17 +96,18 @@ internal fun ReaderSheet(
                                 Icon(Ph.X, contentDescription = "Close")
                             }
                         }
-                        if (closeFromTopOnly) {
-                            // drags and left-over scrolling stop here, so only the handle and the title
-                            // bar above move the sheet
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                                    .nestedScroll(KeepScrolls)
-                                    .draggable(rememberDraggableState {}, Orientation.Vertical),
-                            ) { content() }
-                        } else content()
+                        // drags and left-over scrolling stop here, so only the handle and the
+                        // title bar above move the sheet
+                        val stretch = rememberOverscrollEffect()
+                        val keep = remember(stretch) { KeepScrolls(stretch) }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .overscroll(stretch)
+                                .nestedScroll(keep)
+                                .draggable(rememberDraggableState {}, Orientation.Vertical),
+                        ) { content() }
                     }
                 }
             }
@@ -135,13 +137,31 @@ internal fun RowScope.SheetTitle(title: String, detail: String? = null) {
     }
 }
 
-// takes what a list could not scroll or fling any further, before it reaches the sheet
-private val KeepScrolls = object : NestedScrollConnection {
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
-        Offset(0f, available.y)
+/**
+ * Takes what a list could not scroll or fling any further, before it reaches the sheet, and spends
+ * it on Android's stretch. A sheet handed it is dragged out of its place and sticks before settling.
+ */
+private class KeepScrolls(private val stretch: OverscrollEffect?) : NestedScrollConnection {
+    // swiping back lets the stretch go before the list moves
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (stretch == null || !stretch.isInProgress) return Offset.Zero
+        var left = available
+        stretch.applyToScroll(available, source) { left = it; it }
+        return available - left
+    }
 
-    override suspend fun onPostFling(consumed: Velocity, available: Velocity) =
-        Velocity(0f, available.y)
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        val over = Offset(0f, available.y)
+        if (over.y != 0f) stretch?.applyToScroll(over, source) { Offset.Zero }
+        return over
+    }
+
+    // also where a finger lifts, so the stretch is let go here
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        val over = Velocity(0f, available.y)
+        stretch?.applyToFling(over) { Velocity.Zero }
+        return over
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

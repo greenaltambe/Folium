@@ -4,6 +4,16 @@ import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
+// 7 -> 8: more of what the file says of itself
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        listOf("genres", "language", "publisher").forEach {
+            connection.execSQL("ALTER TABLE `Book` ADD COLUMN `$it` TEXT")
+        }
+        connection.execSQL("ALTER TABLE `Book` ADD COLUMN `year` INTEGER")
+    }
+}
+
 // 6 -> 7: series, as the file has it and as the reader has it
 val MIGRATION_6_7 = object : Migration(6, 7) {
     override suspend fun migrate(connection: SQLiteConnection) {

@@ -62,20 +62,20 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
                 cover = cover,
                 lastModified = fileMeta.lastModified,
                 sizeBytes = fileMeta.sizeBytes,
-                series = opfInfo.series,
+                details = opfInfo.details,
             )
         } ?: throw IOException("Could not open zip file")
     }
 
-    /** Only the series, for books scanned before it was read. */
-    override suspend fun parseSeries(uri: String): Series? = withContext(Dispatchers.IO) {
+    /** Only what the library is arranged by, for books scanned before it was read. */
+    override suspend fun parseDetails(uri: String): FileDetails = withContext(Dispatchers.IO) {
         withEpubZip(uri) { zipFile ->
             val container = zipFile.findEntry("META-INF/container.xml") ?: return@withEpubZip null
             val opfPath = zipFile.getInputStream(container).use(::parseContainer)
                 ?: return@withEpubZip null
             val opf = zipFile.findEntry(opfPath) ?: return@withEpubZip null
-            zipFile.getInputStream(opf).use(::parseOpf).series
-        }
+            zipFile.getInputStream(opf).use(::parseOpf).details
+        } ?: FileDetails()
     }
 
     // This function will extract the cover from the zip file and save it to the coverPath (in the directory accessible to app)
@@ -187,7 +187,7 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
         val title: String?,
         val authors: List<String>,
         val cover: String?,
-        val series: Series?,
+        val details: FileDetails,
     )
 
     private fun parseOpf(inputStream: InputStream): OpfInfo {
@@ -203,6 +203,10 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
         var coverHrefEpub3: String? = null
         val manifest = mutableMapOf<String, String>() // id -> href
         val metas = mutableListOf<OpfMeta>()
+        val genres = mutableListOf<String>()
+        var language: String? = null
+        var publisher: String? = null
+        var year: Int? = null
 
         while (event != XmlPullParser.END_DOCUMENT) {
             if (event == XmlPullParser.START_TAG) {
@@ -213,6 +217,23 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
                     "creator" -> {
                         val creator = parser.nextText().trim()
                         if (creator.isNotEmpty()) authors.add(creator)
+                    }
+                    "subject" -> parser.nextText().trim()
+                        .takeIf { it.isNotEmpty() }?.let { genres.add(it) }
+                    "language" -> if (language == null) {
+                        language = parser.nextText().trim().ifEmpty { null }
+                    }
+                    "publisher" -> if (publisher == null) {
+                        publisher = parser.nextText().trim().ifEmpty { null }
+                    }
+                    // EPUB 2 may date several things, and marks which is the publication
+                    "date" -> {
+                        val event = (0 until parser.attributeCount)
+                            .find { parser.getAttributeName(it) == "event" }
+                            ?.let { parser.getAttributeValue(it) }
+                        val read = yearFrom(parser.nextText())
+                        if (read != null && (event == "publication" || year == null &&
+                                    event != "modification")) year = read
                     }
                     "meta" -> {
                         fun attribute(name: String) = parser.getAttributeValue(null, name)
@@ -247,6 +268,9 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
 
         // Prefer EPUB 3 cover, fall back to looking up the EPUB 2 ID in the manifest
         val coverHref = coverHrefEpub3 ?: coverIdEpub2?.let { manifest[it] }
-        return OpfInfo(title, authors, coverHref, seriesFrom(metas))
+        return OpfInfo(
+            title, authors, coverHref,
+            FileDetails(seriesFrom(metas), genres, language, publisher, year),
+        )
     }
 }

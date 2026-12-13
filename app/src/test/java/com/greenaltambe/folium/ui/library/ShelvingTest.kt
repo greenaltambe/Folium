@@ -62,4 +62,36 @@ class ShelvingTest {
         assertEquals(null, matchRank(text, "jan x"))
         assertEquals(listOf(20..25), matchedIn(text, "bronte"))
     }
+
+    @Test
+    fun titlesGoByNumberAndWithoutArticles() {
+        val books = shelve(
+            listOf(
+                book("Vol 10", "x", "h1"), book("The Hobbit", "x", "h2"),
+                book("Vol 2", "x", "h3"), book("Emma", "x", "h4"),
+            ),
+            emptyList(), emptyList(),
+        )
+        val titles = { reversed: Boolean ->
+            arrange(books, "", LibrarySort.TITLE, reversed).map { it.book.title }
+        }
+        assertEquals(listOf("Emma", "The Hobbit", "Vol 2", "Vol 10"), titles(false))
+        assertEquals(listOf("Vol 10", "Vol 2", "The Hobbit", "Emma"), titles(true))
+    }
+
+    @Test
+    fun booksStandByGenreYearAndFolder() {
+        val tree = "content://docs/tree/primary%3ABooks/document/primary%3ABooks"
+        val books = shelve(
+            listOf(
+                book("A", "x", "h1").copy(uri = "$tree%2FFantasy%2Fa.epub", genres = "Fantasy\nEpic", year = 1990),
+                book("B", "x", "h2").copy(uri = "$tree%2Fb.epub", genres = "", year = 2020),
+            ),
+            emptyList(), emptyList(),
+        )
+        fun headings(group: LibraryGroup) = layOut(books, group, null).map { it.heading }
+        assertEquals(listOf("Fantasy", "Unknown"), headings(LibraryGroup.GENRE))
+        assertEquals(listOf("2020", "1990"), headings(LibraryGroup.YEAR))
+        assertEquals(listOf("Books", "Fantasy"), headings(LibraryGroup.FOLDER))
+    }
 }

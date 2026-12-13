@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -34,6 +36,8 @@ internal fun BouncyChip(
     contentAlignment: Alignment = Alignment.Center,
     horizontalPadding: Dp = 20.dp,
     minHeight: Dp = 56.dp,
+    // when not selected; Unspecified for the usual grey, which suits a chip on a sheet
+    restColor: Color = Color.Unspecified,
     content: @Composable () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -56,7 +60,7 @@ internal fun BouncyChip(
     )
     val container by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.surfaceContainerHighest,
+        else restColor.takeOrElse { MaterialTheme.colorScheme.surfaceContainerHighest },
         label = "container",
     )
     val contentColor by animateColorAsState(

@@ -61,12 +61,10 @@ import androidx.compose.ui.text.input.ImeAction
 @Composable
 fun LibraryTopBar(
     count: Int, // how many books are showing
-    filtered: String?, // the only kind of book showing; null for all
-    onFilter: () -> Unit,
     query: String?,
     onQueryChange: (String?) -> Unit,
     onSearchFocus: (Boolean) -> Unit, // whether the field is being typed in
-    onSort: () -> Unit,
+    onOptions: () -> Unit, // which books show, and how
     series: String?, // whose shelf is open
     onCloseSeries: () -> Unit,
     picked: Int?, // how many books, while picking several
@@ -98,7 +96,7 @@ fun LibraryTopBar(
                 BouncyToolbarButton(Ph.ArrowLeft, "Back", onCloseSeries, compact = true)
             }
             else -> LibraryIslands(
-                count, filtered, onFilter, query, onQueryChange, onSearchFocus, onSort,
+                count, query, onQueryChange, onSearchFocus, onOptions,
             )
         }
     }
@@ -114,12 +112,10 @@ private const val SEARCH_OPENS_IN = 320
 @Composable
 private fun RowScope.LibraryIslands(
     count: Int,
-    filtered: String?,
-    onFilter: () -> Unit,
     query: String?,
     onQueryChange: (String?) -> Unit,
     onSearchFocus: (Boolean) -> Unit,
-    onSort: () -> Unit,
+    onOptions: () -> Unit,
 ) {
     val searching = query != null
     // one curve for everything, so the widths always add up to what there is room for
@@ -195,15 +191,7 @@ private fun RowScope.LibraryIslands(
             ) {
                 // the reader's buttons, so every bar in the app responds alike
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BouncyToolbarButton(
-                        icon = Ph.Funnel,
-                        contentDescription = if (filtered == null) "Filter books"
-                        else "Filter books, showing $filtered",
-                        onClick = onFilter,
-                        selected = filtered != null,
-                        compact = true,
-                    )
-                    BouncyToolbarButton(Ph.SortAscending, "Arrange", onSort, compact = true)
+                    BouncyToolbarButton(Ph.SlidersHorizontal, "View options", onOptions, compact = true)
                 }
             }
         }

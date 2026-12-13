@@ -3,7 +3,7 @@ package com.greenaltambe.folium.data.parser
 interface BookMetadataParser {
     fun supports(mimeType: String?, fileName: String) : Boolean
     suspend fun parse(uri: String) : BookMetadataParserResult
-    suspend fun parseSeries(uri: String) : Series?
+    suspend fun parseDetails(uri: String) : FileDetails
 }
 
 data class BookMetadataParserResult(
@@ -13,5 +13,5 @@ data class BookMetadataParserResult(
     val cover: String? = null,
     val lastModified: Long,
     val sizeBytes: Long,
-    val series: Series? = null,
+    val details: FileDetails = FileDetails(),
 )

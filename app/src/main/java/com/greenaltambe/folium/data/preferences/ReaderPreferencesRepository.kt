@@ -36,8 +36,10 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val TURN_MILLIS = intPreferencesKey("turn_millis")
         val APP_MONOCHROME = booleanPreferencesKey("app_monochrome")
         val SHELF_STYLE = stringPreferencesKey("shelf_style")
+        val STATUS_PILLS = booleanPreferencesKey("status_pills")
         val LIBRARY_AS_LIST = booleanPreferencesKey("library_as_list")
         val LIBRARY_SORT = stringPreferencesKey("library_sort")
+        val LIBRARY_REVERSED = booleanPreferencesKey("library_reversed")
         val LIBRARY_GROUP = stringPreferencesKey("library_group")
         val IGNORE_SIZES = booleanPreferencesKey("ignore_sizes")
         val IGNORE_ALIGNMENT = booleanPreferencesKey("ignore_alignment")
@@ -126,6 +128,12 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         dataStore.edit { it[SHELF_STYLE] = style.name }
     }
 
+    val statusPillsFlow: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[STATUS_PILLS] ?: true }
+
+    suspend fun setStatusPills(shown: Boolean) = updatePreferences(STATUS_PILLS, shown)
+
     // the library stands on shelves unless the list is asked for
     val libraryAsListFlow: Flow<Boolean> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
@@ -138,6 +146,13 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         .map { it[LIBRARY_SORT] }
 
     suspend fun setLibrarySort(sort: String) = updatePreferences(LIBRARY_SORT, sort)
+
+    val libraryReversedFlow: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[LIBRARY_REVERSED] ?: false }
+
+    suspend fun setLibraryReversed(reversed: Boolean) =
+        updatePreferences(LIBRARY_REVERSED, reversed)
 
     val libraryGroupFlow: Flow<String?> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }

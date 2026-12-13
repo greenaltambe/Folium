@@ -65,6 +65,10 @@ class LibraryViewModel(
 
     var sort by mutableStateOf(LibrarySort.RECENT)
         private set
+    var reversed by mutableStateOf(false) // the sort, the other way round
+        private set
+    var statusPills by mutableStateOf(true) // whether they stand under the top bar
+        private set
 
     /** What is being searched for; null while no search is open. */
     var query by mutableStateOf<String?>(null)
@@ -89,6 +93,12 @@ class LibraryViewModel(
         }
         viewModelScope.launch { preferences.libraryAsListFlow.collect { asList = it } }
         viewModelScope.launch {
+            preferences.statusPillsFlow.collect { statusPills = it }
+        }
+        viewModelScope.launch {
+            preferences.libraryReversedFlow.collect { reversed = it }
+        }
+        viewModelScope.launch {
             preferences.librarySortFlow.collect { saved ->
                 sort = LibrarySort.entries.find { it.name == saved } ?: LibrarySort.RECENT
             }
@@ -99,6 +109,10 @@ class LibraryViewModel(
 
     fun showAsList(list: Boolean) {
         viewModelScope.launch { preferences.setLibraryAsList(list) }
+    }
+
+    fun reverse(reversed: Boolean) {
+        viewModelScope.launch { preferences.setLibraryReversed(reversed) }
     }
 
     fun sortBy(sort: LibrarySort) {
@@ -144,22 +158,19 @@ class LibraryViewModel(
         }
     }
 
-    // books scanned before their hash or series was kept get them now, without another scan
+    // books scanned before their hash or details were kept get them now, without another scan
     private fun readOlderBooks() {
         viewModelScope.launch(Dispatchers.IO) {
             bookRepository.observeBooks().first()
-                .filter { it.contentHash == null || it.series == null }
+                .filter { it.contentHash == null || it.series == null || it.genres == null }
                 .forEach { book ->
                     // a file that has gone or cannot be read is left for the next scan
                     try {
                         if (book.contentHash == null) {
                             hashOf(book.uri)?.let { bookRepository.setHash(book.uri, it) }
                         }
-                        if (book.series == null) {
-                            val series = parser.parseSeries(book.uri)
-                            bookRepository.setFileSeries(
-                                book.uri, series?.name.orEmpty(), series?.index,
-                            )
+                        if (book.series == null || book.genres == null) {
+                            bookRepository.setFileDetails(book.uri, parser.parseDetails(book.uri))
                         }
                     } catch (e: CancellationException) {
                         throw e

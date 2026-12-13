@@ -77,8 +77,12 @@ class DirectoryScanner(private val context: Context) {
                             lastModified = metadataParserResult.lastModified,
                             sizeBytes = metadataParserResult.sizeBytes,
                             contentHash = contentHash,
-                            series = metadataParserResult.series?.name.orEmpty(),
-                            seriesIndex = metadataParserResult.series?.index,
+                            series = metadataParserResult.details.series?.name.orEmpty(),
+                            seriesIndex = metadataParserResult.details.series?.index,
+                            genres = metadataParserResult.details.genres.joinToString("\n"),
+                            language = metadataParserResult.details.language.orEmpty(),
+                            publisher = metadataParserResult.details.publisher.orEmpty(),
+                            year = metadataParserResult.details.year,
                         )
                     )
                 } catch (e : CancellationException) {

@@ -33,4 +33,9 @@ data class Book(
     // what the file says of its series: "" for none, null when not yet read
     val series: String? = null,
     val seriesIndex: Double? = null,
+    // and of the rest, in the same way: "" for none, null when not yet read
+    val genres: String? = null, // one to a line
+    val language: String? = null, // a tag, such as "en-GB"
+    val publisher: String? = null,
+    val year: Int? = null, // of publication
 )

@@ -10,7 +10,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
  * The Room database for this app.
  * Contains a table for [Book], [ScanDirectory], [ReadingProgress], [CustomReaderTheme], [Bookmark] and [Highlight].
  */
-@Database(entities = [Book::class, ScanDirectory::class, ReadingProgress::class, CustomReaderTheme::class, Bookmark::class, Highlight::class, BookState::class], version = 7, exportSchema = true)
+@Database(entities = [Book::class, ScanDirectory::class, ReadingProgress::class, CustomReaderTheme::class, Bookmark::class, Highlight::class, BookState::class], version = 8, exportSchema = true)
 abstract class FoliumDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
     abstract fun scanDirectoryDao(): ScanDirectoryDao
@@ -30,7 +30,7 @@ abstract class FoliumDatabase : RoomDatabase() {
                     context, FoliumDatabase::class.java, "folium_database"
                 )
                     // real migrations keep user data; wiping is only the fallback for versions without one
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .fallbackToDestructiveMigration()
                     .setDriver(BundledSQLiteDriver()).build().also {
                     INSTANCE = it

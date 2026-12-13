@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.library
 
+import java.util.Locale
+import java.net.URLDecoder
 import com.greenaltambe.folium.data.db.Book
 import com.greenaltambe.folium.data.db.BookState
 import com.greenaltambe.folium.data.db.ReadingProgress
@@ -10,11 +12,20 @@ enum class ReadStatus(val label: String) {
     READING("Reading"), UNREAD("Unread"), FINISHED("Finished"), SET_ASIDE("Set aside")
 }
 
-enum class LibrarySort(val label: String) {
-    RECENT("Recently read"), TITLE("Title"), AUTHOR("Author"), ADDED("Recently added")
+/** [forward] and [backward] say what the order is, one way round and the other. */
+enum class LibrarySort(val label: String, val forward: String, val backward: String) {
+    RECENT("Recently read", "Newest first", "Oldest first"),
+    TITLE("Title", "A to Z", "Z to A"),
+    AUTHOR("Author", "A to Z", "Z to A"),
+    SERIES("Series", "A to Z", "Z to A"),
+    PROGRESS("Progress", "Most read first", "Least read first"),
+    ADDED("Recently added", "Newest first", "Oldest first"),
 }
 
-enum class LibraryGroup(val label: String) { NONE("None"), SERIES("Series"), AUTHOR("Author") }
+enum class LibraryGroup(val label: String) {
+    NONE("None"), SERIES("Series"), AUTHOR("Author"), STATUS("Status"), GENRE("Genre"), LANGUAGE("Language"),
+    PUBLISHER("Publisher"), YEAR("Year"), FOLDER("Folder")
+}
 
 /** A book and what is known of the reading of it. */
 data class ShelvedBook(
@@ -47,6 +58,53 @@ sealed interface ShelfEntry {
                 ?: books.first()
     }
 }
+
+// names as a person would order them: "Vol 2" before "Vol 10", and no heed to a leading article
+private val NATURAL = Comparator<String> { a, b ->
+    val first = sortable(a)
+    val second = sortable(b)
+    var at = 0
+    while (at < minOf(first.size, second.size)) {
+        val x = first[at]
+        val y = second[at]
+        val order = if (x[0].isDigit() && y[0].isDigit()) {
+            val m = x.trimStart('0')
+            val n = y.trimStart('0')
+            if (m.length != n.length) m.length - n.length else m.compareTo(n)
+        } else x.compareTo(y, ignoreCase = true)
+        if (order != 0) return@Comparator order
+        at++
+    }
+    first.size - second.size
+}
+
+private val ARTICLE = Regex("""(?i)^(the|an|a)\s+""")
+private val RUNS = Regex("""\d+|\D+""")
+
+private fun sortable(name: String) =
+    RUNS.findAll(name.trim().replaceFirst(ARTICLE, "")).map { it.value }.toList()
+
+// "en-GB" and "en" are both English; "und" is a book saying it does not know
+private fun languageName(tag: String?): String? {
+    val code = tag?.trim()?.substringBefore('-')?.substringBefore('_')?.lowercase()
+    if (code.isNullOrEmpty() || code == "und") return null
+    return Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH).ifEmpty { code }
+}
+
+// the folder part of a file's address, such as "primary:Books/Fantasy". Some providers number
+// their files instead, which says nothing of where they are
+private fun folderOf(uri: String): String? {
+    val id = URLDecoder.decode(uri.substringAfterLast("/document/", ""), "UTF-8")
+    return when {
+        '/' in id -> id.substringBeforeLast('/')
+        // straight in the root of a drive, the drive is the folder
+        ':' in id && id.endsWith(".epub", ignoreCase = true) -> id.substringBefore(':') + ":"
+        else -> null
+    }
+}
+
+private fun folderName(path: String) = path.trimEnd(':').substringAfterLast('/').substringAfterLast(':')
+    .let { if (it == "primary") "Phone storage" else it }
 
 /** Entries under one heading, or under none. */
 data class Section(val heading: String?, val entries: List<ShelfEntry>)
@@ -86,7 +144,7 @@ fun shelve(
 
 // volumes in order, the unnumbered after them
 private val byVolume = compareBy<ShelvedBook, Double?>(nullsLast()) { it.seriesIndex }
-    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.book.title }
+    .thenBy(NATURAL) { it.book.title }
 
 private val ShelvedBook.seriesKey get() = series?.trim()?.lowercase()
 
@@ -103,8 +161,32 @@ fun layOut(books: List<ShelvedBook>, group: LibraryGroup, opened: String?): List
         val volumes = books.filter { it.seriesKey == opened.trim().lowercase() }
         return section(ones(volumes.sortedWith(byVolume)))
     }
+    // a shelf for each name, in the order of the names, those with none last
+    fun shelves(name: (ShelvedBook) -> String?) = books
+        .groupBy { name(it)?.trim()?.ifEmpty { null }?.lowercase() }
+        .entries.sortedWith(compareBy(nullsLast(NATURAL)) { it.key })
+        .map { (key, theirs) ->
+            Section(if (key == null) "Unknown" else name(theirs.first())!!.trim(), ones(theirs))
+        }
+
     return when (group) {
         LibraryGroup.NONE -> section(ones(books))
+        LibraryGroup.STATUS -> books.groupBy { it.status }.toSortedMap()
+            .map { (status, theirs) -> Section(status.label, ones(theirs)) }
+        // a book stands in one place, so under the first genre it names
+        LibraryGroup.GENRE -> shelves { it.book.genres?.lineSequence()?.firstOrNull() }
+        LibraryGroup.LANGUAGE -> shelves { languageName(it.book.language) }
+        LibraryGroup.PUBLISHER -> shelves { it.book.publisher }
+        // the newest first
+        LibraryGroup.YEAR -> books.groupBy { it.book.year }
+            .entries.sortedWith(compareBy(nullsLast(reverseOrder())) { it.key })
+            .map { (year, theirs) -> Section(year?.toString() ?: "Unknown", ones(theirs)) }
+        // by the whole path, so that two folders of one name stay apart
+        LibraryGroup.FOLDER -> books.groupBy { folderOf(it.book.uri) }
+            .entries.sortedWith(
+                compareBy(nullsLast(NATURAL)) { it.key?.let(::folderName) }
+            )
+            .map { (path, theirs) -> Section(path?.let(::folderName) ?: "Unknown", ones(theirs)) }
         LibraryGroup.AUTHOR -> books.groupBy { it.book.author.orEmpty() }
             .map { (author, theirs) -> Section(author.ifBlank { "Unknown" }, ones(theirs)) }
 
@@ -156,22 +238,41 @@ fun seriesFor(
     Triple(shelved, named, number.takeIf { named.isNotEmpty() })
 }
 
+// books with nothing to go by stay at the end, whichever way round the rest are
+private fun order(sort: LibrarySort, reversed: Boolean): Comparator<ShelvedBook> {
+    val byTitle = compareBy<ShelvedBook, String>(NATURAL) { it.book.title }
+    fun turned(by: Comparator<ShelvedBook>) = if (reversed) by.reversed() else by
+    fun <T : Comparable<T>> of(value: (ShelvedBook) -> T) =
+        Comparator<ShelvedBook> { a, b -> value(a).compareTo(value(b)) }
+
+    return when (sort) {
+        LibrarySort.RECENT -> compareBy<ShelvedBook> { it.lastRead == 0L }
+            .then(turned(of { it.lastRead }.reversed().thenByDescending { it.addedAt }))
+        LibrarySort.TITLE -> turned(byTitle)
+        LibrarySort.AUTHOR -> compareBy<ShelvedBook> { it.book.author.isNullOrBlank() }
+            .then(turned(compareBy(NATURAL) { it.book.author.orEmpty() }))
+        LibrarySort.SERIES -> compareBy<ShelvedBook> { it.series == null }
+            .then(turned(compareBy(NATURAL) { it.series.orEmpty() }))
+            .then(byVolume)
+        LibrarySort.PROGRESS -> compareBy<ShelvedBook> { it.status == ReadStatus.FINISHED }
+            .then(turned(of {
+                if (it.status == ReadStatus.UNREAD) 0f else it.fraction ?: 0f
+            }.reversed()))
+        LibrarySort.ADDED -> turned(of { it.addedAt }.reversed())
+    }.then(byTitle)
+}
+
 /** The books whose title, author and series answer [query], in [sort] order. */
-fun arrange(books: List<ShelvedBook>, query: String, sort: LibrarySort): List<ShelvedBook> {
-    val byTitle = compareBy<ShelvedBook, String>(String.CASE_INSENSITIVE_ORDER) { it.book.title }
-    val order = when (sort) {
-        LibrarySort.RECENT -> compareByDescending<ShelvedBook> { it.lastRead }
-            .thenByDescending { it.addedAt }.then(byTitle)
-        LibrarySort.TITLE -> byTitle
-        LibrarySort.AUTHOR -> compareBy<ShelvedBook, String>(String.CASE_INSENSITIVE_ORDER) {
-            it.book.author.orEmpty()
-        }.then(byTitle)
-        LibrarySort.ADDED -> compareByDescending<ShelvedBook> { it.addedAt }.then(byTitle)
-    }
+fun arrange(
+    books: List<ShelvedBook>,
+    query: String,
+    sort: LibrarySort,
+    reversed: Boolean = false,
+): List<ShelvedBook> {
     return books.filter {
         val about = listOfNotNull(it.book.title, it.book.author, it.series).joinToString(" ")
         matchRank(about, query) != null
-    }.sortedWith(order)
+    }.sortedWith(order(sort, reversed))
 }
 
 /** Something offered while a search is typed. */

@@ -1,5 +1,15 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.ui.library.components.StatusPills
+import com.greenaltambe.folium.ui.library.components.PILLS_HEIGHT
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.geometry.Offset
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +47,6 @@ import com.greenaltambe.folium.ui.library.components.LibraryTopBar
 import com.greenaltambe.folium.ui.library.components.NoBooks
 import com.greenaltambe.folium.ui.library.components.ArrangeSheet
 import com.greenaltambe.folium.ui.library.components.SeriesSheet
-import com.greenaltambe.folium.ui.library.components.FilterSheet
 import com.greenaltambe.folium.ui.library.components.LibraryList
 import com.greenaltambe.folium.ui.library.components.LibraryShelf
 import com.greenaltambe.folium.ui.library.components.LocalBookOpening
@@ -56,14 +65,22 @@ fun LibraryScreen(
     val opening = LocalBookOpening.current
 
     val library = (uiState as? LibraryUiState.Success)?.library.orEmpty()
-    val found = remember(library, viewModel.query, viewModel.sort) {
-        arrange(library, viewModel.query.orEmpty(), viewModel.sort)
+    val found = remember(library, viewModel.query, viewModel.sort, viewModel.reversed) {
+        arrange(library, viewModel.query.orEmpty(), viewModel.sort, viewModel.reversed)
     }
-    val chosenBooks = viewModel.only?.let { only -> found.filter { it.status == only } } ?: found
-    val sections = layOut(chosenBooks, viewModel.group, viewModel.openSeries)
+    // the pills are how a status is chosen: without them none is, and shelves by status are
+    // offered instead. With them, those shelves would say the same thing twice
+    val only = viewModel.only.takeIf { viewModel.statusPills }
+    val group = viewModel.group.takeUnless { viewModel.statusPills && it == LibraryGroup.STATUS }
+        ?: LibraryGroup.NONE
+    val chosenBooks = only?.let { kind -> found.filter { it.status == kind } } ?: found
+    val sections = layOut(chosenBooks, group, viewModel.openSeries)
     // a new choice or order comes in softly; typing a search answers at once
     val moving = rearranging(
-        listOf(viewModel.only, viewModel.sort, viewModel.group, viewModel.openSeries), sections,
+        listOf(
+            only, viewModel.sort, viewModel.reversed, group,
+            viewModel.openSeries,
+        ), sections,
     )
     val shown = moving.items
     val selected = viewModel.selected
@@ -76,7 +93,6 @@ fun LibraryScreen(
         next = null
     }
     var sorting by remember { mutableStateOf(false) }
-    var filtering by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<String?>(null) } // the book whose menu is open
     var typing by remember { mutableStateOf(false) } // in the search field
     val focusManager = LocalFocusManager.current
@@ -88,6 +104,26 @@ fun LibraryScreen(
     BackHandler(enabled = viewModel.openSeries != null) { viewModel.openSeries = null }
     BackHandler(enabled = viewModel.query != null) { viewModel.query = null }
     BackHandler(enabled = selected != null) { viewModel.selected = null }
+
+    // the pills belong to the whole library: not to a search, a picking or one series
+    val pills = viewModel.statusPills && library.isNotEmpty() && selected == null && viewModel.query == null &&
+            viewModel.openSeries == null
+    // out of the way while going down the shelves, back on the way up. Not from under a finger
+    // that is exploring the screen, though
+    val context = LocalContext.current
+    var scrolledAway by remember { mutableStateOf(false) }
+    val scrolls = remember {
+        val spoken = context.getSystemService(AccessibilityManager::class.java)
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset, available: Offset, source: NestedScrollSource,
+            ): Offset {
+                if (consumed.y < -2f) scrolledAway = !spoken.isTouchExplorationEnabled
+                else if (consumed.y > 2f) scrolledAway = false
+                return Offset.Zero
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier, bottomBar = navigationBar, topBar = {
@@ -101,15 +137,13 @@ fun LibraryScreen(
                 )
                 LibraryTopBar(
                     count = chosenBooks.size,
-                    filtered = viewModel.only?.label,
-                    onFilter = { filtering = true },
                     query = viewModel.query,
                     onQueryChange = {
                         viewModel.query = it
                         if (it == null) typing = false // the field leaves without saying
                     },
                     onSearchFocus = { typing = it },
-                    onSort = { sorting = true },
+                    onOptions = { sorting = true },
                     series = viewModel.openSeries,
                     onCloseSeries = { viewModel.openSeries = null },
                     picked = selected?.size,
@@ -118,8 +152,10 @@ fun LibraryScreen(
                 )
             }
         }) { paddingValues ->
-        Box(modifier = modifier) {
-            val over = paddingValues.calculateTopPadding()
+        Box(modifier = modifier.nestedScroll(scrolls)) {
+            val bar = paddingValues.calculateTopPadding()
+            // the pills' room stays while they are scrolled away, so the books never jump
+            val over = bar + if (pills) PILLS_HEIGHT else 0.dp
             val under = paddingValues.calculateBottomPadding()
             when (uiState) {
                 is LibraryUiState.Loading -> CircularProgressIndicator()
@@ -164,7 +200,6 @@ fun LibraryScreen(
                     if (shown.isEmpty() && library.isNotEmpty()) {
                         // whichever is hiding them is the thing to offer to undo
                         val query = viewModel.query.orEmpty().trim()
-                        val only = viewModel.only
                         NoBooks(
                             message = when {
                                 query.isEmpty() -> "No books here"
@@ -188,6 +223,15 @@ fun LibraryScreen(
                         )
                     }
                 }
+            }
+            AnimatedVisibility(
+                visible = pills && !scrolledAway,
+                // slides away up under the bar
+                enter = slideInVertically(tween(240)) { -it } + fadeIn(tween(240)),
+                exit = slideOutVertically(tween(240)) { -it } + fadeOut(tween(160)),
+                modifier = Modifier.padding(top = bar),
+            ) {
+                StatusPills(found, viewModel.only, onOnly = { viewModel.only = it })
             }
             // kept while the island folds away, when there is nothing to suggest any more
             var offered by remember { mutableStateOf(suggestions) }
@@ -224,21 +268,17 @@ fun LibraryScreen(
         }
     }
 
-    FilterSheet(
-        visible = filtering,
-        books = found,
-        selected = viewModel.only,
-        onSelect = { viewModel.only = it },
-        onDismiss = { filtering = false },
-    )
     ArrangeSheet(
         visible = sorting,
         asList = viewModel.asList == true,
         onShowAsList = viewModel::showAsList,
-        group = viewModel.group,
+        group = group,
+        statusGroup = !viewModel.statusPills,
         onGroup = viewModel::groupBy,
         sort = viewModel.sort,
         onSort = viewModel::sortBy,
+        reversed = viewModel.reversed,
+        onReverse = viewModel::reverse,
         onDismiss = { sorting = false },
     )
     SeriesSheet(

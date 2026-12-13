@@ -31,6 +31,7 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
     val monochrome by remember(preferences) { preferences.monochromeFlow }.collectAsState(false)
     val shelf by remember(preferences) { preferences.shelfStyleFlow }
         .collectAsState(ShelfStyle.WOOD)
+    val pills by remember(preferences) { preferences.statusPillsFlow }.collectAsState(true)
     val scope = rememberCoroutineScope()
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -68,6 +69,19 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
                     Text(style.label)
                 }
             }
+        }
+        Text(
+            text = "Reading status pills",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+        )
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            SlidingTabs(
+                titles = listOf("Show", "Hide"),
+                selected = if (pills) 0 else 1,
+                onSelected = { scope.launch { preferences.setStatusPills(it == 0) } },
+            )
         }
     }
 }
