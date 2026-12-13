@@ -33,7 +33,7 @@ fun LibraryTopBar(
         modifier = modifier,
         navigationIcon = {
             Image(
-                painter = painterResource(R.drawable.ic_launcher_foreground),
+                painter = painterResource(R.mipmap.ic_launcher_foreground),
                 contentDescription = stringResource(R.string.folium_app_name),
                 modifier = Modifier.size(60.dp)
             )
