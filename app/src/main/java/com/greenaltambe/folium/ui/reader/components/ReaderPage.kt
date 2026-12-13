@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
@@ -25,8 +26,6 @@ import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -79,7 +78,7 @@ internal fun ReaderPage(
                         // the same button, in the same place, as on the reader's top bar
                         Box(modifier = Modifier.padding(start = 8.dp, end = 4.dp)) {
                             BouncyToolbarButton(
-                                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                icon = Ph.ArrowLeft,
                                 contentDescription = "Back",
                                 onClick = onDismiss,
                             )

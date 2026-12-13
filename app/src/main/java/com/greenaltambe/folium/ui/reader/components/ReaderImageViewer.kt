@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.material3.Text
 import androidx.compose.material3.FilledTonalButton
@@ -22,8 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -153,7 +152,7 @@ internal fun ReaderImageViewer(
                     .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
                     .padding(16.dp),
             ) {
-                Icon(Icons.Default.Close, contentDescription = "Close picture")
+                Icon(Ph.X, contentDescription = "Close picture")
             }
         }
     }

@@ -4,7 +4,7 @@ import com.greenaltambe.folium.data.db.Book
 import com.greenaltambe.folium.data.db.BookState
 import com.greenaltambe.folium.data.db.ReadingProgress
 
-private const val FINISHED_AT = 0.98 // the last pages are rarely part of the story
+private const val FINISHED_AT = 1.0 // only the last screen of the book
 
 enum class ReadStatus(val label: String) {
     READING("Reading"), UNREAD("Unread"), FINISHED("Finished"), SET_ASIDE("Set aside")

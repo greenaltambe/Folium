@@ -1,7 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
+import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.ui.reader.components.BouncyToolbarButton
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import com.greenaltambe.folium.ui.library.ReadStatus
 import com.greenaltambe.folium.ui.library.ShelfEntry
 import com.greenaltambe.folium.ui.library.ShelvedBook
-import kotlin.math.roundToInt
 
 private val CARD = RoundedCornerShape(24.dp) // as the reader's cards of rows
 
@@ -88,7 +86,7 @@ fun LibraryListItem(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                val percent = shelved.fraction?.let { (it * 100).roundToInt() }
+                val percent = shelved.fraction?.let { (it * 100).toInt() } // never rounds up to done
                 Text(
                     text = if (shelved.status == ReadStatus.READING && percent != null) {
                         "${shelved.status.label} · $percent%"
@@ -99,7 +97,7 @@ fun LibraryListItem(
                 )
             }
             if (onMore != null) BouncyToolbarButton(
-                icon = Icons.Default.MoreVert,
+                icon = Ph.DotsThreeVerticalBold,
                 contentDescription = "Options for ${book.title}",
                 onClick = { onMore(book.uri) },
             )

@@ -660,10 +660,12 @@ class ReaderScreenViewModel(
     private fun fractionAt(location: ReaderLocation): Double? {
         val spine = bookSession?.book?.spine ?: return null
         val file = spine.getOrNull(location.chapterIndex) ?: return null
+        // the last screen of the book is all of it, and nothing short of that is
+        if (location.chapterIndex == spine.lastIndex && location.atEnd) return 1.0
         val start = chapterPositions[file.href to null] ?: return null
         val end = spine.getOrNull(location.chapterIndex + 1)
             ?.let { chapterPositions[it.href to null] } ?: 1f
-        return start + location.chapterProgress * (end - start)
+        return (start + location.chapterProgress * (end - start)).coerceAtMost(0.9999)
     }
 
     // persist the reading position for the open book

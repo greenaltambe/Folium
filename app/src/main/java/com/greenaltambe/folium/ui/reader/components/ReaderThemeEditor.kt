@@ -1,10 +1,9 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.Icons
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.TextStyle
@@ -115,7 +114,7 @@ fun ReaderThemeEditor(
                     .padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
             ) {
                 IconButton(onClick = onCancel) {
-                    Icon(Icons.Default.Close, contentDescription = "Cancel")
+                    Icon(Ph.X, contentDescription = "Cancel")
                 }
                 Text(
                     text = (if (draft.id == null) "New " else "Edit ") +

@@ -28,10 +28,11 @@ fun LibraryList(
     selected: List<String>?,
     numbered: Boolean, // whether to say which volume each is
     modifier: Modifier = Modifier,
+    top: Dp = 0.dp, // room for what floats over the first
     booksShown: () -> Float = { 1f },
 ) {
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + bottom),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp + top, end = 16.dp, bottom = 16.dp + bottom),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier.fillMaxSize(),
     ) {

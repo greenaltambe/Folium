@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.library
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -22,7 +24,12 @@ fun LibrarySettingsScreen(
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { TopAppBar(title = { Text("Settings") }) },
+        topBar = {
+            TopAppBar(
+                expandedHeight = 52.dp,
+                title = { Text("Settings", style = MaterialTheme.typography.titleMedium) },
+            )
+        },
         bottomBar = navigationBar,
     ) { paddingValues ->
         Column(

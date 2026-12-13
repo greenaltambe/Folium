@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
@@ -13,8 +14,6 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.Box
@@ -23,8 +22,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -58,7 +55,7 @@ internal fun ToolbarPreview(reading: ReadingPreferences, modifier: Modifier = Mo
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
             ) {
                 reading.toolbar.forEach { Icon(tapIcon(it), contentDescription = null) }
-                Icon(Icons.Default.Settings, contentDescription = null)
+                Icon(Ph.Gear, contentDescription = null)
             }
         }
     }
@@ -92,7 +89,7 @@ internal fun ToolbarSettings(reading: ReadingPreferences, onChange: (ReadingPref
                     shapes = IconButtonDefaults.shapes(),
                     enabled = !full && others.isNotEmpty(),
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add a button")
+                    Icon(Ph.Plus, contentDescription = "Add a button")
                 }
                 DropdownMenu(expanded = adding, onDismissRequest = { adding = false }) {
                     // under headings, as there are many
@@ -156,7 +153,7 @@ internal fun ToolbarSettings(reading: ReadingPreferences, onChange: (ReadingPref
             Box {
                 IconButton(onClick = { menu = true }) {
                     Icon(
-                        Icons.Default.MoreVert,
+                        Ph.DotsThreeVerticalBold,
                         contentDescription = "More for ${action.label}",
                         tint = MaterialTheme.colorScheme.outline,
                     )
@@ -183,7 +180,7 @@ internal fun ToolbarSettings(reading: ReadingPreferences, onChange: (ReadingPref
             modifier = Modifier.padding(start = 48.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         ) {
             Icon(
-                Icons.Default.Settings,
+                Ph.Gear,
                 contentDescription = null,
                 modifier = Modifier
                     .padding(end = 12.dp)

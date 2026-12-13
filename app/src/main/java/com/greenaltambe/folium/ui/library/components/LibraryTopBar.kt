@@ -1,40 +1,42 @@
 package com.greenaltambe.folium.ui.library.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.ui.graphics.Color
 import com.greenaltambe.folium.ui.reader.components.BouncyToolbarButton
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CollectionsBookmark
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import com.greenaltambe.folium.ui.reader.components.SheetSearchField
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.greenaltambe.folium.R
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 
 /**
- * Top bar for the library screen.
+ * Top bar for the library screen: islands floating over the books, which scroll beneath them.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryTopBar(
-    filter: @Composable () -> Unit, // which books are showing
+    count: Int, // how many books are showing
+    filtered: String?, // the only kind of book showing; null for all
+    onFilter: () -> Unit,
     query: String?,
     onQueryChange: (String?) -> Unit,
     onSort: () -> Unit,
@@ -45,113 +47,116 @@ fun LibraryTopBar(
     onSetSeries: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (picked != null) {
-        TitleBar(
-            title = "$picked selected",
-            icon = Icons.Default.Close,
-            back = "Stop selecting",
-            onBack = onStopPicking,
-            modifier = modifier,
-        ) {
-            if (picked > 0) {
-                BouncyToolbarButton(
-                    icon = Icons.Default.CollectionsBookmark,
-                    contentDescription = "Set series",
-                    onClick = onSetSeries,
-                )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+    ) {
+        when {
+            picked != null -> {
+                TitleIsland("$picked selected") {
+                    BouncyToolbarButton(Ph.X, "Stop selecting", onStopPicking, compact = true)
+                }
+                if (picked > 0) Island {
+                    BouncyToolbarButton(
+                        Ph.Bookmarks, "Set series", onSetSeries,
+                        compact = true,
+                    )
+                }
+            }
+            query != null -> SearchIsland(query, onQueryChange)
+            series != null -> TitleIsland(series) {
+                BouncyToolbarButton(Ph.ArrowLeft, "Back", onCloseSeries, compact = true)
+            }
+            else -> {
+                TitleIsland("Library", if (count == 1) "1 book" else "$count books") {
+                    Box(Modifier.size(width = 44.dp, height = 48.dp), contentAlignment = Alignment.Center) {
+                        Icon(Ph.Books, contentDescription = null)
+                    }
+                }
+                // the reader's buttons, so every bar in the app responds alike
+                Island {
+                    BouncyToolbarButton(Ph.MagnifyingGlass, "Search", { onQueryChange("") }, compact = true)
+                    BouncyToolbarButton(
+                        icon = Ph.Funnel,
+                        contentDescription = if (filtered == null) "Filter books"
+                        else "Filter books, showing $filtered",
+                        onClick = onFilter,
+                        selected = filtered != null,
+                        compact = true,
+                    )
+                    BouncyToolbarButton(Ph.SortAscending, "Arrange", onSort, compact = true)
+                }
             }
         }
-        return
     }
-    if (query != null) {
-        SearchBar(query, onQueryChange, modifier)
-        return
-    }
-    if (series != null) {
-        TitleBar(series, Icons.AutoMirrored.Filled.ArrowBack, "Back", onCloseSeries, modifier)
-        return
-    }
-    TopAppBar(
-        modifier = modifier,
-        title = filter,
-        // the reader's buttons, so every bar in the app responds alike
-        actions = {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(start = 4.dp, end = 8.dp),
-            ) {
-                BouncyToolbarButton(
-                    icon = Icons.Default.Search,
-                    contentDescription = "Search",
-                    onClick = { onQueryChange("") },
-                )
-                BouncyToolbarButton(
-                    icon = Icons.AutoMirrored.Filled.Sort,
-                    contentDescription = "Arrange",
-                    onClick = onSort,
-                )
-            }
-        },
-        colors = clearBar(),
-    )
 }
 
-// the bar's colour and shadow belong to the whole header, chips and all
-@OptIn(ExperimentalMaterial3Api::class)
+// a pill raised off whatever is under it
 @Composable
-private fun clearBar() = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+private fun Island(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = 6.dp,
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(2.dp),
+            content = content,
+        )
+    }
+}
 
-// a bar that says where we are, with the way out
-@OptIn(ExperimentalMaterial3Api::class)
+// where we are: what stands [before] the name, the name, and a line under it
 @Composable
-private fun TitleBar(
+private fun RowScope.TitleIsland(
     title: String,
-    icon: ImageVector,
-    back: String,
-    onBack: () -> Unit,
-    modifier: Modifier,
-    action: @Composable () -> Unit = {},
+    detail: String? = null,
+    before: @Composable () -> Unit,
 ) {
-    TopAppBar(
-        modifier = modifier,
-        colors = clearBar(),
-        navigationIcon = {
-            Box(Modifier.padding(start = 8.dp, end = 4.dp)) {
-                BouncyToolbarButton(icon = icon, contentDescription = back, onClick = onBack)
-            }
-        },
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        actions = { Box(Modifier.padding(start = 4.dp, end = 8.dp)) { action() } },
-    )
+    // gives way to the buttons beside it when the name or the text is large
+    Island(Modifier.weight(1f, fill = false).padding(end = 8.dp)) {
+        before()
+        Column(Modifier.padding(end = 16.dp).semantics(mergeDescendants = true) { heading() }) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (detail != null) Text(
+                text = detail,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
-// the bar while searching: the field in the title's place
-@OptIn(ExperimentalMaterial3Api::class)
+// the bar while searching: one island holding the field
 @Composable
-private fun SearchBar(query: String, onQueryChange: (String?) -> Unit, modifier: Modifier) {
+private fun SearchIsland(query: String, onQueryChange: (String?) -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
-    TopAppBar(
-        modifier = modifier,
-        colors = clearBar(),
-        navigationIcon = {
-            Box(Modifier.padding(start = 8.dp, end = 4.dp)) {
-                BouncyToolbarButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Close search",
-                    onClick = { onQueryChange(null) },
-                )
-            }
-        },
-        title = {
-            SheetSearchField(
-                query = query,
-                onQueryChange = onQueryChange,
-                placeholder = "Title, author or series",
-                modifier = Modifier
-                    .padding(end = 12.dp)
-                    .focusRequester(focus),
-            )
-        },
-    )
+    Island(Modifier.fillMaxWidth()) {
+        BouncyToolbarButton(
+            Ph.ArrowLeft, "Close search", { onQueryChange(null) },
+            compact = true,
+        )
+        SheetSearchField(
+            query = query,
+            onQueryChange = onQueryChange,
+            placeholder = "Title, author or series",
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focus),
+        )
+    }
 }

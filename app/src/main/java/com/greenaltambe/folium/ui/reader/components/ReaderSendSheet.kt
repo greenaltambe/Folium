@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
@@ -14,8 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -79,7 +78,7 @@ internal fun ReaderSendSheet(visible: Boolean, text: String, onDismiss: () -> Un
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, bottom = 24.dp)
         ) {
-            SendRow("Share…", { Icon(Icons.Default.Share, null, Modifier.size(32.dp)) }) {
+            SendRow("Share…", { Icon(Ph.ShareNetwork, null, Modifier.size(32.dp)) }) {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, text)
                 context.open(Intent.createChooser(send, null))

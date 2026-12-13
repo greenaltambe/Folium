@@ -1,10 +1,15 @@
 package com.greenaltambe.folium.ui.library.components
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
+import com.greenaltambe.folium.ui.icons.Ph
+import androidx.compose.foundation.layout.height
+import com.greenaltambe.folium.data.preferences.ShelfStyle
+import com.greenaltambe.folium.FoliumApplication
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
@@ -25,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -109,25 +115,25 @@ private const val TURN = 10f // degrees a held book turns
 internal const val OPENING = 24f // degrees the cover of a held book opens
 
 /**
- * The timber of the bookcase, which is not all one wood: the wall behind shows its grain running
- * up, the sides are of a darker kind, and the boards are paler along their length.
+ * What the bookcase is made of: the wall behind, the darker sides and the boards, which is not all
+ * one stuff even in one material.
  */
 private class Wood(
-    val back: ShaderBrush,
-    val side: ShaderBrush,
-    val board: ShaderBrush,
+    val back: Brush,
+    val side: Brush,
+    val board: Brush,
     val backShade: Color, // laid over the wall, and over the sides, to set them back
     val sideShade: Color,
     val boardTint: Color, // and over the boards, to set them apart
 )
 
-// oak and walnut by day; by night the same case with the lamps down
+// by night the same case with the lamps down
 @Composable
-private fun rememberWood(dark: Boolean): Wood {
+private fun rememberWood(style: ShelfStyle, dark: Boolean): Wood {
     val oak = ImageBitmap.imageResource(R.drawable.wood_oak)
     val walnut = ImageBitmap.imageResource(R.drawable.wood_walnut)
     val scale = LocalDensity.current.density / 2.75f // the grain is the same size on any screen
-    return remember(oak, walnut, scale, dark) {
+    return remember(style, oak, walnut, scale, dark) {
         fun grain(tile: ImageBitmap, up: Boolean) = ShaderBrush(
             BitmapShader(tile.asAndroidBitmap(), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
                 .apply {
@@ -137,14 +143,25 @@ private fun rememberWood(dark: Boolean): Wood {
                     })
                 }
         )
-        Wood(
-            back = grain(if (dark) walnut else oak, up = true),
-            side = grain(walnut, up = true),
-            board = grain(oak, up = false),
-            backShade = Color.Black.copy(alpha = if (dark) 0.2f else 0.1f),
-            sideShade = Color.Black.copy(alpha = if (dark) 0.4f else 0f),
-            boardTint = if (dark) Color.Black.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.08f),
-        )
+        fun black(alpha: Float) = Color.Black.copy(alpha = alpha)
+        when (style) {
+            ShelfStyle.DARK_WOOD -> Wood(
+                back = grain(walnut, up = true),
+                side = grain(walnut, up = true),
+                board = grain(walnut, up = false),
+                backShade = black(if (dark) 0.5f else 0.3f),
+                sideShade = black(if (dark) 0.55f else 0.35f),
+                boardTint = black(if (dark) 0.4f else 0.15f),
+            )
+            else -> Wood(
+                back = grain(if (dark) walnut else oak, up = true),
+                side = grain(walnut, up = true),
+                board = grain(oak, up = false),
+                backShade = black(if (dark) 0.2f else 0.1f),
+                sideShade = black(if (dark) 0.4f else 0f),
+                boardTint = if (dark) black(0.5f) else Color.White.copy(alpha = 0.08f),
+            )
+        }
     }
 }
 
@@ -160,6 +177,7 @@ data class TakenBook(
 @Composable
 fun LibraryShelf(
     sections: List<Section>,
+    top: Dp, // room for what floats over the first
     bottom: Dp, // room to scroll the last shelf clear of what floats over it
     onTake: (TakenBook) -> Unit,
     onMore: (String) -> Unit,
@@ -171,7 +189,11 @@ fun LibraryShelf(
     modifier: Modifier = Modifier,
     booksShown: () -> Float = { 1f }, // the books only: the bookcase stays put
 ) {
-    val wood = rememberWood(dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f)
+    val preferences = (LocalContext.current.applicationContext as FoliumApplication)
+        .container.readerPreferencesRepository
+    val style by remember(preferences) { preferences.shelfStyleFlow }
+        .collectAsState(ShelfStyle.WOOD)
+    val wood = rememberWood(style, dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
     BoxWithConstraints(modifier.fillMaxSize().background(wood.back)) {
         // as many to a shelf as the screen has room for, never fewer than three
@@ -197,13 +219,17 @@ fun LibraryShelf(
                 entries.any { entry -> entry.books.any { it.book.uri == returning } }
             }
             val seen = rows.layoutInfo.visibleItemsInfo
-            if (row >= 0 && seen.isNotEmpty() && seen.none { it.index == row }) rows.scrollToItem(row)
+            if (row >= 0 && seen.isNotEmpty() && seen.none { it.index == row + 1 }) rows.scrollToItem(row + 1) // past the top board
         }
 
         LazyColumn(
             Modifier.fillMaxSize(), state = rows,
             contentPadding = PaddingValues(bottom = bottom),
         ) {
+            // the top of the case, behind the floating bar: a board, not more of the wall
+            item {
+                Spacer(Modifier.fillMaxWidth().height(top).drawBehind { header(wood) })
+            }
             items(boards) { index ->
                 val (heading, entries) = shelves.getOrNull(index) ?: (null to emptyList())
                 val above = if (heading == null) HEADROOM
@@ -246,7 +272,9 @@ fun LibraryShelf(
                         Spacer(Modifier.weight(1f).aspectRatio(2f / 3f))
                     }
                 }
-                if (heading != null) Plaque(heading, Modifier.arriving(booksShown))
+                if (heading != null) {
+                    Plaque(heading, Modifier.arriving(booksShown))
+                }
                 }
             }
         }
@@ -339,32 +367,39 @@ private fun Behind(book: Book, back: Int, modifier: Modifier = Modifier) {
     }
 }
 
-// white dots on a soft shadow, with no edge of its own to fight the picture; the touch target is
-// the full size
+// small white dots in the cover's corner, above the progress line, on a faint shadow; the touch
+// target is still 48dp, reaching inwards from the corner, while the ripple is a circle on the dots
 @Composable
 private fun MoreButton(title: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val press = remember { MutableInteractionSource() }
     Box(
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.BottomEnd,
         modifier = modifier
             .size(48.dp)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = press, indication = null,
+                role = Role.Button, onClick = onClick,
+            )
             .semantics { contentDescription = "Options for $title" },
     ) {
         Icon(
-            Icons.Default.MoreVert,
+            Ph.DotsThreeVerticalBold,
             contentDescription = null,
             tint = Color.White,
             modifier = Modifier
-                .size(18.dp)
+                .padding(end = 4.dp, bottom = 6.dp) // clear of the progress line
+                .size(16.dp)
+                .indication(press, ripple(bounded = false, radius = 12.dp, color = Color.White))
                 .drawBehind {
+                    val reach = size.width * 0.7f
                     drawCircle(
                         Brush.radialGradient(
-                            0f to Color.Black.copy(alpha = 0.65f),
-                            0.5f to Color.Black.copy(alpha = 0.45f),
+                            0f to Color.Black.copy(alpha = 0.4f),
+                            0.6f to Color.Black.copy(alpha = 0.25f),
                             1f to Color.Transparent,
-                            radius = size.width,
+                            radius = reach,
                         ),
-                        radius = size.width,
+                        radius = reach,
                     )
                 },
         )
@@ -390,6 +425,22 @@ private fun quad(a: Offset, b: Offset, c: Offset, d: Offset) = Path().apply {
     lineTo(c.x, c.y)
     lineTo(d.x, d.y)
     close()
+}
+
+private fun DrawScope.header(wood: Wood) {
+    drawRect(wood.board)
+    drawRect(wood.boardTint)
+    // rounding away at its foot, and the line where it ends
+    drawRect(
+        Brush.verticalGradient(
+            0.75f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.3f),
+        )
+    )
+    val line = 1.dp.toPx()
+    drawRect(
+        Color.Black.copy(alpha = 0.45f),
+        Offset(0f, size.height - line), Size(size.width, line),
+    )
 }
 
 // One shelf of the bookcase: the wall set back in shade, the side walls going back to it, and the
@@ -577,10 +628,18 @@ private fun ShelfBook(
                 },
             mark = mark,
         )
-        // picked books say their turn, which is the order they will be numbered in
+        // a picked book is washed in the app's colour and ringed with it
+        if (picked != null) {
+            val accent = MaterialTheme.colorScheme.primary
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(accent.copy(alpha = 0.35f), coverShape)
+                    .border(3.dp, accent, coverShape)
+            )
+        }
         val foot = Modifier.align(Alignment.BottomStart).padding(bottom = 6.dp)
-        if (picked != null) Badge("✓ ${picked + 1}", foot)
-        else if (numbered) shelved.seriesIndex?.let { Badge(volume(it), foot) }
+        if (numbered) shelved.seriesIndex?.let { Badge(volume(it), foot) }
         // put away while the book is moving, which it would not move with
         if (series == null && !picking && out == 0f) {
             MoreButton(book.title, { onMore(book.uri) }, Modifier.align(Alignment.BottomEnd))
@@ -659,24 +718,14 @@ private fun DrawScope.mark(read: Float) {
         drawPath(tick, Color.White, style = Stroke(radius * 0.22f))
         return
     }
-    // a fine rounded line near the foot, over a shadow that fades up into the picture, so it
-    // reads on a pale cover and a dark one alike
-    drawRect(
-        Brush.verticalGradient(
-            listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)),
-            startY = size.height * 0.82f, endY = size.height,
-        ),
-        Offset(0f, size.height * 0.82f), Size(size.width, size.height * 0.18f),
-    )
-    val inset = 7.dp.toPx()
+    // a fine line along the very foot, clipped to the cover's corners; its dark track keeps it
+    // readable on a pale cover without shading the picture
     val high = 3.dp.toPx()
-    val top = size.height - inset - high
-    val long = size.width - inset * 2
-    val round = CornerRadius(high / 2)
-    drawRoundRect(Color.White.copy(alpha = 0.35f), Offset(inset, top), Size(long, high), round)
-    // a book barely begun still shows a dot of it
-    val done = (long * read).coerceAtLeast(high)
-    drawRoundRect(LETTERING, Offset(inset, top), Size(done, high), round)
+    val top = size.height - high
+    drawRect(Color.Black.copy(alpha = 0.5f), Offset(0f, top), Size(size.width, high))
+    // a book barely begun still shows a little of it
+    val done = (size.width * read).coerceAtLeast(high * 2)
+    drawRect(LETTERING, Offset(0f, top), Size(done, high))
 }
 
 // The shade the book throws: on the board under it, and on the wall behind to the right

@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -8,17 +9,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.outlined.BorderColor
-import androidx.compose.material.icons.filled.SearchOff
 import com.greenaltambe.folium.data.parser.normalizeForSearch
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +35,7 @@ internal fun ReaderHighlightList(
 ) {
     if (highlights.isEmpty()) {
         SavedEmpty(
-            icon = Icons.Outlined.BorderColor,
+            icon = Ph.Highlighter,
             title = "No highlights yet",
             hint = "Long-press some text while reading",
         )
@@ -57,7 +53,7 @@ internal fun ReaderHighlightList(
 
     SheetSearchField(query, { query = it }, "Search highlights and notes")
     if (shown.isEmpty()) {
-        SavedEmpty(Icons.Default.SearchOff, "No highlights match")
+        SavedEmpty(Ph.MagnifyingGlassMinus, "No highlights match")
         return
     }
 

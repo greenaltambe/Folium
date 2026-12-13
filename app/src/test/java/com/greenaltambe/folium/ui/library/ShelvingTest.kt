@@ -16,7 +16,8 @@ class ShelvingTest {
         assertEquals(ReadStatus.UNREAD, statusOf(null, null))
         assertEquals(ReadStatus.READING, statusOf(null, progress(null)))
         assertEquals(ReadStatus.READING, statusOf(null, progress(0.5)))
-        assertEquals(ReadStatus.FINISHED, statusOf(null, progress(0.99)))
+        assertEquals(ReadStatus.READING, statusOf(null, progress(0.9999)))
+        assertEquals(ReadStatus.FINISHED, statusOf(null, progress(1.0)))
     }
 
     @Test

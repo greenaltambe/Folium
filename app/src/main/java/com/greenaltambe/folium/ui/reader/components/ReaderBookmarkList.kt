@@ -1,17 +1,15 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.data.parser.normalizeForSearch
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
-import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +29,7 @@ internal fun ReaderBookmarkList(
 ) {
     if (bookmarks.isEmpty()) {
         SavedEmpty(
-            icon = Icons.Outlined.BookmarkBorder,
+            icon = Ph.BookmarkSimple,
             title = "No bookmarks yet",
             hint = "Tap the bookmark button in the top bar",
         )
@@ -48,7 +46,7 @@ internal fun ReaderBookmarkList(
 
     SheetSearchField(query, { query = it }, "Search bookmarks")
     if (shown.isEmpty()) {
-        SavedEmpty(Icons.Default.SearchOff, "No bookmarks match")
+        SavedEmpty(Ph.MagnifyingGlassMinus, "No bookmarks match")
         return
     }
 

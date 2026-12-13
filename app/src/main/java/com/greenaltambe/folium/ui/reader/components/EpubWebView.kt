@@ -190,6 +190,7 @@ internal fun EpubWebView(
                     val location = ReaderLocation(
                         chapterIndex = chapter,
                         chapterProgress = result?.toDoubleOrNull() ?: 0.0,
+                        atEnd = bridgeState.seen?.let { it.screen >= it.screens } == true,
                     )
                     Log.d("ReaderLocation", "ON_PAUSE: $location")
                     latestOnSaveProgress(location)
@@ -217,7 +218,10 @@ internal fun EpubWebView(
                 }
                 view.evaluateJavascript(buildReadProgressScript()) { result ->
                     latestOnSaveProgress(
-                        ReaderLocation(chapter, result?.toDoubleOrNull() ?: 0.0)
+                        ReaderLocation(
+                            chapter, result?.toDoubleOrNull() ?: 0.0,
+                            atEnd = bridgeState.seen?.let { it.screen >= it.screens } == true,
+                        )
                     )
                     backDispatcher?.onBackPressed()
                 }

@@ -1,5 +1,11 @@
 package com.greenaltambe.folium.ui.library.components
 
+import com.greenaltambe.folium.ui.reader.components.BouncyChip
+import com.greenaltambe.folium.data.preferences.ShelfStyle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,6 +29,8 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
     val preferences = (LocalContext.current.applicationContext as FoliumApplication)
         .container.readerPreferencesRepository
     val monochrome by remember(preferences) { preferences.monochromeFlow }.collectAsState(false)
+    val shelf by remember(preferences) { preferences.shelfStyleFlow }
+        .collectAsState(ShelfStyle.WOOD)
     val scope = rememberCoroutineScope()
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -38,6 +46,28 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
                 selected = if (monochrome) 1 else 0,
                 onSelected = { scope.launch { preferences.setMonochrome(it == 1) } },
             )
+        }
+        Text(
+            text = "Shelf background",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+        )
+        // chips that wrap, so large text never squeezes the names
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 16.dp),
+        ) {
+            ShelfStyle.entries.forEach { style ->
+                BouncyChip(
+                    onClick = { scope.launch { preferences.setShelfStyle(style) } },
+                    selected = style == shelf,
+                    modifier = Modifier.semantics { selected = style == shelf },
+                ) {
+                    Text(style.label)
+                }
+            }
         }
     }
 }

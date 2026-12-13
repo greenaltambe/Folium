@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
@@ -7,9 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -168,7 +166,7 @@ internal fun SeriesSheet(
                         typed = volume((now + by).coerceAtLeast(0.0))
                     }
                     FilledTonalIconButton({ step(-1) }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Default.Remove, contentDescription = "One lower")
+                        Icon(Ph.Minus, contentDescription = "One lower")
                     }
                     Field(
                         number, { typed = it }, "None",
@@ -178,7 +176,7 @@ internal fun SeriesSheet(
                         modifier = Modifier.weight(1f),
                     )
                     FilledTonalIconButton({ step(1) }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Default.Add, contentDescription = "One higher")
+                        Icon(Ph.Plus, contentDescription = "One higher")
                     }
                 }
             }

@@ -1,33 +1,13 @@
 package com.greenaltambe.folium.ui.library.components
 
-import androidx.compose.foundation.background
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.CollectionsBookmark
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.NewReleases
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,41 +39,6 @@ import com.greenaltambe.folium.ui.reader.components.ReaderSheet
 private fun countOf(books: List<ShelvedBook>, status: ReadStatus?) =
     if (status == null) books.size else books.count { it.status == status }
 
-/** Which books are showing, standing where a title would; tapping it offers the others. */
-@Composable
-internal fun FilterTitle(books: List<ShelvedBook>, selected: ReadStatus?, onClick: () -> Unit) {
-    val label = selected?.label ?: "All"
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClickLabel = "Choose which books to show", role = Role.Button, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(start = 8.dp, end = 4.dp),
-    ) {
-        val count = countOf(books, selected)
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        // how many, set apart from the name: smaller, and in a badge of its own
-        Text(
-            text = "$count",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .padding(start = 8.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
-                .padding(horizontal = 8.dp, vertical = 2.dp)
-                .semantics { contentDescription = "$count books" },
-        )
-        Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-    }
-}
-
 /** Which books to show, each choice saying how many it holds. */
 @Composable
 internal fun FilterSheet(
@@ -117,7 +62,7 @@ internal fun FilterSheet(
                 Choice(
                     label = status?.label ?: "All",
                     detail = "$count",
-                    icon = status?.icon ?: Icons.Default.GridView,
+                    icon = status?.icon ?: Ph.SquaresFour,
                     selected = selected == status,
                 ) {
                     onSelect(status)
@@ -198,18 +143,18 @@ private fun Heading(text: String) {
 
 private val LibrarySort.icon
     get() = when (this) {
-        LibrarySort.RECENT -> Icons.Default.History
-        LibrarySort.TITLE -> Icons.Default.SortByAlpha
-        LibrarySort.AUTHOR -> Icons.Default.Person
-        LibrarySort.ADDED -> Icons.Default.NewReleases
+        LibrarySort.RECENT -> Ph.ClockCounterClockwise
+        LibrarySort.TITLE -> Ph.SortAscending
+        LibrarySort.AUTHOR -> Ph.User
+        LibrarySort.ADDED -> Ph.SealWarning
     }
 
 private val ReadStatus.icon
     get() = when (this) {
-        ReadStatus.READING -> Icons.AutoMirrored.Filled.MenuBook
-        ReadStatus.UNREAD -> Icons.Default.BookmarkBorder
-        ReadStatus.FINISHED -> Icons.Default.Check
-        ReadStatus.SET_ASIDE -> Icons.Default.Pause
+        ReadStatus.READING -> Ph.BookOpen
+        ReadStatus.UNREAD -> Ph.BookmarkSimple
+        ReadStatus.FINISHED -> Ph.Check
+        ReadStatus.SET_ASIDE -> Ph.PauseFill
     }
 
 /** How the books are set out: what stands together, and in what order. */
@@ -236,7 +181,7 @@ internal fun ArrangeSheet(
                 titles = listOf("Shelf", "List"),
                 selected = if (asList) 1 else 0,
                 onSelected = { onShowAsList(it == 1) },
-                icons = listOf(Icons.Default.GridView, Icons.AutoMirrored.Filled.ViewList),
+                icons = listOf(Ph.SquaresFour, Ph.Rows),
             )
             Heading("Group by")
             SlidingTabs(
@@ -304,10 +249,10 @@ internal fun BookSheet(
                 }
             }
             Heading("Organise")
-            Choice("Set series", Icons.Default.CollectionsBookmark, false) {
+            Choice("Set series", Ph.Bookmarks, false) {
                 onSeries(shown.book.uri)
             }
-            Choice("Select several", Icons.Default.Checklist, false) { onPick(shown.book.uri) }
+            Choice("Select several", Ph.ListChecks, false) { onPick(shown.book.uri) }
         }
     }
 }

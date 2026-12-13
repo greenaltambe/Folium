@@ -112,7 +112,8 @@ class LibraryViewModel(
 
     fun toggle(uri: String) {
         val picked = selected ?: return
-        selected = if (uri in picked) picked - uri else picked + uri
+        // putting the last one back ends the picking
+        selected = (if (uri in picked) picked - uri else picked + uri).ifEmpty { null }
     }
 
     fun setSeries(books: List<ShelvedBook>, name: String, start: Double?, fromTitles: Boolean) {

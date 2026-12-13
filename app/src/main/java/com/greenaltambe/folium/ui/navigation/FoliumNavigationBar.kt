@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.navigation
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material3.ripple
 import androidx.compose.foundation.background
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -52,13 +52,6 @@ import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.LibraryBooks
-import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.runtime.Composable
@@ -79,11 +72,11 @@ enum class Page(
 ) {
     LIBRARY(
         FoliumAppScreen.Library, "Library",
-        Icons.AutoMirrored.Outlined.LibraryBooks, Icons.AutoMirrored.Filled.LibraryBooks,
+        Ph.Books, Ph.BooksFill,
     ),
-    FOLDERS(FoliumAppScreen.Folders, "Folders", Icons.Outlined.Folder, Icons.Default.Folder),
+    FOLDERS(FoliumAppScreen.Folders, "Folders", Ph.Folder, Ph.FolderFill),
     SETTINGS(
-        FoliumAppScreen.Settings, "Settings", Icons.Outlined.Settings, Icons.Default.Settings,
+        FoliumAppScreen.Settings, "Settings", Ph.Gear, Ph.GearFill,
     ),
 }
 
@@ -249,7 +242,7 @@ private fun ContinueButton(title: String, onClick: () -> Unit, onHold: () -> Uni
             ),
         ) {
             Icon(
-                Icons.AutoMirrored.Filled.MenuBook,
+                Ph.BookOpen,
                 contentDescription = "Continue reading $title",
             )
         }

@@ -1,7 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.ui.draw.drawBehind
 import androidx.activity.compose.BackHandler
@@ -23,9 +23,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -144,7 +141,7 @@ internal fun ReaderTapEditor(
                                             },
                                             trailingIcon = {
                                                 if (option == action) {
-                                                    Icon(Icons.Default.Check, "Selected")
+                                                    Icon(Ph.Check, "Selected")
                                                 }
                                             },
                                             enabled = !lastMenu || option == action,
@@ -177,7 +174,7 @@ internal fun ReaderTapEditor(
                     .background(MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.85f)),
             ) {
                 Icon(
-                    Icons.Default.Bookmark,
+                    Ph.BookmarkSimpleFill,
                     contentDescription = "Bookmark corner",
                     tint = MaterialTheme.colorScheme.inverseOnSurface,
                 )
@@ -228,7 +225,7 @@ internal fun ReaderTapEditor(
                         onCheckedChange = { onChange(taps.copy(corner = it)) },
                     ) {
                         Icon(
-                            if (taps.corner) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            if (taps.corner) Ph.BookmarkSimpleFill else Ph.BookmarkSimple,
                             contentDescription = "Bookmark corner",
                         )
                     }

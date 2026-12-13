@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import android.graphics.Rect
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -7,12 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.BorderColor
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,11 +22,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 internal enum class SelectionAction(val label: String, val icon: ImageVector) {
-    DEFINE("Define", Icons.AutoMirrored.Filled.MenuBook),
-    HIGHLIGHT("Highlight", Icons.Default.BorderColor),
-    COPY("Copy", Icons.Default.ContentCopy),
-    SEARCH("Search", Icons.Default.Search),
-    SEND("Send to", Icons.Default.Share),
+    DEFINE("Define", Ph.BookOpen),
+    HIGHLIGHT("Highlight", Ph.HighlighterFill),
+    COPY("Copy", Ph.Copy),
+    SEARCH("Search", Ph.MagnifyingGlass),
+    SEND("Send to", Ph.ShareNetwork),
 }
 
 /**

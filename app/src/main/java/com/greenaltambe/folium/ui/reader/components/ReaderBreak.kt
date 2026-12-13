@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -24,8 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -209,7 +208,7 @@ private fun CountdownRing(left: Float, secondsLeft: Int, over: Boolean) {
             )
         }
         if (over) {
-            Icon(Icons.Default.Check, contentDescription = null, Modifier.size(72.dp), tint = ring)
+            Icon(Ph.Check, contentDescription = null, Modifier.size(72.dp), tint = ring)
         } else {
             Text(
                 text = if (secondsLeft < 60) "$secondsLeft"

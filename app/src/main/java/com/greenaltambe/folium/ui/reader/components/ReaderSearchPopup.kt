@@ -1,14 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import kotlinx.coroutines.launch
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Abc
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -54,7 +47,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.setValue
@@ -66,8 +58,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -157,14 +147,14 @@ internal fun ReaderSearchPopup(
             Column(modifier = Modifier.fillMaxSize()) {
                 when (phaseOf(shown)) {
                     Phase.INVALID -> SavedEmpty(
-                        icon = Icons.Default.SearchOff,
+                        icon = Ph.MagnifyingGlassMinus,
                         title = "Not a valid expression",
                         hint = "Check the brackets and symbols, or turn off Regex",
                     )
 
                     Phase.START ->
                         if (history.isEmpty()) {
-                            SavedEmpty(Icons.Default.Search, "Search the whole book")
+                            SavedEmpty(Ph.MagnifyingGlass, "Search the whole book")
                         } else {
                             RecentSearches(history, onQueryChange, onClearHistory)
                         }
@@ -172,7 +162,7 @@ internal fun ReaderSearchPopup(
                     Phase.SEARCHING -> Searching()
 
                     Phase.NOTHING -> SavedEmpty(
-                        icon = Icons.Default.SearchOff,
+                        icon = Ph.MagnifyingGlassMinus,
                         title = "Nothing found",
                         hint = when (shown.options.scope) {
                             SearchScope.ALL -> "No match for “${shown.query.trim()}”"
@@ -249,7 +239,7 @@ private fun SearchBar(
                         shapes = IconButtonDefaults.toggleableShapes(),
                         modifier = Modifier.size(56.dp),
                     ) {
-                        Icon(Icons.Default.Tune, contentDescription = "Search options")
+                        Icon(Ph.SlidersHorizontal, contentDescription = "Search options")
                     }
                 }
             }
@@ -267,9 +257,9 @@ private fun Options(options: SearchOptions, onChange: (SearchOptions) -> Unit) {
         SlidingTabs(
             titles = listOf("All", "Read", "Unread"), // the order of SearchScope
             icons = listOf(
-                Icons.AutoMirrored.Filled.MenuBook,
-                Icons.Default.History,
-                Icons.AutoMirrored.Filled.ArrowForward,
+                Ph.BookOpen,
+                Ph.ClockCounterClockwise,
+                Ph.ArrowRight,
             ),
             selected = options.scope.ordinal,
             onSelected = { onChange(options.copy(scope = SearchScope.entries[it])) },
@@ -278,13 +268,13 @@ private fun Options(options: SearchOptions, onChange: (SearchOptions) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Toggle(Icons.Default.TextFields, "Match case", options.matchCase) {
+            Toggle(Ph.TextT, "Match case", options.matchCase) {
                 onChange(options.copy(matchCase = !options.matchCase))
             }
-            Toggle(Icons.Default.Abc, "Whole word", options.wholeWord) {
+            Toggle(Ph.TextT, "Whole word", options.wholeWord) {
                 onChange(options.copy(wholeWord = !options.wholeWord))
             }
-            Toggle(Icons.Default.Code, "Regex", options.regex) {
+            Toggle(Ph.Code, "Regex", options.regex) {
                 onChange(options.copy(regex = !options.regex))
             }
         }
@@ -383,7 +373,7 @@ private fun Results(
                 .padding(16.dp),
         ) {
             FloatingActionButton(onClick = { scope.launch { listState.animateScrollToItem(0) } }) {
-                Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Back to the first result")
+                Icon(Ph.CaretUp, contentDescription = "Back to the first result")
             }
         }
     }
@@ -446,7 +436,7 @@ private fun RecentSearches(history: List<String>, onPicked: (String) -> Unit, on
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            Icons.Default.History,
+                            Ph.ClockCounterClockwise,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

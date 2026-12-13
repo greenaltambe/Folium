@@ -1,18 +1,14 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
-import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SelfImprovement
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.greenaltambe.folium.data.preferences.ReadingPreferences
@@ -22,7 +18,7 @@ private val breakLengths = listOf(20, 30, 45, 60, 90, 120, 180, 300, 600)
 /** Whether the screen sleeps, how bright it is, and reminders to rest. */
 @Composable
 internal fun ScreenSettings(reading: ReadingPreferences, onChange: (ReadingPreferences) -> Unit) {
-    SettingsGroup("Screen", Icons.Default.Visibility) {
+    SettingsGroup("Screen", Ph.Eye) {
         SwitchRow("Keep the screen awake", reading.keepAwake) {
             onChange(reading.copy(keepAwake = it))
         }
@@ -42,7 +38,7 @@ internal fun ScreenSettings(reading: ReadingPreferences, onChange: (ReadingPrefe
         }
     }
 
-    SettingsGroup("Breaks", Icons.Default.SelfImprovement) {
+    SettingsGroup("Breaks", Ph.PersonSimpleTaiChi) {
         SwitchRow("Remind me to take breaks", reading.breakReminder) {
             onChange(reading.copy(breakReminder = it))
         }
@@ -58,7 +54,7 @@ internal fun ScreenSettings(reading: ReadingPreferences, onChange: (ReadingPrefe
                 fun every(value: Int) =
                     onChange(reading.copy(breakMinutes = value.coerceIn(5, 180)))
                 Stepper(
-                    Icons.Default.Timer, "Read for", "${reading.breakMinutes} min",
+                    Ph.Timer, "Read for", "${reading.breakMinutes} min",
                     reading.breakMinutes.toDouble(),
                     onDecrease = { every(reading.breakMinutes - 5) },
                     onIncrease = { every(reading.breakMinutes + 5) },
@@ -66,7 +62,7 @@ internal fun ScreenSettings(reading: ReadingPreferences, onChange: (ReadingPrefe
                 )
                 fun lasts(value: Int) = onChange(reading.copy(breakSeconds = value))
                 Stepper(
-                    Icons.Default.HourglassBottom, "Break for", breakLength(reading.breakSeconds),
+                    Ph.HourglassLow, "Break for", breakLength(reading.breakSeconds),
                     reading.breakSeconds.toDouble(),
                     onDecrease = {
                         lasts(breakLengths.lastOrNull { it < reading.breakSeconds } ?: breakLengths.first())

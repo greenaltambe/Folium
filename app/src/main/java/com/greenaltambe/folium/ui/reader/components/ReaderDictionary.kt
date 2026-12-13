@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.animation.scaleOut
@@ -8,8 +9,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
@@ -21,7 +20,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.material3.Switch
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -36,7 +34,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.animation.core.spring
@@ -44,14 +41,8 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.Check
 import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.Role
-import androidx.compose.material.icons.filled.FormatSize
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.LocalIndication
 import com.greenaltambe.folium.data.dictionary.Dictionary
@@ -67,9 +58,7 @@ import com.greenaltambe.folium.data.dictionary.englishDictionary
 import com.greenaltambe.folium.data.dictionary.DownloadableDictionary
 import com.greenaltambe.folium.data.dictionary.Download
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import android.net.Uri
 import android.speech.tts.TextToSpeech
 import java.util.Locale
@@ -77,11 +66,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.material3.Surface
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.animateContentSize
@@ -99,11 +83,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -184,13 +163,13 @@ internal fun ReaderDictionaryPopup(
         header = {
             if (trail.size > 1) {
                 IconButton(onClick = { trail = trail.dropLast(1) }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to ${trail[trail.size - 2]}")
+                    Icon(Ph.ArrowLeft, "Back to ${trail[trail.size - 2]}")
                 }
             }
             val edited = typed
             if (edited == null) {
                 IconButton(onClick = { speak(current) }) {
-                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Say the word")
+                    Icon(Ph.SpeakerHigh, contentDescription = "Say the word")
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -208,7 +187,7 @@ internal fun ReaderDictionaryPopup(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    Icon(Icons.Default.Edit, contentDescription = null, Modifier.size(18.dp))
+                    Icon(Ph.PencilSimple, contentDescription = null, Modifier.size(18.dp))
                 }
             } else {
                 val focus = remember { FocusRequester() }
@@ -227,7 +206,7 @@ internal fun ReaderDictionaryPopup(
                     ),
                     trailingIcon = {
                         IconButton(onClick = { typed = null }) {
-                            Icon(Icons.Default.Close, contentDescription = "Keep the word")
+                            Icon(Ph.X, contentDescription = "Keep the word")
                         }
                     },
                     modifier = Modifier
@@ -255,7 +234,7 @@ internal fun ReaderDictionaryPopup(
         ) {
             if (managing) {
                 TextButton(onClick = { if (adding) adding = false else managing = false }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    Icon(Ph.ArrowLeft, contentDescription = null)
                     Text(
                         if (adding) "Your dictionaries" else "Back to the meaning",
                         Modifier.padding(start = 8.dp),
@@ -266,7 +245,7 @@ internal fun ReaderDictionaryPopup(
             }
 
             Stepper(
-                Icons.Default.FormatSize, "Text size", "${(scale * 100).roundToInt()}%",
+                Ph.TextAa, "Text size", "${(scale * 100).roundToInt()}%",
                 scale.toDouble(),
                 onDecrease = { resize(-0.15f) },
                 onIncrease = { resize(0.15f) },
@@ -311,22 +290,22 @@ internal fun ReaderDictionaryPopup(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            LinkRow("Search in this book", Icons.Default.Search) { onSearchBook(current) }
+            LinkRow("Search in this book", Ph.MagnifyingGlass) { onSearchBook(current) }
             fun open(intent: Intent) {
                 runCatching { context.startActivity(intent) }.onFailure {
                     Toast.makeText(context, "No app can open this", Toast.LENGTH_SHORT).show()
                 }
             }
             // Oxford offers no free way to show its meanings here
-            LinkRow("Open in Oxford Learner's", Icons.AutoMirrored.Filled.OpenInNew) {
+            LinkRow("Open in Oxford Learner's", Ph.ArrowSquareOut) {
                 val address = "https://www.oxfordlearnersdictionaries.com/search/english/?q=" +
                         Uri.encode(current)
                 open(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
             }
-            LinkRow("Search the web", Icons.Default.Language) {
+            LinkRow("Search the web", Ph.Globe) {
                 open(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, "define $current"))
             }
-            LinkRow("Manage dictionaries", Icons.Default.Tune) { managing = true }
+            LinkRow("Manage dictionaries", Ph.SlidersHorizontal) { managing = true }
         }
     }
 }
@@ -392,7 +371,7 @@ private fun DictionaryCard(
                     )
                 }
                 Icon(
-                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    if (expanded) Ph.CaretUp else Ph.CaretDown,
                     contentDescription = null,
                 )
             }
@@ -482,7 +461,7 @@ private fun wordAt(text: String, at: Int): String? {
 
 @Composable
 private fun LinkRow(label: String, icon: ImageVector, onClick: () -> Unit) {
-    ActionRow(label, icon, trailing = Icons.AutoMirrored.Filled.KeyboardArrowRight, onClick = onClick)
+    ActionRow(label, icon, trailing = Ph.CaretRight, onClick = onClick)
 }
 
 // the same kind of line as in the other settings: a picture, what it is, and what tapping does
@@ -640,7 +619,7 @@ private fun DictionaryPages(more: Boolean, onAdd: () -> Unit) {
                 )
                 // the same round, shape-changing button as the sheet's close button
                 FilledTonalIconButton(onClick = onAdd, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Default.Add, contentDescription = "Add dictionaries")
+                    Icon(Ph.Plus, contentDescription = "Add dictionaries")
                 }
             }
             Text(
@@ -679,7 +658,7 @@ private fun DictionaryPages(more: Boolean, onAdd: () -> Unit) {
                     onCheckedChange = { turn(it) },
                     thumbContent = {
                         AnimatedVisibility(on, enter = scaleIn(initialScale = 0.9f), exit = scaleOut(targetScale = 0.9f)) {
-                            Icon(Icons.Default.Check, contentDescription = null, Modifier.size(16.dp))
+                            Icon(Ph.Check, contentDescription = null, Modifier.size(16.dp))
                         }
                     },
                     modifier = Modifier.semantics { contentDescription = "Use $name" },
@@ -695,7 +674,7 @@ private fun DictionaryPages(more: Boolean, onAdd: () -> Unit) {
                 Box {
                     IconButton(onClick = { menu = true }) {
                         Icon(
-                            Icons.Default.MoreVert,
+                            Ph.DotsThreeVerticalBold,
                             contentDescription = "More for $name",
                             tint = MaterialTheme.colorScheme.outline,
                         )
@@ -771,7 +750,7 @@ private fun DictionaryPages(more: Boolean, onAdd: () -> Unit) {
     RowGroup("From your files") {
         ActionRow(
             title = if (importing) "Adding…" else "Add from a file",
-            icon = Icons.Default.Add,
+            icon = Ph.Plus,
             detail = "StarDict format: the zipped download, or all its files together",
             enabled = !importing,
         ) { picker.launch(arrayOf("*/*")) }
@@ -788,17 +767,17 @@ private fun FreeDictionaries(repository: DictionaryRepository) {
     var search by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
-    SettingsGroup("Get free dictionaries", Icons.Default.Download) {
+    SettingsGroup("Get free dictionaries", Ph.DownloadSimple) {
         DownloadRow(englishDictionary, download, repository)
 
         val all = catalogue
         if (all == null) {
             ActionRow(
                 title = if (loading) "Getting the list…" else "Other languages",
-                icon = Icons.Default.Language,
+                icon = Ph.Globe,
                 detail = if (failed) "Couldn't get the list. Check your connection."
                 else "Two-language dictionaries from FreeDict",
-                trailing = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                trailing = Ph.CaretRight,
                 enabled = !loading,
             ) {
                 scope.launch {
@@ -819,7 +798,7 @@ private fun FreeDictionaries(repository: DictionaryRepository) {
                 value = search,
                 onValueChange = { search = it },
                 placeholder = { Text("German, Hindi…") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Find a language") },
+                leadingIcon = { Icon(Ph.MagnifyingGlass, contentDescription = "Find a language") },
                 singleLine = true,
                 shape = CircleShape,
                 modifier = Modifier
@@ -887,7 +866,7 @@ private fun DownloadRow(
 
     ActionRow(
         title = dictionary.name,
-        icon = Icons.Default.Language,
+        icon = Ph.Globe,
         detail = when {
             here -> "Downloaded · ${dictionary.source}"
             mine == null -> "${size(dictionary.bytes)} · ${dictionary.source}"
@@ -896,9 +875,9 @@ private fun DownloadRow(
             else -> "Downloading ${(mine.done * 100).toInt()}% · tap to cancel"
         },
         trailing = when {
-            running -> Icons.Default.Close
-            here -> Icons.Default.Check
-            else -> Icons.Default.Download
+            running -> Ph.X
+            here -> Ph.Check
+            else -> Ph.DownloadSimple
         },
         action = if (running) "Cancel" else if (here) null else "Download",
         // one at a time
@@ -1038,8 +1017,8 @@ internal fun DragList(
                                 },
                         ) {
                             Icon(
-                                if (handleFirst) Icons.Default.DragIndicator
-                                else Icons.Default.DragHandle,
+                                if (handleFirst) Ph.DotsSixVertical
+                                else Ph.Equals,
                                 contentDescription = "Drag to reorder",
                                 // quieter than the words beside it
                                 tint = MaterialTheme.colorScheme.outline,

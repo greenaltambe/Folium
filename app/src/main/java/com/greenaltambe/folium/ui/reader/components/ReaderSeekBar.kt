@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,9 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -136,7 +134,7 @@ private fun ChapterButton(previous: Boolean, enabled: Boolean, onClick: () -> Un
         minHeight = 44.dp,
     ) {
         Icon(
-            if (previous) Icons.Default.SkipPrevious else Icons.Default.SkipNext,
+            if (previous) Ph.SkipBackFill else Ph.SkipForwardFill,
             contentDescription = if (previous) "Previous chapter" else "Next chapter",
             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.3f),
             modifier = Modifier.size(22.dp),

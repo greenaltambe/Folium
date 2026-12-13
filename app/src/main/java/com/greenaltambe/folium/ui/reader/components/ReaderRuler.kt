@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import kotlin.math.abs
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -8,7 +9,6 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,10 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BrightnessMedium
-import androidx.compose.material.icons.filled.Height
-import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -289,7 +285,7 @@ internal fun RulerSettings(
     RowGroup("Size and taps") {
         fun height(value: Int) = onChange(reading.copy(rulerHeight = value.coerceIn(20, 200)))
         Stepper(
-            Icons.Default.Height, "Height", "${reading.rulerHeight}",
+            Ph.ArrowsVertical, "Height", "${reading.rulerHeight}",
             reading.rulerHeight.toDouble(),
             onDecrease = { height(reading.rulerHeight - 4) },
             onIncrease = { height(reading.rulerHeight + 4) },
@@ -312,7 +308,7 @@ internal fun RulerSettings(
         ActionRow(
             "Colour and shading", icon = null,
             detail = rulerColorNames.getOrElse(reading.rulerColor) { "Your own colour" },
-            trailing = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            trailing = Ph.CaretRight,
             onClick = onLook,
         )
     }
@@ -413,7 +409,7 @@ internal fun RulerLook(
             fun strength(value: Int) =
                 onChange(reading.copy(rulerStrength = value.coerceIn(10, 100)))
             Stepper(
-                Icons.Default.Opacity, "Strength", "${reading.rulerStrength}%",
+                Ph.DropHalf, "Strength", "${reading.rulerStrength}%",
                 reading.rulerStrength.toDouble(),
                 onDecrease = { strength(reading.rulerStrength - 10) },
                 onIncrease = { strength(reading.rulerStrength + 10) },
@@ -423,7 +419,7 @@ internal fun RulerLook(
         if (hasDim) {
             fun dim(value: Int) = onChange(reading.copy(rulerDim = value.coerceIn(0, 80)))
             Stepper(
-                Icons.Default.BrightnessMedium, "Dim the rest", "${reading.rulerDim}%",
+                Ph.SunHorizon, "Dim the rest", "${reading.rulerDim}%",
                 reading.rulerDim.toDouble(),
                 onDecrease = { dim(reading.rulerDim - 10) },
                 onIncrease = { dim(reading.rulerDim + 10) },

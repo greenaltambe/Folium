@@ -1,23 +1,13 @@
 package com.greenaltambe.folium.ui.reader.components
 
-import androidx.compose.material.icons.filled.SelfImprovement
-import androidx.compose.material.icons.filled.Coffee
-import androidx.compose.material.icons.filled.TextDecrease
-import androidx.compose.material.icons.filled.TextIncrease
-import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Straighten
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.remember
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,22 +20,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.Brightness6
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,29 +34,29 @@ import com.greenaltambe.folium.data.preferences.TapLayout
 import com.greenaltambe.folium.data.preferences.TapPreferences
 
 internal fun tapIcon(action: TapAction): ImageVector = when (action) {
-    TapAction.PREVIOUS_PAGE -> Icons.AutoMirrored.Filled.ArrowBack
-    TapAction.NEXT_PAGE -> Icons.AutoMirrored.Filled.ArrowForward
-    TapAction.MENU -> Icons.Default.Menu
-    TapAction.PREVIOUS_CHAPTER -> Icons.Default.SkipPrevious
-    TapAction.NEXT_CHAPTER -> Icons.Default.SkipNext
-    TapAction.CONTENTS -> Icons.AutoMirrored.Filled.List
-    TapAction.BOOKMARK -> Icons.Default.Bookmark
-    TapAction.SAVED -> Icons.Default.Bookmarks
-    TapAction.SEARCH -> Icons.Default.Search
-    TapAction.APPEARANCE -> Icons.Default.Palette
-    TapAction.DAY_NIGHT -> Icons.Default.Brightness6
-    TapAction.SETTINGS -> Icons.Default.Settings
-    TapAction.LIBRARY -> Icons.Default.Home
-    TapAction.AUTO_SCROLL -> Icons.Default.KeyboardDoubleArrowDown
-    TapAction.READ_ALOUD -> Icons.Default.RecordVoiceOver
-    TapAction.READING_RULER -> Icons.Default.Straighten
-    TapAction.STATUS_BAR -> Icons.Default.Info
-    TapAction.PAGES_MODE -> Icons.Default.AutoStories
-    TapAction.TEXT_BIGGER -> Icons.Default.TextIncrease
-    TapAction.TEXT_SMALLER -> Icons.Default.TextDecrease
-    TapAction.KEEP_AWAKE -> Icons.Default.Coffee
-    TapAction.TAKE_BREAK -> Icons.Default.SelfImprovement
-    TapAction.NONE -> Icons.Default.Block
+    TapAction.PREVIOUS_PAGE -> Ph.ArrowLeft
+    TapAction.NEXT_PAGE -> Ph.ArrowRight
+    TapAction.MENU -> Ph.List
+    TapAction.PREVIOUS_CHAPTER -> Ph.SkipBackFill
+    TapAction.NEXT_CHAPTER -> Ph.SkipForwardFill
+    TapAction.CONTENTS -> Ph.List
+    TapAction.BOOKMARK -> Ph.BookmarkSimpleFill
+    TapAction.SAVED -> Ph.BookmarksSimpleFill
+    TapAction.SEARCH -> Ph.MagnifyingGlass
+    TapAction.APPEARANCE -> Ph.Palette
+    TapAction.DAY_NIGHT -> Ph.SunDim
+    TapAction.SETTINGS -> Ph.Gear
+    TapAction.LIBRARY -> Ph.House
+    TapAction.AUTO_SCROLL -> Ph.CaretDoubleDown
+    TapAction.READ_ALOUD -> Ph.UserSound
+    TapAction.READING_RULER -> Ph.Ruler
+    TapAction.STATUS_BAR -> Ph.Info
+    TapAction.PAGES_MODE -> Ph.BookOpenText
+    TapAction.TEXT_BIGGER -> Ph.Plus
+    TapAction.TEXT_SMALLER -> Ph.Minus
+    TapAction.KEEP_AWAKE -> Ph.Coffee
+    TapAction.TAKE_BREAK -> Ph.PersonSimpleTaiChi
+    TapAction.NONE -> Ph.Prohibit
 }
 
 /** A picture of what taps do now, ready-made layouts to swap to, and the way into the editor. */
@@ -147,7 +121,7 @@ internal fun TapSettings(
 
 // "nothing" leaves the key changing the volume, so it is drawn as that
 private fun keyIcon(action: TapAction) =
-    if (action == TapAction.NONE) Icons.AutoMirrored.Filled.VolumeUp else tapIcon(action)
+    if (action == TapAction.NONE) Ph.SpeakerHigh else tapIcon(action)
 
 @Composable
 internal fun VolumeKeySettings(taps: TapPreferences, onChange: (TapPreferences) -> Unit) {
@@ -219,7 +193,7 @@ private fun ScreenPicture(taps: TapPreferences, onClick: () -> Unit) {
             }
             if (taps.corner) {
                 Icon(
-                    Icons.Default.Bookmark,
+                    Ph.BookmarkSimpleFill,
                     contentDescription = "Bookmark corner",
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -228,7 +202,7 @@ private fun ScreenPicture(taps: TapPreferences, onClick: () -> Unit) {
             }
         }
         FilledTonalButton(onClick = onClick) {
-            Icon(Icons.Default.Edit, contentDescription = null, Modifier.size(18.dp))
+            Icon(Ph.PencilSimple, contentDescription = null, Modifier.size(18.dp))
             Text("Change areas", modifier = Modifier.padding(start = 8.dp))
         }
     }

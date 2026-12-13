@@ -1,7 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.ui.theme.fadeThrough
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -10,46 +10,16 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.material.icons.filled.CleaningServices
 import com.greenaltambe.folium.data.preferences.TurnAnimation
 import com.greenaltambe.folium.data.preferences.ReaderFont
 import androidx.compose.runtime.key
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.IconButton
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import java.io.File
 import android.graphics.Typeface
 import android.net.Uri
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
-import androidx.compose.material.icons.automirrored.filled.FormatIndentIncrease
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Margin
-import androidx.compose.material.icons.filled.FormatAlignJustify
-import androidx.compose.material.icons.filled.Height
-import androidx.compose.material.icons.filled.SpaceBar
-import androidx.compose.material.icons.filled.FormatLineSpacing
-import androidx.compose.material.icons.filled.FontDownload
-import androidx.compose.material.icons.filled.BlurOn
-import androidx.compose.material.icons.filled.FormatUnderlined
-import androidx.compose.material.icons.filled.FormatItalic
-import androidx.compose.material.icons.filled.FormatBold
-import androidx.compose.material.icons.filled.LineWeight
-import androidx.compose.material.icons.filled.FormatSize
-import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Contrast
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.TextFields
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
@@ -117,9 +87,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -169,7 +136,7 @@ fun ReaderSettingsPopup(
         Column {
             SlidingTabs(
                 titles = listOf("Text", "Layout", "Theme"),
-                icons = listOf(Icons.Default.TextFields, Icons.Default.Tune, Icons.Default.Palette),
+                icons = listOf(Ph.TextT, Ph.SlidersHorizontal, Ph.Palette),
                 selected = tab,
                 onSelected = { tab = it },
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -215,16 +182,16 @@ fun ReaderSettingsPopup(
 
                         else -> {
                             // which slot is in use: fixed light, fixed dark, or following the phone
-                            SettingsGroup(title = "Mode", icon = Icons.Default.Contrast) {
+                            SettingsGroup(title = "Mode", icon = Ph.CircleHalf) {
                                 SlidingTabs(
                                     titles = ThemeMode.entries.map { mode ->
                                         mode.name.lowercase().replaceFirstChar { it.uppercase() }
                                     },
                                     icons = ThemeMode.entries.map { mode ->
                                         when (mode) {
-                                            ThemeMode.LIGHT -> Icons.Default.LightMode
-                                            ThemeMode.SYSTEM -> Icons.Default.PhoneAndroid
-                                            ThemeMode.DARK -> Icons.Default.DarkMode
+                                            ThemeMode.LIGHT -> Ph.Sun
+                                            ThemeMode.SYSTEM -> Ph.DeviceMobile
+                                            ThemeMode.DARK -> Ph.Moon
                                         }
                                     },
                                     selected = preferences.themeMode.ordinal,
@@ -323,9 +290,9 @@ private fun SizeAndStyle(
     onIncreaseSize: () -> Unit,
     onLayoutChanged: (ReaderPreferences) -> Unit,
 ) {
-    SettingsGroup(title = "Text", icon = Icons.Default.TextFields) {
+    SettingsGroup(title = "Text", icon = Ph.TextT) {
         Stepper(
-            icon = Icons.Default.FormatSize,
+            icon = Ph.TextAa,
             label = "Size",
             valueText = "${preferences.fontScale}%",
             number = preferences.fontScale.toDouble(),
@@ -340,7 +307,7 @@ private fun SizeAndStyle(
             )
         )
         Stepper(
-            icon = Icons.Default.LineWeight,
+            icon = Ph.LineSegments,
             label = "Weight",
             valueText = preferences.fontWeight?.toString() ?: "Default",
             number = (preferences.fontWeight ?: 400).toDouble(),
@@ -351,17 +318,17 @@ private fun SizeAndStyle(
 
         val bold = (preferences.fontWeight ?: 0) >= 700
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            StyleToggle(Icons.Default.FormatBold, "Bold", bold) {
+            StyleToggle(Ph.TextB, "Bold", bold) {
                 // bold is a shortcut to the weight above
                 onLayoutChanged(preferences.copy(fontWeight = if (bold) null else 700))
             }
-            StyleToggle(Icons.Default.FormatItalic, "Italic", preferences.italic) {
+            StyleToggle(Ph.TextItalic, "Italic", preferences.italic) {
                 onLayoutChanged(preferences.copy(italic = !preferences.italic))
             }
-            StyleToggle(Icons.Default.FormatUnderlined, "Underline", preferences.underline) {
+            StyleToggle(Ph.TextUnderline, "Underline", preferences.underline) {
                 onLayoutChanged(preferences.copy(underline = !preferences.underline))
             }
-            StyleToggle(Icons.Default.BlurOn, "Shadow", preferences.textShadow) {
+            StyleToggle(Ph.DropHalfBottom, "Shadow", preferences.textShadow) {
                 onLayoutChanged(preferences.copy(textShadow = !preferences.textShadow))
             }
         }
@@ -401,7 +368,7 @@ private fun FontGroup(selected: String?, onSelected: (String?) -> Unit) {
         }
     }
 
-    SettingsGroup(title = "Font", icon = Icons.Default.FontDownload) {
+    SettingsGroup(title = "Font", icon = Ph.TextAa) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -444,7 +411,7 @@ private fun YourFontsGroup(
     // deleting takes a second tap
     var confirming by remember { mutableStateOf<String?>(null) }
 
-    SettingsGroup(title = "Your fonts", icon = Icons.Default.FolderOpen) {
+    SettingsGroup(title = "Your fonts", icon = Ph.FolderOpen) {
         fonts.forEach { font ->
             key(font.cssName, font.faces.size) {
                 val typeface = remember(font) {
@@ -471,7 +438,7 @@ private fun YourFontsGroup(
                         TextButton(onClick = { onDelete(font) }) { Text("Delete?") }
                     } else {
                         IconButton(onClick = { confirming = font.cssName }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete ${font.cssName}")
+                            Icon(Ph.Trash, contentDescription = "Delete ${font.cssName}")
                         }
                     }
                 }
@@ -484,7 +451,7 @@ private fun YourFontsGroup(
             modifier = Modifier.fillMaxWidth(),
             minHeight = 48.dp,
         ) {
-            IconLabel(Icons.Default.Add, "Add .ttf or .otf files")
+            IconLabel(Ph.Plus, "Add .ttf or .otf files")
         }
     }
 }
@@ -495,7 +462,7 @@ private fun ReadingModeGroup(
     preferences: ReaderPreferences,
     onLayoutChanged: (ReaderPreferences) -> Unit,
 ) {
-    SettingsGroup(title = "Reading mode", icon = Icons.AutoMirrored.Filled.MenuBook) {
+    SettingsGroup(title = "Reading mode", icon = Ph.BookOpen) {
         SlidingTabs(
             titles = listOf("Scroll", "Pages"),
             selected = if (preferences.paged) 1 else 0,
@@ -524,7 +491,7 @@ private fun ReadingModeGroup(
                     fun last(value: Int) =
                         onLayoutChanged(preferences.copy(turnMillis = value.coerceIn(100, 1000)))
                     Stepper(
-                        icon = Icons.Default.Speed,
+                        icon = Ph.Gauge,
                         label = "Duration",
                         valueText = millis?.let { "%.2f s".format(it / 1000f) } ?: "Default",
                         number = now.toDouble(),
@@ -558,31 +525,31 @@ private fun SpacingGroup(
     preferences: ReaderPreferences,
     onLayoutChanged: (ReaderPreferences) -> Unit,
 ) {
-    SettingsGroup(title = "Spacing", icon = Icons.Default.FormatLineSpacing) {
+    SettingsGroup(title = "Spacing", icon = Ph.ArrowsOutLineVertical) {
         // for these, tapping the value goes back to the book's own style
         OptionalStepper(
-            icon = Icons.Default.FormatLineSpacing,
+            icon = Ph.ArrowsOutLineVertical,
             label = "Lines",
             value = preferences.lineHeight,
             start = 1.4, step = 0.01, range = 1.0..2.4,
             onChange = { onLayoutChanged(preferences.copy(lineHeight = it)) },
         )
         OptionalStepper(
-            icon = Icons.Default.SpaceBar,
+            icon = Ph.ArrowsOutLineHorizontal,
             label = "Letters",
             value = preferences.letterSpacing,
             start = 0.01, step = 0.01, range = -0.05..0.3,
             onChange = { onLayoutChanged(preferences.copy(letterSpacing = it)) },
         )
         OptionalStepper(
-            icon = Icons.Default.Height,
+            icon = Ph.ArrowsVertical,
             label = "Paragraphs",
             value = preferences.paragraphSpacing,
             start = 1.0, step = 0.01, range = 0.0..2.0,
             onChange = { onLayoutChanged(preferences.copy(paragraphSpacing = it)) },
         )
         OptionalStepper(
-            icon = Icons.AutoMirrored.Filled.FormatIndentIncrease,
+            icon = Ph.TextIndent,
             label = "Indent",
             value = preferences.firstLineIndent,
             start = 1.5, step = 0.01, range = 0.0..3.0,
@@ -597,7 +564,7 @@ private fun BookStylesGroup(
     preferences: ReaderPreferences,
     onLayoutChanged: (ReaderPreferences) -> Unit,
 ) {
-    SettingsGroup(title = "Fix the book's styling", icon = Icons.Default.CleaningServices) {
+    SettingsGroup(title = "Fix the book's styling", icon = Ph.Broom) {
         SwitchRow("Remove blank lines", preferences.trimBlankLines) {
             onLayoutChanged(preferences.copy(trimBlankLines = it))
         }
@@ -624,14 +591,14 @@ private fun AlignmentGroup(
     preferences: ReaderPreferences,
     onLayoutChanged: (ReaderPreferences) -> Unit,
 ) {
-    SettingsGroup(title = "Alignment", icon = Icons.AutoMirrored.Filled.FormatAlignLeft) {
+    SettingsGroup(title = "Alignment", icon = Ph.TextAlignLeft) {
         val alignments = listOf(null, false, true) // justify
         SlidingTabs(
             titles = listOf("Default", "Left", "Justify"),
             icons = listOf(
-                Icons.AutoMirrored.Filled.MenuBook,
-                Icons.AutoMirrored.Filled.FormatAlignLeft,
-                Icons.Default.FormatAlignJustify,
+                Ph.BookOpen,
+                Ph.TextAlignLeft,
+                Ph.TextAlignJustify,
             ),
             selected = alignments.indexOf(preferences.justify),
             onSelected = { onLayoutChanged(preferences.copy(justify = alignments[it])) },
@@ -662,18 +629,18 @@ private fun MarginGroup(
     preferences: ReaderPreferences,
     onLayoutChanged: (ReaderPreferences) -> Unit,
 ) {
-    SettingsGroup(title = "Margins", icon = Icons.Default.Margin) {
+    SettingsGroup(title = "Margins", icon = Ph.FrameCorners) {
         // tapping a value goes back to 16
-        MarginStepper(Icons.AutoMirrored.Filled.ArrowBack, "Left", preferences.marginLeft) {
+        MarginStepper(Ph.ArrowLeft, "Left", preferences.marginLeft) {
             onLayoutChanged(preferences.copy(marginLeft = it))
         }
-        MarginStepper(Icons.AutoMirrored.Filled.ArrowForward, "Right", preferences.marginRight) {
+        MarginStepper(Ph.ArrowRight, "Right", preferences.marginRight) {
             onLayoutChanged(preferences.copy(marginRight = it))
         }
-        MarginStepper(Icons.Default.ArrowUpward, "Top", preferences.marginTop) {
+        MarginStepper(Ph.ArrowUp, "Top", preferences.marginTop) {
             onLayoutChanged(preferences.copy(marginTop = it))
         }
-        MarginStepper(Icons.Default.ArrowDownward, "Bottom", preferences.marginBottom) {
+        MarginStepper(Ph.ArrowDown, "Bottom", preferences.marginBottom) {
             onLayoutChanged(preferences.copy(marginBottom = it))
         }
     }
@@ -758,7 +725,7 @@ internal fun Stepper(
                 .padding(start = if (inCard) 0.dp else 12.dp, end = 12.dp),
         )
 
-        RepeatingButton(Icons.Default.Remove, "Less $label", onDecrease)
+        RepeatingButton(Ph.Minus, "Less $label", onDecrease)
         AnimatedContent(
             targetState = number to valueText,
             transitionSpec = {
@@ -784,7 +751,7 @@ internal fun Stepper(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        RepeatingButton(Icons.Default.Add, "More $label", onIncrease)
+        RepeatingButton(Ph.Plus, "More $label", onIncrease)
     }
 }
 
@@ -842,13 +809,13 @@ private fun ThemeGroup(
 
     fun themeFor(id: String) = themes.firstOrNull { it.id == id } ?: ReaderThemes.find(id)
 
-    SettingsGroup(title = "Colours", icon = Icons.Default.Palette) {
+    SettingsGroup(title = "Colours", icon = Ph.Palette) {
         // two previews, each painted in its own theme: they show what is assigned, and picking
         // one decides which of the two the list below changes
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             SlotCard(
                 label = "Light mode",
-                icon = Icons.Default.LightMode,
+                icon = Ph.Sun,
                 theme = themeFor(preferences.lightThemeId),
                 selected = !darkSlot,
                 onClick = { darkSlot = false },
@@ -856,7 +823,7 @@ private fun ThemeGroup(
             )
             SlotCard(
                 label = "Dark mode",
-                icon = Icons.Default.DarkMode,
+                icon = Ph.Moon,
                 theme = themeFor(preferences.darkThemeId),
                 selected = darkSlot,
                 onClick = { darkSlot = true },
@@ -902,7 +869,7 @@ private fun ThemeGroup(
                     modifier = Modifier.weight(1f),
                     minHeight = 48.dp,
                 ) {
-                    IconLabel(Icons.Default.Edit, "Edit")
+                    IconLabel(Ph.PencilSimple, "Edit")
                 }
                 BouncyChip(
                     onClick = {
@@ -912,7 +879,7 @@ private fun ThemeGroup(
                     modifier = Modifier.weight(1f),
                     minHeight = 48.dp,
                 ) {
-                    IconLabel(Icons.Default.Delete, if (confirmDelete) "Tap to confirm" else "Delete")
+                    IconLabel(Ph.Trash, if (confirmDelete) "Tap to confirm" else "Delete")
                 }
             }
         }
@@ -1001,7 +968,7 @@ private fun ThemeTile(
                 .heightIn(min = 76.dp)
                 .padding(8.dp),
         ) {
-            if (theme == null) Icon(Icons.Default.Add, contentDescription = null)
+            if (theme == null) Icon(Ph.Plus, contentDescription = null)
             else Text("Aa", style = MaterialTheme.typography.titleLarge)
             Text(
                 text = theme?.name ?: "New",

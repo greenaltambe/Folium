@@ -1,12 +1,10 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +28,7 @@ internal fun ReaderReturnPill(onGoBack: () -> Unit, onDismiss: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onGoBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Undo,
+                    imageVector = Ph.ArrowUUpLeft,
                     contentDescription = null,
                     modifier = Modifier
                         .padding(end = 8.dp)
@@ -39,7 +37,7 @@ internal fun ReaderReturnPill(onGoBack: () -> Unit, onDismiss: () -> Unit) {
                 Text("Back to where you were")
             }
             IconButton(onClick = onDismiss) {
-                Icon(Icons.Default.Close, contentDescription = "Dismiss")
+                Icon(Ph.X, contentDescription = "Dismiss")
             }
         }
     }

@@ -35,6 +35,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val TURN_ANIMATION = stringPreferencesKey("turn_animation")
         val TURN_MILLIS = intPreferencesKey("turn_millis")
         val APP_MONOCHROME = booleanPreferencesKey("app_monochrome")
+        val SHELF_STYLE = stringPreferencesKey("shelf_style")
         val LIBRARY_AS_LIST = booleanPreferencesKey("library_as_list")
         val LIBRARY_SORT = stringPreferencesKey("library_sort")
         val LIBRARY_GROUP = stringPreferencesKey("library_group")
@@ -116,6 +117,14 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
 
     suspend fun setMonochrome(monochrome: Boolean) =
         updatePreferences(APP_MONOCHROME, monochrome)
+
+    val shelfStyleFlow: Flow<ShelfStyle> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { prefs -> ShelfStyle.entries.find { it.name == prefs[SHELF_STYLE] } ?: ShelfStyle.WOOD }
+
+    suspend fun setShelfStyle(style: ShelfStyle) {
+        dataStore.edit { it[SHELF_STYLE] = style.name }
+    }
 
     // the library stands on shelves unless the list is asked for
     val libraryAsListFlow: Flow<Boolean> = dataStore.data

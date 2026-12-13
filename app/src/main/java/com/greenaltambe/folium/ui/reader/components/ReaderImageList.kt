@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Box
 import android.net.Uri
@@ -17,8 +18,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -84,7 +83,7 @@ internal fun ReaderImageList(
     }
     if (scan.found.isEmpty()) {
         SavedEmpty(
-            Icons.Default.Image,
+            Ph.Image,
             if (done) "No pictures in this book" else "Looking for pictures…",
         )
         return

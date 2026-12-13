@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.setValue
@@ -44,6 +45,7 @@ internal fun BouncyToolbarButton(
     onClick: () -> Unit,
     selected: Boolean = false,
     selectedIcon: ImageVector = icon,
+    compact: Boolean = false, // drawn smaller, with the same 48dp to touch
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     // the pressed shape stays a moment after a quick tap, which is otherwise over before it shows.
@@ -64,7 +66,10 @@ internal fun BouncyToolbarButton(
     // Width and shape follow [selected] only, so each tap is one continuous movement. Driving the
     // width from the press as well made it grow and then snap back, which looked like jitter.
     val width by animateDpAsState(
-        targetValue = if (selected) 72.dp else 48.dp,
+        targetValue = when {
+            compact -> if (selected) 56.dp else 40.dp
+            else -> if (selected) 72.dp else 48.dp
+        },
         animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
         label = "width",
     )
@@ -103,8 +108,9 @@ internal fun BouncyToolbarButton(
         color = container,
         contentColor = content,
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .width(width)
-            .height(48.dp)
+            .height(if (compact) 40.dp else 48.dp)
             .scale(scale),
     ) {
         Box(contentAlignment = Alignment.Center) {

@@ -1,10 +1,9 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.ui.theme.fadeThrough
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.filled.CallToAction
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.input.pointer.pointerInput
@@ -14,21 +13,11 @@ import com.greenaltambe.folium.data.preferences.TapLayout
 import com.greenaltambe.folium.data.preferences.TapAction
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.Straighten
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
 import com.greenaltambe.folium.data.preferences.ReadingPreferences
 import com.greenaltambe.folium.data.preferences.TapPreferences
-import androidx.compose.material.icons.filled.LineWeight
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.graphics.graphicsLayer
@@ -46,16 +35,12 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.ui.graphics.luminance
 import androidx.core.graphics.ColorUtils
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.material.icons.filled.Colorize
-import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.greenaltambe.folium.data.preferences.ReaderFonts
 import com.greenaltambe.folium.data.preferences.ReaderFont
@@ -83,12 +68,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FormatSize
-import androidx.compose.material.icons.filled.Height
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -192,7 +171,7 @@ internal fun ReaderMoreSettings(
             if (page != Page.HOME) {
                 IconButton(onClick = { back() }) {
                     Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
+                        Ph.ArrowLeft,
                         contentDescription = "Back to ${page.parent.title}",
                     )
                 }
@@ -295,11 +274,11 @@ private fun Home(
     open: (Page) -> Unit,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StartButton("Read aloud", null, Icons.Default.RecordVoiceOver, onReadAloud)
+        StartButton("Read aloud", null, Ph.UserSound, onReadAloud)
         // says why it cannot be started, where it cannot
         StartButton(
             "Auto scroll", "Needs Scroll mode".takeIf { paged },
-            Icons.Default.KeyboardDoubleArrowDown, onAutoScroll,
+            Ph.CaretDoubleDown, onAutoScroll,
         )
     }
 
@@ -307,14 +286,14 @@ private fun Home(
     fun Entry(page: Page, icon: ImageVector, now: String) =
         ActionRow(
             page.title, icon, detail = now,
-            trailing = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            trailing = Ph.CaretRight,
         ) { open(page) }
 
     val dictionaries = dictionarySummary()
 
     RowGroup("On screen") {
     Entry(
-        Page.STATUS, Icons.Default.Info,
+        Page.STATUS, Ph.Info,
         if (!statusBar.enabled) "Off" else {
             val shows = statusBar.slots.map { it.item }.filter { it != StatusItem.NONE }
                 .joinToString { it.label }
@@ -324,12 +303,12 @@ private fun Home(
     )
     val buttons = reading.toolbar.map { it.label } + "Settings"
     Entry(
-        Page.BOTTOM_BAR, Icons.Default.CallToAction,
+        Page.BOTTOM_BAR, Ph.SquareHalfBottom,
         if (buttons.size <= 3) buttons.joinToString()
         else "${buttons.take(2).joinToString()} and ${buttons.size - 2} more",
     )
     Entry(
-        Page.RULER, Icons.Default.Straighten,
+        Page.RULER, Ph.Ruler,
         if (reading.ruler) reading.rulerStyle.label else "Off",
     )
 
@@ -337,13 +316,13 @@ private fun Home(
 
     RowGroup("Controls") {
     Entry(
-        Page.TAPS, Icons.Default.TouchApp,
+        Page.TAPS, Ph.HandTap,
         TapLayout.entries.firstOrNull { it.zones == taps.zones }?.let { "${it.label} layout" }
             ?: "Your own layout",
     )
     val keys = taps.volumeUp to taps.volumeDown
     Entry(
-        Page.VOLUME, Icons.AutoMirrored.Filled.VolumeUp,
+        Page.VOLUME, Ph.SpeakerHigh,
         when (keys) {
             TapAction.PREVIOUS_PAGE to TapAction.NEXT_PAGE -> "Turn pages"
             TapAction.NONE to TapAction.NONE -> "Change volume"
@@ -355,14 +334,14 @@ private fun Home(
 
     RowGroup("Comfort") {
     Entry(
-        Page.SCREEN, Icons.Default.Visibility,
+        Page.SCREEN, Ph.Eye,
         listOfNotNull(
             "Stays awake".takeIf { reading.keepAwake },
             "Brightness swipe".takeIf { reading.brightnessSwipe },
             "Breaks every ${reading.breakMinutes} min".takeIf { reading.breakReminder },
         ).joinToString(" · ").ifEmpty { "Nothing on" },
     )
-    Entry(Page.DICTIONARY, Icons.AutoMirrored.Filled.MenuBook, dictionaries)
+    Entry(Page.DICTIONARY, Ph.BookOpen, dictionaries)
     }
 }
 
@@ -442,7 +421,7 @@ private fun StatusBarPage(
     }
     if (!statusBar.enabled) return
 
-    val more = Icons.AutoMirrored.Filled.KeyboardArrowRight
+    val more = Ph.CaretRight
     RowGroup("What it shows") {
         places.forEachIndexed { index, name ->
             val slot = statusBar.slots[index]
@@ -505,13 +484,13 @@ private fun OpenOrSwitchRow(
             onCheckedChange = onSwitch,
             thumbContent = {
                 AnimatedVisibility(checked, enter = scaleIn(initialScale = 0.9f), exit = scaleOut(targetScale = 0.9f)) {
-                    Icon(Icons.Default.Check, contentDescription = null, Modifier.size(16.dp))
+                    Icon(Ph.Check, contentDescription = null, Modifier.size(16.dp))
                 }
             },
             modifier = Modifier.semantics { contentDescription = title },
         )
         Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            Ph.CaretRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
         )
@@ -640,19 +619,19 @@ private fun StatusSize(bar: StatusBarPreferences, onChange: (StatusBarPreference
         fun space(value: Int) = onChange(bar.copy(padding = value.coerceIn(0, 24)))
         val defaults = StatusBarPreferences()
         Stepper(
-            Icons.Default.FormatSize, "Text size", "${bar.textSize}", bar.textSize.toDouble(),
+            Ph.TextAa, "Text size", "${bar.textSize}", bar.textSize.toDouble(),
             onDecrease = { size(bar.textSize - 1) },
             onIncrease = { size(bar.textSize + 1) },
             onReset = { size(defaults.textSize) },
         )
         Stepper(
-            Icons.Default.SwapHoriz, "Side margin", "${bar.sideMargin}", bar.sideMargin.toDouble(),
+            Ph.ArrowsLeftRight, "Side margin", "${bar.sideMargin}", bar.sideMargin.toDouble(),
             onDecrease = { sides(bar.sideMargin - 4) },
             onIncrease = { sides(bar.sideMargin + 4) },
             onReset = { sides(defaults.sideMargin) },
         )
         Stepper(
-            Icons.Default.Height, "Bar height", "${bar.padding}", bar.padding.toDouble(),
+            Ph.ArrowsVertical, "Bar height", "${bar.padding}", bar.padding.toDouble(),
             onDecrease = { space(bar.padding - 2) },
             onIncrease = { space(bar.padding + 2) },
             onReset = { space(defaults.padding) },
@@ -660,7 +639,7 @@ private fun StatusSize(bar: StatusBarPreferences, onChange: (StatusBarPreference
         // plus is up, wherever the bar is
         fun raise(value: Int) = onChange(bar.copy(raise = value.coerceIn(-48, 120)))
         Stepper(
-            Icons.Default.SwapVert, "Raise", "${bar.raise}", bar.raise.toDouble(),
+            Ph.ArrowsDownUp, "Raise", "${bar.raise}", bar.raise.toDouble(),
             onDecrease = { raise(bar.raise - 4) },
             onIncrease = { raise(bar.raise + 4) },
             onReset = { raise(defaults.raise) },
@@ -698,7 +677,7 @@ private fun StatusBand(
             val clear = 100 - bar.bandStrength
             fun fill(value: Int) = onChange(bar.copy(bandStrength = 100 - value.coerceIn(0, 95)))
             Stepper(
-                Icons.Default.Opacity, "Transparency", "$clear%", clear.toDouble(),
+                Ph.DropHalf, "Transparency", "$clear%", clear.toDouble(),
                 onDecrease = { fill(clear - 5) },
                 onIncrease = { fill(clear + 5) },
                 onReset = { fill(100 - StatusBarPreferences().bandStrength) },
@@ -737,7 +716,7 @@ private fun StatusLine(bar: StatusBarPreferences, onChange: (StatusBarPreference
         if (bar.progressLine) {
             fun thickness(value: Int) = onChange(bar.copy(progressThickness = value.coerceIn(1, 8)))
             Stepper(
-                Icons.Default.LineWeight, "Line width", "${bar.progressThickness}",
+                Ph.LineSegments, "Line width", "${bar.progressThickness}",
                 bar.progressThickness.toDouble(),
                 onDecrease = { thickness(bar.progressThickness - 1) },
                 onIncrease = { thickness(bar.progressThickness + 1) },
@@ -753,7 +732,7 @@ private fun StatusLine(bar: StatusBarPreferences, onChange: (StatusBarPreference
 private fun TransparencyStepper(percent: Int, onChange: (Int) -> Unit) {
     fun set(value: Int) = onChange(value.coerceIn(0, 90))
     Stepper(
-        Icons.Default.Opacity, "Transparency", "$percent%", percent.toDouble(),
+        Ph.DropHalf, "Transparency", "$percent%", percent.toDouble(),
         onDecrease = { set(percent - 10) },
         onIncrease = { set(percent + 10) },
         onReset = { set(0) },
@@ -763,7 +742,7 @@ private fun TransparencyStepper(percent: Int, onChange: (Int) -> Unit) {
 @Composable
 internal fun ResetButton(label: String, onClick: () -> Unit) {
     TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Icon(Icons.Default.RestartAlt, contentDescription = null)
+        Icon(Ph.ArrowCounterClockwise, contentDescription = null)
         Text(label, modifier = Modifier.padding(start = 8.dp))
     }
 }
@@ -813,7 +792,7 @@ internal fun Swatches(
                 ) {
                     if (isCustom) {
                         Icon(
-                            Icons.Default.Colorize,
+                            Ph.Eyedropper,
                             contentDescription = null,
                             tint = if (color.luminance() > 0.4f) Color.Black else Color.White,
                             modifier = Modifier.size(16.dp),
@@ -944,7 +923,7 @@ internal fun <T> MenuRow(
                 color = MaterialTheme.colorScheme.primary,
             )
             Icon(
-                Icons.Default.ArrowDropDown,
+                Ph.CaretDown,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.graphicsLayer { rotationZ = turn },
@@ -961,7 +940,7 @@ internal fun <T> MenuRow(
                         },
                         trailingIcon = {
                             if (option == selected) {
-                                Icon(Icons.Default.Check, contentDescription = "Selected")
+                                Icon(Ph.Check, contentDescription = "Selected")
                             }
                         },
                         onClick = {
@@ -992,7 +971,7 @@ internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> U
             thumbContent = {
                 // the tick pops in as it turns on
                 AnimatedVisibility(checked, enter = scaleIn(initialScale = 0.9f), exit = scaleOut(targetScale = 0.9f)) {
-                    Icon(Icons.Default.Check, contentDescription = null, Modifier.size(16.dp))
+                    Icon(Ph.Check, contentDescription = null, Modifier.size(16.dp))
                 }
             },
         )

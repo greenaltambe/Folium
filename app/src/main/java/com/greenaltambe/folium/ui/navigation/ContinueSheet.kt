@@ -21,7 +21,6 @@ import com.greenaltambe.folium.ui.library.components.Cover
 import com.greenaltambe.folium.ui.library.components.volume
 import com.greenaltambe.folium.ui.reader.components.BouncyChip
 import com.greenaltambe.folium.ui.reader.components.ReaderSheet
-import kotlin.math.roundToInt
 
 /** Which book the continue button leads back into. */
 @Composable
@@ -78,7 +77,7 @@ internal fun ContinueSheet(
         ) {
             shown.fraction?.let { read ->
                 Text(
-                    "${(read * 100).roundToInt()}% read",
+                    "${(read * 100).toInt()}% read",
                     style = MaterialTheme.typography.labelLarge,
                 )
                 LinearProgressIndicator(progress = { read }, modifier = Modifier.fillMaxWidth())

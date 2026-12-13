@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.folders
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
@@ -23,12 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -104,35 +99,39 @@ fun FoldersScreen(
         bottomBar = navigationBar,
         topBar = {
             TopAppBar(
+                expandedHeight = 52.dp,
                 title = {
                     Text(
                         text = path.lastOrNull() ?: open?.displayName ?: "Folders",
                         maxLines = 1,
+                        style = MaterialTheme.typography.titleMedium,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
                 navigationIcon = {
                     if (open != null) Box(Modifier.padding(start = 8.dp, end = 4.dp)) {
                         BouncyToolbarButton(
-                            icon = Icons.AutoMirrored.Filled.ArrowBack,
+                            icon = Ph.ArrowLeft,
                             contentDescription = "Up one folder",
                             onClick = ::up,
+                            compact = true,
                         )
                     }
                 },
                 actions = {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(end = 8.dp),
                     ) {
                         BouncyToolbarButton(
-                            icon = Icons.Default.Refresh,
+                            icon = Ph.ArrowsClockwise,
                             contentDescription = "Scan folders for books",
                             onClick = folders::scanAllDirectories,
+                            compact = true,
                         )
                         BouncyToolbarButton(
-                            icon = Icons.Default.CreateNewFolder,
+                            icon = Ph.FolderPlus,
                             contentDescription = "Add a folder",
+                            compact = true,
                             onClick = addFolder,
                         )
                     }
@@ -178,7 +177,7 @@ fun FoldersScreen(
                         ) {
                             IconButton({ removing = directory }) {
                                 Icon(
-                                    Icons.Default.DeleteOutline,
+                                    Ph.Trash,
                                     contentDescription = "Remove ${directory.displayName}",
                                 )
                             }
@@ -287,7 +286,7 @@ private fun FolderRow(
                 ),
         ) {
             Icon(
-                Icons.Default.Folder,
+                Ph.Folder,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
             )

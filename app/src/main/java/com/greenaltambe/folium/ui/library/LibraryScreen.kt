@@ -3,11 +3,12 @@ package com.greenaltambe.folium.ui.library
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -27,7 +28,6 @@ import com.greenaltambe.folium.ui.library.components.NoBooks
 import com.greenaltambe.folium.ui.library.components.ArrangeSheet
 import com.greenaltambe.folium.ui.library.components.SeriesSheet
 import com.greenaltambe.folium.ui.library.components.FilterSheet
-import com.greenaltambe.folium.ui.library.components.FilterTitle
 import com.greenaltambe.folium.ui.library.components.LibraryList
 import com.greenaltambe.folium.ui.library.components.LibraryShelf
 import com.greenaltambe.folium.ui.library.components.LocalBookOpening
@@ -76,14 +76,18 @@ fun LibraryScreen(
 
     Scaffold(
         modifier = modifier, bottomBar = navigationBar, topBar = {
-            // raised off the shelves, like the reader's top bar
-            Column(
-                Modifier
-                    .shadow(8.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-            ) {
+            Box {
+                // keeps the status bar readable over books scrolling beneath it
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
+                )
                 LibraryTopBar(
-                    filter = { FilterTitle(found, viewModel.only, onClick = { filtering = true }) },
+                    count = chosenBooks.size,
+                    filtered = viewModel.only?.label,
+                    onFilter = { filtering = true },
                     query = viewModel.query,
                     onQueryChange = { viewModel.query = it },
                     onSort = { sorting = true },
@@ -95,9 +99,8 @@ fun LibraryScreen(
                 )
             }
         }) { paddingValues ->
-        Box(
-            modifier = modifier.padding(top = paddingValues.calculateTopPadding())
-        ) {
+        Box(modifier = modifier) {
+            val over = paddingValues.calculateTopPadding()
             val under = paddingValues.calculateBottomPadding()
             when (uiState) {
                 is LibraryUiState.Loading -> CircularProgressIndicator()
@@ -109,6 +112,7 @@ fun LibraryScreen(
                     when (viewModel.asList) {
                         true -> LibraryList(
                             sections = shown,
+                            top = over,
                             bottom = under,
                             onBookClick = {
                                 if (selected != null) viewModel.toggle(it) else {
@@ -125,6 +129,7 @@ fun LibraryScreen(
                         )
                         false -> LibraryShelf(
                             sections = shown,
+                            top = over,
                             bottom = under,
                             onTake = opening::take,
                             onHeld = { if (selected == null) viewModel.selected = listOf(it) },

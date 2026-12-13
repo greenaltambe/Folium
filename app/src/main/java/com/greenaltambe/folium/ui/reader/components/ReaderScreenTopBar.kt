@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,12 +9,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,7 +61,7 @@ fun ReaderScreenTopBar(
         navigationIcon = {
             Box(modifier = Modifier.padding(start = 8.dp, end = 4.dp)) {
                 BouncyToolbarButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    icon = Ph.ArrowLeft,
                     contentDescription = "Back",
                     onClick = onBackClicked,
                 )
@@ -74,8 +71,8 @@ fun ReaderScreenTopBar(
             Box(modifier = Modifier.padding(start = 4.dp, end = 8.dp)) {
                 // filled and wider when this screen has a bookmark; tapping again removes it
                 BouncyToolbarButton(
-                    icon = Icons.Default.BookmarkBorder,
-                    selectedIcon = Icons.Default.Bookmark,
+                    icon = Ph.BookmarkSimple,
+                    selectedIcon = Ph.BookmarkSimpleFill,
                     contentDescription = if (isBookmarked) "Remove bookmark"
                     else "Bookmark this place",
                     selected = isBookmarked,

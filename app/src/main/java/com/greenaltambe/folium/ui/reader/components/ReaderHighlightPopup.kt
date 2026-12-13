@@ -1,17 +1,14 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
@@ -24,10 +21,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.material3.Surface
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.union
@@ -58,8 +51,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -235,7 +226,7 @@ private fun HighlightCard(
                                         onClick = { page = CardPage.COLORS },
                                         shapes = IconButtonDefaults.shapes(),
                                     ) {
-                                        Icon(Icons.Default.Palette, contentDescription = "Edit colours")
+                                        Icon(Ph.Palette, contentDescription = "Edit colours")
                                     }
                                 }
                             }
@@ -251,7 +242,7 @@ private fun HighlightCard(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier.padding(16.dp),
                                 ) {
-                                    Icon(Icons.Default.EditNote, contentDescription = null)
+                                    Icon(Ph.NotePencil, contentDescription = null)
                                     Text(
                                         text = note.ifBlank { "Add a note" },
                                         style = MaterialTheme.typography.bodyMedium,
@@ -260,19 +251,19 @@ private fun HighlightCard(
                                         modifier = Modifier.weight(1f),
                                     )
                                     Icon(
-                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        Ph.CaretRight,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                CardAction("Copy", Icons.Default.ContentCopy) { onCopy(highlight) }
-                                CardAction("Define", Icons.AutoMirrored.Filled.MenuBook) {
+                                CardAction("Copy", Ph.Copy) { onCopy(highlight) }
+                                CardAction("Define", Ph.BookOpen) {
                                     onDefine(highlight)
                                 }
-                                CardAction("Send to", Icons.Default.Share) { onSend(highlight) }
-                                CardAction("Remove", Icons.Default.Delete) { onRemove(highlight) }
+                                CardAction("Send to", Ph.ShareNetwork) { onSend(highlight) }
+                                CardAction("Remove", Ph.Trash) { onRemove(highlight) }
                             }
                         }
 
@@ -357,7 +348,7 @@ private fun RowScope.CardAction(label: String, icon: ImageVector, onClick: () ->
 private fun PageHeader(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         FilledTonalIconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            Icon(Ph.ArrowLeft, contentDescription = "Back")
         }
         Text(
             text = title,
@@ -386,6 +377,6 @@ private fun ColorSlot(color: Int, selected: Boolean, description: String, onClic
             .clickable(onClick = onClick)
             .semantics { contentDescription = description },
     ) {
-        if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = Color.Black)
+        if (selected) Icon(Ph.Check, contentDescription = null, tint = Color.Black)
     }
 }

@@ -1,34 +1,18 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.filled.Timelapse
-import androidx.compose.material.icons.filled.HourglassBottom
-import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.material.icons.filled.Battery1Bar
-import androidx.compose.material.icons.filled.Battery2Bar
-import androidx.compose.material.icons.filled.Battery3Bar
-import androidx.compose.material.icons.filled.Battery4Bar
-import androidx.compose.material.icons.filled.Battery6Bar
-import androidx.compose.material.icons.filled.BatteryFull
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.DonutLarge
-import androidx.compose.material.icons.filled.Book
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.Icons
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import java.io.File
@@ -108,27 +92,27 @@ data class StatusInfo(
 
 /** The picture that stands for an item, on the bar and where it is chosen. */
 internal fun iconOf(item: StatusItem): ImageVector = when (item) {
-    StatusItem.NONE -> Icons.Default.Block
-    StatusItem.CHAPTER -> Icons.Default.Bookmark
-    StatusItem.TITLE -> Icons.Default.Book
-    StatusItem.BOOK_PERCENT -> Icons.AutoMirrored.Filled.MenuBook
-    StatusItem.CHAPTER_PERCENT -> Icons.Default.DonutLarge
-    StatusItem.CHAPTER_SCREEN -> Icons.Default.Description
-    StatusItem.BOOK_PAGE -> Icons.Default.AutoStories
-    StatusItem.TIME_LEFT_CHAPTER -> Icons.Default.HourglassBottom
-    StatusItem.TIME_LEFT_BOOK -> Icons.Default.Timelapse
-    StatusItem.TIME -> Icons.Default.Schedule
-    StatusItem.BATTERY, StatusItem.BATTERY_TIME -> Icons.Default.BatteryFull
+    StatusItem.NONE -> Ph.Prohibit
+    StatusItem.CHAPTER -> Ph.BookmarkSimpleFill
+    StatusItem.TITLE -> Ph.Book
+    StatusItem.BOOK_PERCENT -> Ph.BookOpen
+    StatusItem.CHAPTER_PERCENT -> Ph.ChartDonut
+    StatusItem.CHAPTER_SCREEN -> Ph.FileText
+    StatusItem.BOOK_PAGE -> Ph.BookOpenText
+    StatusItem.TIME_LEFT_CHAPTER -> Ph.HourglassLow
+    StatusItem.TIME_LEFT_BOOK -> Ph.ClockCountdown
+    StatusItem.TIME -> Ph.Clock
+    StatusItem.BATTERY, StatusItem.BATTERY_TIME -> Ph.BatteryVerticalFull
 }
 
 // emptier as the charge drops
 private fun batteryIcon(percent: Int) = when {
-    percent >= 90 -> Icons.Default.BatteryFull
-    percent >= 70 -> Icons.Default.Battery6Bar
-    percent >= 50 -> Icons.Default.Battery4Bar
-    percent >= 30 -> Icons.Default.Battery3Bar
-    percent >= 15 -> Icons.Default.Battery2Bar
-    else -> Icons.Default.Battery1Bar
+    percent >= 90 -> Ph.BatteryVerticalFull
+    percent >= 70 -> Ph.BatteryVerticalHigh
+    percent >= 50 -> Ph.BatteryVerticalMedium
+    percent >= 30 -> Ph.BatteryVerticalMedium
+    percent >= 15 -> Ph.BatteryVerticalLow
+    else -> Ph.BatteryVerticalEmpty
 }
 
 /** The fixed colours offered after the two page-text ones. */

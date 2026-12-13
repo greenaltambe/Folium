@@ -1,15 +1,10 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -92,14 +87,14 @@ internal fun AutoScroll(
     if (showControls) {
         BackHandler(onBack = onClose)
         PlayerPill(modifier) {
-            PillButton(Icons.Default.Remove, "Slower") { onSpeed((speed - 1).coerceAtLeast(1)) }
+            PillButton(Ph.Minus, "Slower") { onSpeed((speed - 1).coerceAtLeast(1)) }
             PillButton(
-                if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                if (playing) Ph.PauseFill else Ph.PlayFill,
                 if (playing) "Pause" else "Play",
             ) { playing = !playing }
-            PillButton(Icons.Default.Add, "Faster") { onSpeed((speed + 1).coerceAtMost(15)) }
+            PillButton(Ph.Plus, "Faster") { onSpeed((speed + 1).coerceAtMost(15)) }
             Text("Speed $speed", style = MaterialTheme.typography.labelLarge)
-            PillButton(Icons.Default.Close, "Stop auto scroll", onClose)
+            PillButton(Ph.X, "Stop auto scroll", onClose)
         }
     }
 }

@@ -1,13 +1,10 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.data.preferences.TapAction
 import androidx.compose.runtime.key
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,9 +14,6 @@ import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
-import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.runtime.Composable
@@ -67,8 +61,8 @@ internal fun ReaderScreenBottomBar(
                 key(action) {
                     BouncyToolbarButton(
                         icon = when (action) {
-                            TapAction.CONTENTS -> Icons.AutoMirrored.Outlined.FormatListBulleted
-                            TapAction.SAVED -> Icons.Outlined.Bookmarks
+                            TapAction.CONTENTS -> Ph.ListBullets
+                            TapAction.SAVED -> Ph.BookmarksSimple
                             else -> tapIcon(action)
                         },
                         contentDescription = action.label,
@@ -79,7 +73,7 @@ internal fun ReaderScreenBottomBar(
 
             // everything that is not about how the text looks
             BouncyToolbarButton(
-                icon = Icons.Outlined.Settings,
+                icon = Ph.Gear,
                 contentDescription = "Settings",
                 onClick = onMoreClicked,
             )

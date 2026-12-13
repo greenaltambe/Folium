@@ -1,7 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import android.provider.Settings
@@ -33,17 +33,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.FastRewind
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -306,7 +295,7 @@ internal fun ReadAloud(
         ) {
             SmallFloatingActionButton(onClick = { open = true }) {
                 Icon(
-                    if (playing) Icons.AutoMirrored.Filled.VolumeUp else Icons.Default.Pause,
+                    if (playing) Ph.SpeakerHigh else Ph.PauseFill,
                     contentDescription = "Read aloud controls",
                 )
             }
@@ -337,10 +326,10 @@ internal fun ReadAloud(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             VolumeStepper(audio)
-                            VoiceStepper(Icons.Default.GraphicEq, "Pitch", pitch, 2f) {
+                            VoiceStepper(Ph.Waveform, "Pitch", pitch, 2f) {
                                 onVoice(rate, it)
                             }
-                            VoiceStepper(Icons.Default.Speed, "Speed", rate, 3f) {
+                            VoiceStepper(Ph.Gauge, "Speed", rate, 3f) {
                                 onVoice(it, pitch)
                             }
                             // the phone's own page for voices and languages
@@ -363,28 +352,28 @@ internal fun ReadAloud(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        PanelButton(Icons.Default.Stop, "Stop reading aloud", onClick = onClose)
+                        PanelButton(Ph.StopFill, "Stop reading aloud", onClick = onClose)
                         PanelButton(
-                            Icons.Default.SkipPrevious, "Previous chapter", hasPreviousChapter,
+                            Ph.SkipBackFill, "Previous chapter", hasPreviousChapter,
                             onPreviousChapter,
                         )
-                        PanelButton(Icons.Default.FastRewind, "Previous sentence") { jump(index - 1) }
+                        PanelButton(Ph.RewindFill, "Previous sentence") { jump(index - 1) }
                         FilledIconButton(
                             // the controls stay, to try out the settings by ear
                             onClick = { playing = !playing },
                             modifier = Modifier.size(56.dp),
                         ) {
                             Icon(
-                                if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                if (playing) Ph.PauseFill else Ph.PlayFill,
                                 contentDescription = if (playing) "Pause" else "Play",
                             )
                         }
-                        PanelButton(Icons.Default.FastForward, "Next sentence") { jump(index + 1) }
+                        PanelButton(Ph.FastForwardFill, "Next sentence") { jump(index + 1) }
                         PanelButton(
-                            Icons.Default.SkipNext, "Next chapter", hasNextChapter, onNextChapter,
+                            Ph.SkipForwardFill, "Next chapter", hasNextChapter, onNextChapter,
                         )
                         PanelButton(
-                            Icons.Default.Tune,
+                            Ph.SlidersHorizontal,
                             if (voice) "Hide voice controls" else "Volume, pitch and speed",
                         ) { voice = !voice }
                     }
@@ -443,7 +432,7 @@ private fun VolumeStepper(audio: AudioManager) {
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
     }
     Stepper(
-        Icons.AutoMirrored.Filled.VolumeUp, "Volume", "${volume * 100 / most}%", volume.toDouble(),
+        Ph.SpeakerHigh, "Volume", "${volume * 100 / most}%", volume.toDouble(),
         onDecrease = { set(volume - 1) },
         onIncrease = { set(volume + 1) },
         onReset = {},

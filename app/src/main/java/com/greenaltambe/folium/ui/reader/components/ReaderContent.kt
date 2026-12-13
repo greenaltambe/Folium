@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.ui.library.components.LocalBookOpening
 import androidx.compose.animation.AnimatedContent
 import com.greenaltambe.folium.ui.theme.fadeThrough
@@ -25,8 +26,6 @@ import com.greenaltambe.folium.MainActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.Icons
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1061,7 +1060,7 @@ fun ReaderContent(
                         .padding(end = 12.dp),
                 ) {
                     Icon(
-                        Icons.Default.Bookmark,
+                        Ph.BookmarkSimpleFill,
                         contentDescription = "This page is bookmarked",
                         tint = textColor.copy(alpha = 0.6f),
                     )

@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.material3.MotionScheme
 import com.greenaltambe.folium.ui.theme.SheetMotion
 import androidx.compose.ui.unit.Velocity
@@ -17,8 +18,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Row
@@ -93,7 +92,7 @@ internal fun ReaderSheet(
                             header()
                             // tonal, and its shape morphs while pressed (Material 3 Expressive)
                             FilledTonalIconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
-                                Icon(Icons.Default.Close, contentDescription = "Close")
+                                Icon(Ph.X, contentDescription = "Close")
                             }
                         }
                         if (closeFromTopOnly) {
