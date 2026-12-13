@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.TextButton
 import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.LocalContentColor
@@ -73,15 +75,26 @@ internal fun FilterSheet(
     }
 }
 
-/** Said over the empty shelves when a search or a choice leaves nothing. */
+/** Said over the empty shelves when a search or a choice leaves nothing, with the way out. */
 @Composable
-internal fun NoBooks(modifier: Modifier = Modifier) {
+internal fun NoBooks(
+    message: String,
+    action: String?,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier,
+        modifier = modifier.padding(horizontal = 24.dp),
     ) {
-        Text("No books here", Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+        ) {
+            Text(message, textAlign = TextAlign.Center)
+            if (action != null) TextButton(onClick = onAction) { Text(action) }
+        }
     }
 }
 

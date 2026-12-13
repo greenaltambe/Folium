@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.wrapContentWidth
 import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +14,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import com.greenaltambe.folium.ui.reader.components.SheetSearchField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -28,6 +30,30 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
 
 /**
  * Top bar for the library screen: islands floating over the books, which scroll beneath them.
@@ -39,6 +65,7 @@ fun LibraryTopBar(
     onFilter: () -> Unit,
     query: String?,
     onQueryChange: (String?) -> Unit,
+    onSearchFocus: (Boolean) -> Unit, // whether the field is being typed in
     onSort: () -> Unit,
     series: String?, // whose shelf is open
     onCloseSeries: () -> Unit,
@@ -67,19 +94,107 @@ fun LibraryTopBar(
                     )
                 }
             }
-            query != null -> SearchIsland(query, onQueryChange)
-            series != null -> TitleIsland(series) {
+            series != null && query == null -> TitleIsland(series) {
                 BouncyToolbarButton(Ph.ArrowLeft, "Back", onCloseSeries, compact = true)
             }
-            else -> {
-                TitleIsland("Library", if (count == 1) "1 book" else "$count books") {
-                    Box(Modifier.size(width = 44.dp, height = 48.dp), contentAlignment = Alignment.Center) {
-                        Icon(Ph.Books, contentDescription = null)
-                    }
-                }
+            else -> LibraryIslands(
+                count, filtered, onFilter, query, onQueryChange, onSearchFocus, onSort,
+            )
+        }
+    }
+}
+
+// how long the search takes to open and to close
+private const val SEARCH_OPENS_IN = 320
+
+/**
+ * The library's name and buttons. Searching draws the name in to its icon, and stretches the
+ * search button's island into the field, at the same height.
+ */
+@Composable
+private fun RowScope.LibraryIslands(
+    count: Int,
+    filtered: String?,
+    onFilter: () -> Unit,
+    query: String?,
+    onQueryChange: (String?) -> Unit,
+    onSearchFocus: (Boolean) -> Unit,
+    onSort: () -> Unit,
+) {
+    val searching = query != null
+    // one curve for everything, so the widths always add up to what there is room for
+    val open by animateFloatAsState(if (searching) 1f else 0f, tween(SEARCH_OPENS_IN), label = "search")
+    val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    // not again on coming back to a search already typed
+    LaunchedEffect(searching) {
+        if (query == null) focusManager.clearFocus()
+        else if (query.isEmpty()) focus.requestFocus()
+    }
+
+    Island {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(width = 48.dp, height = 48.dp)
+                .clip(CircleShape)
+                .clickable(enabled = searching, onClickLabel = "Close search", role = Role.Button) {
+                    onQueryChange(null)
+                },
+        ) {
+            Icon(Ph.Books, contentDescription = if (searching) "Close search" else null)
+        }
+        AnimatedVisibility(
+            visible = !searching,
+            enter = expandHorizontally(tween(SEARCH_OPENS_IN)) + fadeIn(tween(SEARCH_OPENS_IN)),
+            exit = shrinkHorizontally(tween(SEARCH_OPENS_IN)) + fadeOut(tween(SEARCH_OPENS_IN / 2)),
+        ) {
+            Column(
+                Modifier
+                    .widthIn(max = 128.dp) // large text must leave the buttons their room
+                    .padding(end = 16.dp)
+                    .semantics(mergeDescendants = true) { heading() },
+            ) {
+                Title("Library", if (count == 1) "1 book" else "$count books")
+            }
+        }
+    }
+    BoxWithConstraints(
+        contentAlignment = Alignment.CenterEnd,
+        modifier = Modifier
+            .weight(1f)
+            .padding(start = 8.dp),
+    ) {
+        val widest = (maxWidth - 52.dp).coerceAtLeast(0.dp) // less the button and the rim
+        Island {
+            // the same button throughout: it rides the island's edge as that stretches out
+            BouncyToolbarButton(
+                Ph.MagnifyingGlass, "Search",
+                { if (searching) focus.requestFocus() else onQueryChange("") },
+                compact = true,
+            )
+            if (searching || open > 0f) {
+                SearchInput(
+                    query = query.orEmpty(),
+                    onQueryChange = onQueryChange,
+                    closing = !searching,
+                    modifier = Modifier
+                        // laid out at its full width and cut off, so nothing in it is squeezed
+                        .width(widest * open)
+                        .clipToBounds()
+                        .wrapContentWidth(Alignment.Start, unbounded = true)
+                        .width(widest)
+                        .focusRequester(focus)
+                        .onFocusChanged { onSearchFocus(it.isFocused) },
+                )
+            }
+            AnimatedVisibility(
+                visible = !searching,
+                enter = expandHorizontally(tween(SEARCH_OPENS_IN)) + fadeIn(tween(SEARCH_OPENS_IN)),
+                exit = shrinkHorizontally(tween(SEARCH_OPENS_IN)) + fadeOut(tween(SEARCH_OPENS_IN / 2)),
+            ) {
                 // the reader's buttons, so every bar in the app responds alike
-                Island {
-                    BouncyToolbarButton(Ph.MagnifyingGlass, "Search", { onQueryChange("") }, compact = true)
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     BouncyToolbarButton(
                         icon = Ph.Funnel,
                         contentDescription = if (filtered == null) "Filter books"
@@ -93,6 +208,50 @@ fun LibraryTopBar(
             }
         }
     }
+}
+
+// what is typed, bare: the island is its box. The cross empties it, then closes the search
+@Composable
+private fun SearchInput(
+    query: String,
+    onQueryChange: (String?) -> Unit,
+    closing: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    // the hint and the cross are gone before the field has moved far enough to cut them
+    val shown by animateFloatAsState(if (closing) 0f else 1f, tween(90), label = "shown")
+    val focusManager = LocalFocusManager.current
+    val style = MaterialTheme.typography.bodyLarge
+    BasicTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        singleLine = true,
+        textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        modifier = modifier.height(48.dp),
+        decorationBox = { field ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.graphicsLayer { alpha = shown },
+            ) {
+                Box(Modifier.weight(1f).padding(start = 4.dp)) {
+                    if (query.isEmpty()) Text(
+                        text = "Title, author or series",
+                        style = style,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false, // cut off, never shortened, while the field moves
+                    )
+                    field()
+                }
+                IconButton(onClick = { onQueryChange(if (query.isEmpty()) null else "") }) {
+                    Icon(Ph.X, if (query.isEmpty()) "Close search" else "Clear search")
+                }
+            }
+        },
+    )
 }
 
 // a pill raised off whatever is under it
@@ -123,40 +282,24 @@ private fun RowScope.TitleIsland(
     Island(Modifier.weight(1f, fill = false).padding(end = 8.dp)) {
         before()
         Column(Modifier.padding(end = 16.dp).semantics(mergeDescendants = true) { heading() }) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (detail != null) Text(
-                text = detail,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Title(title, detail)
         }
     }
 }
 
-// the bar while searching: one island holding the field
 @Composable
-private fun SearchIsland(query: String, onQueryChange: (String?) -> Unit) {
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
-    Island(Modifier.fillMaxWidth()) {
-        BouncyToolbarButton(
-            Ph.ArrowLeft, "Close search", { onQueryChange(null) },
-            compact = true,
-        )
-        SheetSearchField(
-            query = query,
-            onQueryChange = onQueryChange,
-            placeholder = "Title, author or series",
-            modifier = Modifier
-                .weight(1f)
-                .focusRequester(focus),
-        )
-    }
+private fun Title(title: String, detail: String?) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    if (detail != null) Text(
+        text = detail,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }

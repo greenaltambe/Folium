@@ -40,4 +40,26 @@ class ShelvingTest {
         assertEquals(listOf("alpha", "Beta"), titles("", LibrarySort.TITLE))
         assertEquals(listOf("Beta"), titles("zed", LibrarySort.TITLE))
     }
+
+    @Test
+    fun suggestionsOfferAuthorsThenTitles() {
+        val books = shelve(
+            listOf(book("Dune", "Herbert", "h1"), book("Emma", "Austen", "h2")),
+            emptyList(), emptyList(),
+        )
+        assertEquals(emptyList<Suggestion>(), suggest(books, " "))
+        assertEquals(listOf<Suggestion>(Suggestion.OfAuthor("Austen", 1)), suggest(books, "aus"))
+        assertEquals(listOf<Suggestion>(Suggestion.OfBook(books[0])), suggest(books, "dun"))
+    }
+
+    @Test
+    fun searchForgivesOrderAccentsAndSlips() {
+        val text = "Jane Eyre Charlotte Brontë"
+        assertEquals(1, matchRank(text, "bronte eyre"))
+        assertEquals(2, matchRank("Fyodor Dostoyevsky", "dostoyevski"))
+        assertEquals(2, matchRank(text, "charlote"))
+        assertEquals(null, matchRank(text, "emma"))
+        assertEquals(null, matchRank(text, "jan x"))
+        assertEquals(listOf(20..25), matchedIn(text, "bronte"))
+    }
 }

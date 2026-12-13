@@ -12,6 +12,16 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.LocalFocusManager
+import com.greenaltambe.folium.ui.library.components.SearchSuggestions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
@@ -68,6 +78,11 @@ fun LibraryScreen(
     var sorting by remember { mutableStateOf(false) }
     var filtering by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<String?>(null) } // the book whose menu is open
+    var typing by remember { mutableStateOf(false) } // in the search field
+    val focusManager = LocalFocusManager.current
+    val suggestions = remember(library, viewModel.query) {
+        suggest(library, viewModel.query.orEmpty())
+    }
 
     // the last to be composed answers first: picking, then search, then the series
     BackHandler(enabled = viewModel.openSeries != null) { viewModel.openSeries = null }
@@ -89,7 +104,11 @@ fun LibraryScreen(
                     filtered = viewModel.only?.label,
                     onFilter = { filtering = true },
                     query = viewModel.query,
-                    onQueryChange = { viewModel.query = it },
+                    onQueryChange = {
+                        viewModel.query = it
+                        if (it == null) typing = false // the field leaves without saying
+                    },
+                    onSearchFocus = { typing = it },
                     onSort = { sorting = true },
                     series = viewModel.openSeries,
                     onCloseSeries = { viewModel.openSeries = null },
@@ -142,9 +161,66 @@ fun LibraryScreen(
                         )
                         null -> Unit // a frame or two, while the choice is read
                     }
-                    if (shown.isEmpty() && library.isNotEmpty()) NoBooks(Modifier.align(Alignment.Center).arriving(moving.shown))
+                    if (shown.isEmpty() && library.isNotEmpty()) {
+                        // whichever is hiding them is the thing to offer to undo
+                        val query = viewModel.query.orEmpty().trim()
+                        val only = viewModel.only
+                        NoBooks(
+                            message = when {
+                                query.isEmpty() -> "No books here"
+                                found.isEmpty() -> "No books match “$query”"
+                                else -> "Matches for “$query” are hidden"
+                            },
+                            action = when {
+                                found.isEmpty() -> "Clear search".takeIf { query.isNotEmpty() }
+                                chosenBooks.isEmpty() && only != null -> "Show all books"
+                                viewModel.openSeries != null -> "Search all books"
+                                else -> null
+                            },
+                            onAction = {
+                                when {
+                                    found.isEmpty() -> viewModel.query = ""
+                                    chosenBooks.isEmpty() && only != null -> viewModel.only = null
+                                    else -> viewModel.openSeries = null
+                                }
+                            },
+                            modifier = Modifier.align(Alignment.Center).arriving(moving.shown),
+                        )
+                    }
                 }
             }
+            // kept while the island folds away, when there is nothing to suggest any more
+            var offered by remember { mutableStateOf(suggestions) }
+            if (suggestions.isNotEmpty()) offered = suggestions
+            AnimatedVisibility(
+                visible = typing && selected == null && suggestions.isNotEmpty(),
+                // unfolds from under the field, and folds back into it
+                enter = expandVertically(tween(280), expandFrom = Alignment.Top) + fadeIn(tween(280)),
+                exit = shrinkVertically(tween(240), shrinkTowards = Alignment.Top) + fadeOut(tween(200)),
+                modifier = Modifier
+                    .padding(top = over, bottom = under)
+                    .imePadding(),
+            ) { SearchSuggestions(
+                offered,
+                viewModel.query.orEmpty(),
+                onPick = { picked ->
+                    focusManager.clearFocus()
+                    when (picked) {
+                        is Suggestion.OfBook -> {
+                            opening.forget()
+                            onBookClick(picked.shelved.book.uri)
+                        }
+                        is Suggestion.OfSeries -> {
+                            viewModel.query = null
+                            typing = false
+                            viewModel.openSeries = picked.name
+                        }
+                        is Suggestion.OfAuthor -> viewModel.query = picked.name
+                    }
+                },
+                // inside what unfolds, so that its shadow is not cut off
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
+            ) }
         }
     }
 

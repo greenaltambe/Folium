@@ -156,9 +156,8 @@ fun seriesFor(
     Triple(shelved, named, number.takeIf { named.isNotEmpty() })
 }
 
-/** The books whose title or author holds [query], in [sort] order. */
+/** The books whose title, author and series answer [query], in [sort] order. */
 fun arrange(books: List<ShelvedBook>, query: String, sort: LibrarySort): List<ShelvedBook> {
-    val wanted = query.trim()
     val byTitle = compareBy<ShelvedBook, String>(String.CASE_INSENSITIVE_ORDER) { it.book.title }
     val order = when (sort) {
         LibrarySort.RECENT -> compareByDescending<ShelvedBook> { it.lastRead }
@@ -170,8 +169,59 @@ fun arrange(books: List<ShelvedBook>, query: String, sort: LibrarySort): List<Sh
         LibrarySort.ADDED -> compareByDescending<ShelvedBook> { it.addedAt }.then(byTitle)
     }
     return books.filter {
-        it.book.title.contains(wanted, ignoreCase = true) ||
-                it.book.author.orEmpty().contains(wanted, ignoreCase = true) ||
-                it.series.orEmpty().contains(wanted, ignoreCase = true)
+        val about = listOfNotNull(it.book.title, it.book.author, it.series).joinToString(" ")
+        matchRank(about, query) != null
     }.sortedWith(order)
+}
+
+/** Something offered while a search is typed. */
+sealed interface Suggestion {
+    data class OfBook(val shelved: ShelvedBook) : Suggestion
+    data class OfSeries(val name: String, val count: Int) : Suggestion
+    data class OfAuthor(val name: String, val count: Int) : Suggestion
+}
+
+/** Up to [most] things [query] could mean: series and authors first, then books by their title. */
+fun suggest(books: List<ShelvedBook>, query: String, most: Int = 6): List<Suggestion> {
+    val wanted = query.trim()
+    if (wanted.isEmpty()) return emptyList()
+    // the better matches first, then by name
+    fun <T> List<T>.matching(name: (T) -> String) =
+        mapNotNull { item -> matchRank(name(item), wanted)?.let { item to it } }
+            .sortedWith(
+                compareBy<Pair<T, Int>> { it.second }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { name(it.first) }
+            )
+            .map { it.first }
+
+    fun named(of: (ShelvedBook) -> String?) = books
+        .filter { !of(it).isNullOrBlank() }
+        .groupBy { of(it)!!.trim().lowercase() }
+        .values.map { of(it.first())!!.trim() to it.size }
+        .matching { it.first }
+        .take(2)
+
+    val series = named { it.series }.map { Suggestion.OfSeries(it.first, it.second) }
+    val authors = named { it.book.author }.map { Suggestion.OfAuthor(it.first, it.second) }
+    // a book may be found by its title and author together, the title counting for more
+    val titles = books
+        .mapNotNull { shelved ->
+            val book = shelved.book
+            val rank = matchRank(book.title, wanted)
+                ?: matchRank("${book.title} ${book.author.orEmpty()}", wanted)?.plus(3)
+                    // the author alone is the author's suggestion to make
+                    ?.takeIf {
+                        wanted.split(' ').any { word ->
+                            word.isNotEmpty() && matchRank(book.title, word).let { it != null && it < 2 }
+                        }
+                    }
+            rank?.let { shelved to it }
+        }
+        .sortedWith(
+            compareBy<Pair<ShelvedBook, Int>> { it.second }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.first.book.title }
+        )
+        .take(most - series.size - authors.size)
+        .map { Suggestion.OfBook(it.first) }
+    return series + authors + titles
 }
