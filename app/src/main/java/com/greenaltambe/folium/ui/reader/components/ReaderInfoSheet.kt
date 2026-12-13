@@ -170,7 +170,7 @@ private fun readablePath(uri: String): String {
 
 /** A short fact: its name on the left, the value on the right. */
 @Composable
-private fun InfoLine(label: String, value: String?) {
+internal fun InfoLine(label: String, value: String?) {
     if (value.isNullOrEmpty()) return
     Row(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -195,7 +195,7 @@ private fun InfoLine(label: String, value: String?) {
 
 /** A long fact, under its name; it can be selected and copied. */
 @Composable
-private fun InfoBlock(label: String, value: String?) {
+internal fun InfoBlock(label: String, value: String?) {
     if (value.isNullOrEmpty()) return
     Column(
         Modifier

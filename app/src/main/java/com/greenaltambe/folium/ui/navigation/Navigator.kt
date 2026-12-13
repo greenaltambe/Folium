@@ -101,8 +101,9 @@ fun Navigator(navController: NavHostController) {
             }
         }
     }
+    var covered by remember { mutableStateOf(false) } // by a picture filling the screen
     val away by animateFloatAsState(
-        targetValue = if (page == null && entry != null || scrolledAway) 1f else 0f,
+        targetValue = if (page == null && entry != null || scrolledAway || covered) 1f else 0f,
         animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
         label = "bar",
     )
@@ -181,6 +182,7 @@ fun Navigator(navController: NavHostController) {
             LibraryScreen(
                 onBookClick = openBook,
                 navigationBar = gap,
+                onCovering = { covered = it },
                 modifier = Modifier.fillMaxSize()
             )
         }

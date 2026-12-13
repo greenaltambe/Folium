@@ -12,6 +12,17 @@ interface BookRepository {
     fun observeStates(): Flow<List<BookState>>
     suspend fun setStatus(contentHash: String, status: String?)
 
+    suspend fun state(contentHash: String): BookState?
+
+    /** A title and author given by hand; null goes back to the file's. */
+    suspend fun setNames(contentHash: String, title: String?, author: String?)
+
+    /** The author alone, the title left as it is; null goes back to the file's. */
+    suspend fun setAuthor(contentHash: String, author: String?)
+
+    /** Takes a book out of the library, or puts it back. The file is not touched. */
+    suspend fun setHidden(contentHash: String, hidden: Boolean)
+
     /** What the file at [uri] says of itself. */
     suspend fun setFileDetails(uri: String, details: FileDetails)
 
@@ -58,6 +69,23 @@ class DefaultBookRepository(
         states.setStatus(contentHash, status)
     }
 
+    override suspend fun state(contentHash: String): BookState? = states.get(contentHash)
+
+    override suspend fun setNames(contentHash: String, title: String?, author: String?) {
+        states.add(contentHash, System.currentTimeMillis())
+        states.setNames(contentHash, title, author)
+    }
+
+    override suspend fun setAuthor(contentHash: String, author: String?) {
+        states.add(contentHash, System.currentTimeMillis())
+        states.setAuthor(contentHash, author)
+    }
+
+    override suspend fun setHidden(contentHash: String, hidden: Boolean) {
+        states.add(contentHash, System.currentTimeMillis())
+        states.setHidden(contentHash, hidden)
+    }
+
     override suspend fun setFileDetails(uri: String, details: FileDetails) = bookDao.setDetails(
         uri,
         details.series?.name.orEmpty(),
@@ -66,6 +94,7 @@ class DefaultBookRepository(
         details.language.orEmpty(),
         details.publisher.orEmpty(),
         details.year,
+        details.authors.joinToString(", ").ifEmpty { null },
     )
 
     override suspend fun setSeries(contentHash: String, series: String, index: Double?) {

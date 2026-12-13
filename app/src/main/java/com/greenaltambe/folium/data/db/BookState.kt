@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data.db
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Dao
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
@@ -20,6 +21,11 @@ data class BookState(
     // a series given by hand, over the file's: "" takes the book out of one
     val series: String? = null,
     val seriesIndex: Double? = null,
+    // a title and author given by hand, over the file's
+    val title: String? = null,
+    val author: String? = null,
+    @ColumnInfo(defaultValue = "0")
+    val hidden: Boolean = false, // taken out of the library, its file left where it is
 )
 
 @Dao
@@ -36,6 +42,18 @@ interface BookStateDao {
 
     @Query("UPDATE BookState SET series = :series, seriesIndex = :index WHERE bookHash = :bookHash")
     suspend fun setSeries(bookHash: String, series: String, index: Double?)
+
+    @Query("SELECT * FROM BookState WHERE bookHash = :bookHash")
+    suspend fun get(bookHash: String): BookState?
+
+    @Query("UPDATE BookState SET title = :title, author = :author WHERE bookHash = :bookHash")
+    suspend fun setNames(bookHash: String, title: String?, author: String?)
+
+    @Query("UPDATE BookState SET author = :author WHERE bookHash = :bookHash")
+    suspend fun setAuthor(bookHash: String, author: String?)
+
+    @Query("UPDATE BookState SET hidden = :hidden WHERE bookHash = :bookHash")
+    suspend fun setHidden(bookHash: String, hidden: Boolean)
 
     // opening a book again undoes "unread" or "set aside", but not "finished"
     @Query("UPDATE BookState SET status = NULL WHERE bookHash = :bookHash AND status != 'FINISHED'")

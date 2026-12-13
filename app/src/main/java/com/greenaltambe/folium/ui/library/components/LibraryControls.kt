@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
 import com.greenaltambe.folium.ui.reader.components.BouncyChip
 import com.greenaltambe.folium.ui.reader.components.SheetTitle
 import androidx.compose.foundation.layout.Arrangement
@@ -31,8 +30,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -200,7 +197,7 @@ private val LibrarySort.icon
         LibrarySort.ADDED -> Ph.SealWarning
     }
 
-private val ReadStatus.icon
+internal val ReadStatus.icon
     get() = when (this) {
         ReadStatus.READING -> Ph.BookOpen
         ReadStatus.UNREAD -> Ph.BookmarkSimple
@@ -264,66 +261,6 @@ internal fun ArrangeSheet(
             LibrarySort.entries.forEach {
                 Choice(it.label, it.icon, it == sort) { onSort(it) }
             }
-        }
-    }
-}
-
-/** What can be said of one book, opened by holding it. */
-@Composable
-internal fun BookSheet(
-    book: ShelvedBook?,
-    onStatus: (ShelvedBook, ReadStatus) -> Unit,
-    onSeries: (String) -> Unit,
-    onPick: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    // kept while the sheet slides away
-    var last by remember { mutableStateOf(book) }
-    if (book != null) last = book
-    val shown = last ?: return
-
-    ReaderSheet(
-        visible = book != null,
-        onDismiss = onDismiss,
-        heightFraction = 0.75f,
-        // headed like the reader's own sheet about the book
-        header = {
-            Cover(
-                shown.book,
-                Modifier.size(width = 48.dp, height = 72.dp),
-            )
-            Column(
-                Modifier
-                    .weight(1f)
-                    .padding(horizontal = 16.dp),
-            ) {
-                Text(
-                    text = shown.book.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = shown.book.author.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        },
-    ) {
-        Choices {
-            ReadStatus.entries.forEach { status ->
-                Choice(status.label, status.icon, shown.status == status) {
-                    onStatus(shown, status)
-                }
-            }
-            Heading("Organise")
-            Choice("Set series", Ph.Bookmarks, false) {
-                onSeries(shown.book.uri)
-            }
-            Choice("Select several", Ph.ListChecks, false) { onPick(shown.book.uri) }
         }
     }
 }

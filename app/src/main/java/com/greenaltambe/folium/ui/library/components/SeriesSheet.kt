@@ -1,5 +1,14 @@
 package com.greenaltambe.folium.ui.library.components
 
+import com.greenaltambe.folium.ui.reader.components.SheetSearchField
+import com.greenaltambe.folium.ui.reader.components.ActionRow
+import com.greenaltambe.folium.ui.library.matchRank
+import androidx.compose.ui.semantics.heading
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Button
+import androidx.activity.compose.BackHandler
+import com.greenaltambe.folium.ui.library.usualSpelling
+import com.greenaltambe.folium.ui.library.looseName
 import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -7,7 +16,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -39,13 +47,12 @@ import com.greenaltambe.folium.ui.library.firstFree
 import com.greenaltambe.folium.ui.library.seriesFor
 import com.greenaltambe.folium.ui.library.volumeIn
 import com.greenaltambe.folium.ui.reader.components.SlidingTabs
-import com.greenaltambe.folium.ui.reader.components.BouncyChip
 import com.greenaltambe.folium.ui.reader.components.ReaderSheet
 
 // how the books picked are to be numbered
 private enum class Numbering { TITLES, GIVEN, NONE }
 
-/** Puts [books] in a series, numbered in the order they were picked. */
+/** Puts [books] in a series: first which one, then how they are numbered in it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SeriesSheet(
@@ -60,25 +67,29 @@ internal fun SeriesSheet(
     val shown = last?.takeIf { it.isNotEmpty() } ?: return
     val open = !books.isNullOrEmpty()
 
-    // starts from what the first of them has, each time the sheet opens
-    var name by remember(open) { mutableStateOf(shown.first().series.orEmpty()) }
-    val known = remember(library) { library.mapNotNull { it.series }.distinct().sorted() }
+    var query by remember(open) { mutableStateOf("") }
+    var chosen by remember(open) { mutableStateOf<String?>(null) } // null while choosing
+    val name = chosen.orEmpty()
+    val series = remember(library) {
+        library.filter { it.series != null }.groupBy { looseName(it.series!!) }.values
+            .map { theirs -> usualSpelling(theirs.map { it.series!! }) to theirs.size }
+            .sortedBy { it.first.lowercase() }
+    }
     // until one is typed, the number follows the series: what the book has or says, else the
     // first place free in it
-    var typed by remember(open) { mutableStateOf<String?>(null) }
+    var typed by remember(open, chosen) { mutableStateOf<String?>(null) }
+    fun inIt(book: ShelvedBook) = book.series?.let(::looseName) == looseName(name)
     val there = library.filter { other ->
-        other.series.equals(name.trim(), ignoreCase = true) &&
-                shown.none { it.book.uri == other.book.uri }
+        inIt(other) && shown.none { it.book.uri == other.book.uri }
     }.mapNotNull { it.seriesIndex }
     val own = shown.singleOrNull()?.let { only ->
-        only.seriesIndex.takeIf { only.series.equals(name.trim(), ignoreCase = true) }
-            ?: volumeIn(only.book.title)
+        only.seriesIndex.takeIf { inIt(only) } ?: volumeIn(only.book.title)
     }
-    val number = typed ?: if (name.isBlank()) "" else volume(own ?: firstFree(there))
+    val number = typed ?: volume(own ?: firstFree(there))
     val titled = shown.size > 1 && shown.all { volumeIn(it.book.title) != null }
-    // a book already in the series without a number stays that way unless changed
-    val bare = shown.all { it.series != null && it.seriesIndex == null }
-    var mode by remember(open) {
+    // a book already in this series without a number stays that way unless changed
+    val bare = shown.all { inIt(it) && it.seriesIndex == null }
+    var mode by remember(open, chosen) {
         mutableStateOf(
             when {
                 bare -> Numbering.NONE
@@ -90,20 +101,32 @@ internal fun SeriesSheet(
     val modes = Numbering.entries.filter { it != Numbering.TITLES || titled }
     val fromTitles = mode == Numbering.TITLES
     val start = number.replace(',', '.').toDoubleOrNull().takeIf { mode == Numbering.GIVEN }
+    val what = shown.singleOrNull()?.book?.title ?: "${shown.size} books"
 
     ReaderSheet(
         visible = open,
         onDismiss = onDismiss,
-        heightFraction = 0.7f,
+        heightFraction = 0.92f,
         header = {
+            if (chosen != null) {
+                IconButton(onClick = { chosen = null }) {
+                    Icon(Ph.ArrowLeft, contentDescription = "Choose another series")
+                }
+            }
             Column(
                 Modifier
                     .weight(1f)
                     .padding(end = 12.dp),
             ) {
-                Text("Series", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    text = shown.singleOrNull()?.book?.title ?: "${shown.size} books",
+                    text = chosen ?: "Add to series",
+                    style = MaterialTheme.typography.headlineSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = what,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -112,6 +135,51 @@ internal fun SeriesSheet(
             }
         },
     ) {
+        BackHandler(enabled = chosen != null) { chosen = null }
+        if (chosen == null) {
+            SheetSearchField(query, { query = it }, "Find or name a series")
+            Column(
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+            ) {
+                val typedName = query.trim()
+                if (typedName.isNotEmpty() && series.none { looseName(it.first) == looseName(typedName) }) {
+                    RowGroup {
+                        ActionRow("New series", Ph.Plus, typedName, Ph.CaretRight) { chosen = typedName }
+                    }
+                }
+                val matching = series.filter { typedName.isEmpty() || matchRank(it.first, typedName) != null }
+                if (matching.isNotEmpty()) RowGroup("Your series") {
+                    matching.forEach { (existing, count) ->
+                        val current = shown.all { it.series?.let(::looseName) == looseName(existing) }
+                        val books = if (count == 1) "1 book" else "$count books"
+                        ActionRow(
+                            existing,
+                            Ph.Books,
+                            if (current) "$books · current" else books,
+                            if (current) Ph.Check else Ph.CaretRight,
+                        ) { chosen = existing }
+                    }
+                } else if (typedName.isEmpty()) {
+                    Text(
+                        "Type a name above to start your first series.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    )
+                }
+                if (shown.any { it.series != null }) RowGroup {
+                    ActionRow("Take out of series", Ph.Minus) {
+                        onSave(shown, "", null, false)
+                        onDismiss()
+                    }
+                }
+            }
+            return@ReaderSheet
+        }
+
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
@@ -119,30 +187,6 @@ internal fun SeriesSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
-            RowGroup("Name") {
-                Field(name, { name = it }, "Not in a series", label = "Series name")
-                // the ones already there, in one line that keeps its height while typing
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp) // taller with larger text
-                        .horizontalScroll(rememberScrollState())
-                        .padding(8.dp),
-                ) {
-                    known.filter { it == name || it.contains(name.trim(), ignoreCase = true) }
-                        .forEach {
-                            BouncyChip(
-                                onClick = { name = it },
-                                selected = it == name,
-                                minHeight = 40.dp,
-                                horizontalPadding = 16.dp,
-                            ) {
-                                Text(it, style = MaterialTheme.typography.titleSmall)
-                            }
-                        }
-                }
-            }
             SlidingTabs(
                 titles = modes.map {
                     when (it) {
@@ -181,7 +225,7 @@ internal fun SeriesSheet(
                 }
             }
             // what Save will do, book by book
-            if (shown.size > 1 && name.isNotBlank()) RowGroup("Result") {
+            RowGroup("Result") {
                 seriesFor(shown, name, start, fromTitles)
                     .sortedBy { it.third ?: Double.MAX_VALUE }
                     .forEach { (shelved, _, at) ->
@@ -190,29 +234,21 @@ internal fun SeriesSheet(
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
             }
-            Text(
-                text = "Clear the name to take " +
-                        (if (shown.size == 1) "this book" else "these books") +
-                        " out of its series.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp),
-            )
         }
         // stays in reach whatever is scrolled
-        BouncyChip(
+        Button(
             onClick = {
                 onSave(shown, name, start, fromTitles)
                 onDismiss()
             },
-            selected = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(16.dp)
+                .heightIn(min = 56.dp),
         ) {
             Text("Save", style = MaterialTheme.typography.titleSmall)
         }

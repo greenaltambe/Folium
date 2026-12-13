@@ -7,6 +7,8 @@ data class FileDetails(
     val language: String? = null,
     val publisher: String? = null,
     val year: Int? = null,
+    val authors: List<String> = emptyList(),
+    val description: String? = null, // may hold HTML; read when asked for, not kept
 )
 
 /** The year in a date as books write it, if it is a likely one: some say 0101 for "not known". */

@@ -111,6 +111,7 @@ fun SeriesListItem(
     stack: ShelfEntry.Stack,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onMore: ((String) -> Unit)? = null,
 ) {
     Surface(
         onClick = { onOpen(stack.name) },
@@ -137,6 +138,11 @@ fun SeriesListItem(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (onMore != null) BouncyToolbarButton(
+                icon = Ph.DotsThreeVerticalBold,
+                contentDescription = "Options for ${stack.name}",
+                onClick = { onMore(stack.name) },
+            )
         }
     }
 }

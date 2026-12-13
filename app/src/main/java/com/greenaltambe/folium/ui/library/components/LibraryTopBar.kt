@@ -1,5 +1,10 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -70,34 +75,54 @@ fun LibraryTopBar(
     picked: Int?, // how many books, while picking several
     onStopPicking: () -> Unit,
     onSetSeries: () -> Unit,
+    onSelectAll: () -> Unit,
+    onPickedOptions: () -> Unit, // what else can be done with them
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+    // the whole set of islands changes hands together, softly; a count changing does not
+    AnimatedContent(
+        targetState = picked to series.takeIf { query == null },
+        contentKey = { (picking, shelf) -> if (picking != null) 1 else if (shelf != null) 2 else 0 },
+        transitionSpec = {
+            fadeIn(tween(220, delayMillis = 80)) + scaleIn(tween(300, delayMillis = 80), 0.94f) togetherWith
+                    fadeOut(tween(120)) + scaleOut(tween(160), 0.96f) using
+                    SizeTransform(clip = false) // the islands' shadows stay whole
+        },
+        label = "bar",
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-    ) {
-        when {
-            picked != null -> {
-                TitleIsland("$picked selected") {
-                    BouncyToolbarButton(Ph.X, "Stop selecting", onStopPicking, compact = true)
+            .statusBarsPadding(),
+    ) { (picking, shelf) ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        ) {
+            when {
+                picking != null -> {
+                    TitleIsland("$picking selected") {
+                        BouncyToolbarButton(Ph.X, "Stop selecting", onStopPicking, compact = true)
+                    }
+                    Island {
+                        BouncyToolbarButton(Ph.ListChecks, "Select all", onSelectAll, compact = true)
+                        if (picking > 0) {
+                            BouncyToolbarButton(Ph.Bookmarks, "Set series", onSetSeries, compact = true)
+                            BouncyToolbarButton(
+                                Ph.DotsThreeVerticalBold, "More actions", onPickedOptions,
+                                compact = true,
+                            )
+                        }
+                    }
                 }
-                if (picked > 0) Island {
-                    BouncyToolbarButton(
-                        Ph.Bookmarks, "Set series", onSetSeries,
-                        compact = true,
-                    )
+                shelf != null -> TitleIsland(shelf) {
+                    BouncyToolbarButton(Ph.ArrowLeft, "Back", onCloseSeries, compact = true)
                 }
+                else -> LibraryIslands(
+                    count, query, onQueryChange, onSearchFocus, onOptions,
+                )
             }
-            series != null && query == null -> TitleIsland(series) {
-                BouncyToolbarButton(Ph.ArrowLeft, "Back", onCloseSeries, compact = true)
-            }
-            else -> LibraryIslands(
-                count, query, onQueryChange, onSearchFocus, onOptions,
-            )
         }
     }
 }

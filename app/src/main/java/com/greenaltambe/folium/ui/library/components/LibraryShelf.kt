@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.height
 import com.greenaltambe.folium.data.preferences.ShelfStyle
 import com.greenaltambe.folium.FoliumApplication
@@ -70,7 +71,6 @@ import android.graphics.Shader
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.foundation.border
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ShaderBrush
@@ -176,6 +176,7 @@ fun LibraryShelf(
     onMore: (String) -> Unit,
     onHeld: (String) -> Unit,
     onOpenSeries: (String) -> Unit,
+    onSeriesMore: (String) -> Unit,
     selected: List<String>?, // the books picked, while picking
     onPick: (String) -> Unit,
     numbered: Boolean, // whether to say which volume each is
@@ -256,7 +257,10 @@ fun LibraryShelf(
                                     onPick = onPick,
                                     numbered = numbered,
                                 )
-                                is ShelfEntry.Stack -> ShelfStack(entry, onOpenSeries, place)
+                                is ShelfEntry.Stack -> ShelfStack(
+                                    entry, onOpenSeries,
+                                    onSeriesMore.takeIf { selected == null }, place,
+                                )
                             }
                         }
                     }
@@ -282,6 +286,7 @@ private val LETTERING = Color(0xFFF3E3BF) // the cream of the progress line
 private fun ShelfStack(
     stack: ShelfEntry.Stack,
     onOpen: (String) -> Unit,
+    onMore: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val lead = stack.lead
@@ -293,9 +298,15 @@ private fun ShelfStack(
         }
         ShelfBook(
             lead, onTake = {}, onHeld = {},
-            series = stack, onOpenSeries = onOpen,
+            series = stack, onOpenSeries = onOpen, onSeriesMore = onMore,
         )
-        Badge("${stack.books.size}", Modifier.align(Alignment.BottomEnd))
+        // on the front of the board, below the books
+        CountPlate(
+            stack.books.size,
+            Modifier
+                .align(Alignment.BottomCenter)
+                .graphicsLayer { translationY = (DEPTH - STAND + LIP / 2).toPx() + size.height / 2 },
+        )
     }
 }
 
@@ -457,6 +468,7 @@ private fun ShelfBook(
     onMore: (String) -> Unit = {},
     series: ShelfEntry.Stack? = null, // standing for a whole series, which a tap opens
     onOpenSeries: (String) -> Unit = {},
+    onSeriesMore: ((String) -> Unit)? = null,
 ) {
     val book = shelved.book
     val mark = if (series != null) null else when (shelved.status) {
@@ -564,8 +576,13 @@ private fun ShelfBook(
         val foot = Modifier.align(Alignment.BottomStart).padding(bottom = 6.dp)
         if (numbered) shelved.seriesIndex?.let { Badge(volume(it), foot) }
         // put away while the book is moving, which it would not move with
-        if (series == null && !picking && out == 0f) {
-            MoreButton(book.title, { onMore(book.uri) }, Modifier.align(Alignment.BottomEnd))
+        val more: (() -> Unit)? = when {
+            series != null -> onSeriesMore?.let { { it(series.name) } }
+            picking -> null
+            else -> ({ onMore(book.uri) })
+        }
+        if (more != null && out == 0f) {
+            MoreButton(series?.name ?: book.title, more, Modifier.align(Alignment.BottomEnd))
         }
     }
 }

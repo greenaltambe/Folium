@@ -78,6 +78,20 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
         } ?: FileDetails()
     }
 
+    override suspend fun coverBytes(uri: String): ByteArray? = withContext(Dispatchers.IO) {
+        withEpubZip(uri) { zipFile ->
+            val container = zipFile.findEntry("META-INF/container.xml") ?: return@withEpubZip null
+            val opfPath = zipFile.getInputStream(container).use(::parseContainer)
+                ?: return@withEpubZip null
+            val opf = zipFile.findEntry(opfPath) ?: return@withEpubZip null
+            val href = zipFile.getInputStream(opf).use(::parseOpf).cover
+                ?: return@withEpubZip null
+            val entry = zipFile.findEntry(resolveEntryPath(opfPath.substringBeforeLast('/', ""), href))
+                ?: return@withEpubZip null
+            zipFile.getInputStream(entry).use { it.readBytes() }
+        }
+    }
+
     // This function will extract the cover from the zip file and save it to the coverPath (in the directory accessible to app)
     private fun extractAndSaveCover(zipFile: ZipFile, entryPath: String, bookUri: String, targetWidthPx: Int = 400) : String? {
         val entry = zipFile.findEntry(entryPath) ?: return null
@@ -198,7 +212,7 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
 
         var event = parser.eventType
         var title: String? = null
-        val authors = mutableListOf<String>()
+        val creators = mutableListOf<Pair<Creator, String?>>() // with its id
         var coverIdEpub2: String? = null
         var coverHrefEpub3: String? = null
         val manifest = mutableMapOf<String, String>() // id -> href
@@ -207,6 +221,7 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
         var language: String? = null
         var publisher: String? = null
         var year: Int? = null
+        var description: String? = null
 
         while (event != XmlPullParser.END_DOCUMENT) {
             if (event == XmlPullParser.START_TAG) {
@@ -215,8 +230,17 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
                         title = parser.nextText().trim().ifEmpty { null }
                     }
                     "creator" -> {
-                        val creator = parser.nextText().trim()
-                        if (creator.isNotEmpty()) authors.add(creator)
+                        // EPUB 2 gives the part here, EPUB 3 in a meta that points back
+                        var id: String? = null
+                        var role: String? = null
+                        for (at in 0 until parser.attributeCount) {
+                            when (parser.getAttributeName(at)) {
+                                "id" -> id = parser.getAttributeValue(at)
+                                "role" -> role = parser.getAttributeValue(at)
+                            }
+                        }
+                        val name = parser.nextText().trim()
+                        if (name.isNotEmpty()) creators.add(Creator(name, role) to id)
                     }
                     "subject" -> parser.nextText().trim()
                         .takeIf { it.isNotEmpty() }?.let { genres.add(it) }
@@ -225,6 +249,9 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
                     }
                     "publisher" -> if (publisher == null) {
                         publisher = parser.nextText().trim().ifEmpty { null }
+                    }
+                    "description" -> if (description == null) {
+                        description = runCatching { parser.nextText().trim() }.getOrNull()
                     }
                     // EPUB 2 may date several things, and marks which is the publication
                     "date" -> {
@@ -268,9 +295,17 @@ class EpubMetadataParser(private val contentResolver: ContentResolver, private v
 
         // Prefer EPUB 3 cover, fall back to looking up the EPUB 2 ID in the manifest
         val coverHref = coverHrefEpub3 ?: coverIdEpub2?.let { manifest[it] }
+        val authors = authorsFrom(
+            creators.map { (creator, id) ->
+                val said = metas.find {
+                    id != null && it.refines == "#$id" && it.property == "role"
+                }?.text
+                creator.copy(role = said ?: creator.role)
+            }
+        )
         return OpfInfo(
             title, authors, coverHref,
-            FileDetails(seriesFrom(metas), genres, language, publisher, year),
+            FileDetails(seriesFrom(metas), genres, language, publisher, year, authors, description),
         )
     }
 }

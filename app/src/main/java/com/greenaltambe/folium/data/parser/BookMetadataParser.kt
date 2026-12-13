@@ -4,6 +4,8 @@ interface BookMetadataParser {
     fun supports(mimeType: String?, fileName: String) : Boolean
     suspend fun parse(uri: String) : BookMetadataParserResult
     suspend fun parseDetails(uri: String) : FileDetails
+    /** The cover picture as the book holds it, at its full size. */
+    suspend fun coverBytes(uri: String) : ByteArray?
 }
 
 data class BookMetadataParserResult(

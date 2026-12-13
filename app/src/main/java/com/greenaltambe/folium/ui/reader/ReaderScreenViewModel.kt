@@ -481,8 +481,9 @@ class ReaderScreenViewModel(
 
                 // the book id is the file uri, which is also the key of the books table
                 val book = bookRepository.getBook(bookId)
-                val title = book?.title.orEmpty()
-                val author = book?.author.orEmpty()
+                val state = bookRepository.state(session.contentHash)
+                val title = state?.title ?: book?.title.orEmpty()
+                val author = state?.author ?: book?.author.orEmpty()
                 val coverPath = book?.coverPath
 
                 // resume from the saved position, if any (clamped in case the spine changed)

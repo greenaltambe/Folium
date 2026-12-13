@@ -25,6 +25,7 @@ fun LibraryList(
     onBookHeld: (String) -> Unit,
     onBookMore: (String) -> Unit,
     onOpenSeries: (String) -> Unit,
+    onSeriesMore: (String) -> Unit,
     selected: List<String>?,
     numbered: Boolean, // whether to say which volume each is
     modifier: Modifier = Modifier,
@@ -62,7 +63,10 @@ fun LibraryList(
                         picked = selected?.indexOf(entry.shelved.book.uri)?.takeIf { it >= 0 },
                         numbered = numbered,
                     )
-                    is ShelfEntry.Stack -> SeriesListItem(entry, onOpenSeries, arriving)
+                    is ShelfEntry.Stack -> SeriesListItem(
+                        entry, onOpenSeries, arriving,
+                        onMore = onSeriesMore.takeIf { selected == null },
+                    )
                 }
             }
         }

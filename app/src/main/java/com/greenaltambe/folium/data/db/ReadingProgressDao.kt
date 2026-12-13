@@ -14,6 +14,9 @@ interface ReadingProgressDao {
     @Query("SELECT * FROM ReadingProgress")
     fun observeAll(): Flow<List<ReadingProgress>>
 
+    @Query("DELETE FROM ReadingProgress WHERE bookHash = :bookHash")
+    suspend fun delete(bookHash: String)
+
     // insert on first save, update after that
     @Upsert
     suspend fun upsert(progress: ReadingProgress)

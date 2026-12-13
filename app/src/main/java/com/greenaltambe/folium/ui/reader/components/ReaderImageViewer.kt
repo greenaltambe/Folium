@@ -64,11 +64,11 @@ private const val MAX_ZOOM = 6f
 internal fun ReaderImageViewer(
     visible: Boolean,
     url: String?,
-    bookSession: BookSession,
+    bookSession: BookSession?, // only needed for a [url]
     background: Color,
     onDismiss: () -> Unit,
     onShowInBook: (() -> Unit)? = null, // for a picture opened from the list of them
-    file: String? = null, // shown instead of [url]: the cover as the library keeps it
+    file: Any? = null, // shown instead of [url]: a cover, as a path or its bytes
 ) {
     if (visible) BackHandler(onBack = onDismiss)
 
@@ -84,7 +84,7 @@ internal fun ReaderImageViewer(
         val bytes by produceState<ByteArray?>(null, url) {
             value = withContext(Dispatchers.IO) {
                 url?.substringAfter("/book/")
-                    ?.let { BookPathHandler(bookSession).handle(it) }
+                    ?.let { bookSession?.let { session -> BookPathHandler(session).handle(it) } }
                     ?.data?.readBytes()
             }
         }

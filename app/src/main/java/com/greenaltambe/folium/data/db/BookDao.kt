@@ -35,7 +35,8 @@ interface BookDao {
 
     @Query(
         "UPDATE Book SET series = :series, seriesIndex = :index, genres = :genres, " +
-            "language = :language, publisher = :publisher, year = :year WHERE uri = :uri"
+            "language = :language, publisher = :publisher, year = :year, " +
+            "author = COALESCE(:author, author) WHERE uri = :uri"
     )
     suspend fun setDetails(
         uri: String,
@@ -45,6 +46,7 @@ interface BookDao {
         language: String,
         publisher: String,
         year: Int?,
+        author: String?, // null keeps what there is
     )
 
     @Query("DELETE FROM Book WHERE uri IN (:uris)")

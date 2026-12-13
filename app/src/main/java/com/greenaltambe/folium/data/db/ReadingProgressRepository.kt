@@ -6,6 +6,9 @@ interface ReadingProgressRepository {
     fun observeAll(): Flow<List<ReadingProgress>>
     suspend fun getProgress(bookHash: String): ReadingProgress?
 
+    /** Forgets the place, so the book starts over. */
+    suspend fun clear(bookHash: String)
+
     /** A null [fraction] means it is not known just now: the last one known is kept. */
     suspend fun saveProgress(
         bookHash: String,
@@ -26,6 +29,8 @@ class DefaultReadingProgressRepository(
     override fun observeAll(): Flow<List<ReadingProgress>> = dao.observeAll()
 
     override suspend fun getProgress(bookHash: String): ReadingProgress? = dao.get(bookHash)
+
+    override suspend fun clear(bookHash: String) = dao.delete(bookHash)
 
     override suspend fun saveProgress(
         bookHash: String,

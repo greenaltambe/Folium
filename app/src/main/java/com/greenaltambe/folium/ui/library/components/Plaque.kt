@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,26 @@ private val BROWN = Color(0xFF3A2416)
 private val BRASS = Color(0xFFB8955A)
 
 /** Whose shelf this is: a small brass-edged nameplate on the wall above the books. */
+/** A small plate for the edge of a board, saying how many stand above it. */
+@Composable
+internal fun CountPlate(count: Int, modifier: Modifier = Modifier) {
+    val plate = RoundedCornerShape(4.dp)
+    Text(
+        text = "$count books",
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.SemiBold,
+        ),
+        color = CREAM,
+        maxLines = 1,
+        modifier = modifier
+            .background(BROWN, plate)
+            .border(1.dp, BRASS, plate)
+            .padding(horizontal = 6.dp)
+            .clearAndSetSemantics {}, // the series itself says it
+    )
+}
+
 @Composable
 internal fun Plaque(text: String, modifier: Modifier = Modifier) {
     val plate = RoundedCornerShape(6.dp)

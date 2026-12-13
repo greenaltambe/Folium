@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.data.parser.Creator
+import com.greenaltambe.folium.data.parser.OpfMeta
+import com.greenaltambe.folium.data.parser.authorsFrom
+import com.greenaltambe.folium.data.parser.seriesFrom
 import com.greenaltambe.folium.data.db.Book
 import com.greenaltambe.folium.data.db.ReadingProgress
 import org.junit.Assert.assertEquals
@@ -93,5 +97,40 @@ class ShelvingTest {
         assertEquals(listOf("Fantasy", "Unknown"), headings(LibraryGroup.GENRE))
         assertEquals(listOf("2020", "1990"), headings(LibraryGroup.YEAR))
         assertEquals(listOf("Books", "Fantasy"), headings(LibraryGroup.FOLDER))
+    }
+
+    @Test
+    fun oneNameHoweverItIsWritten() {
+        assertEquals(looseName("Lord of Mysteries"), looseName("Lord of the Mysteries"))
+        assertEquals(looseName("Tensura Fan"), looseName("Tensurafan"))
+        assertEquals("Fuse", firstAuthor("Fuse and Mitz Vah"))
+        assertEquals("Cuttlefish That Loves Diving", firstAuthor("Cuttlefish That Loves Diving (爱潜水的乌贼)"))
+        assertEquals(
+            listOf("Natsu Hyuuga", "Frank Herbert"),
+            authorsFrom(
+                listOf(
+                    Creator("Touko Shino", "ill"), Creator("Natsu Hyuuga", "aut"),
+                    Creator("Herbert, Frank", null),
+                )
+            ),
+        )
+        assertEquals(null, seriesFrom(listOf(OpfMeta(name = "calibre:series", content = "The Guardian’s Best 100 Novels in English (2015)"))))
+    }
+
+    @Test
+    fun seriesAreFoundInTitles() {
+        assertEquals("Mushoku Tensei: Jobless Reincarnation" to 10.0, seriesInTitle("Mushoku Tensei: Jobless Reincarnation Vol. 10"))
+        assertEquals("The Apothecary Diaries" to 3.0, seriesInTitle("The Apothecary Diaries: Volume 03 (Light Novel)"))
+        assertEquals("Lord of the Mysteries" to 1.0, seriesInTitle("Lord of the Mysteries - Vol. 1 - Clown"))
+        assertEquals(null, seriesInTitle("Nineteen Eighty-Four"))
+        val books = shelve(
+            listOf(
+                book("Slime, Vol. 1", "Fuse", "h1"), book("Slime, Vol. 2", "Fuse", "h2"),
+                book("Fahrenheit 451", "Bradbury", "h3"),
+            ),
+            emptyList(), emptyList(),
+        )
+        assertEquals(listOf("Slime", "Slime", null), books.map { it.series })
+        assertEquals(listOf(1.0, 2.0, null), books.map { it.seriesIndex })
     }
 }

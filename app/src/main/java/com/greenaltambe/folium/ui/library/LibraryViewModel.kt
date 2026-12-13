@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.data.parser.FileDetails
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -143,6 +144,54 @@ class LibraryViewModel(
         val hash = book.book.contentHash ?: return
         viewModelScope.launch { bookRepository.setStatus(hash, status.name) }
     }
+
+    fun removeSeries(book: ShelvedBook) {
+        val hash = book.book.contentHash ?: return
+        viewModelScope.launch { bookRepository.setSeries(hash, "", null) }
+    }
+
+    fun setNames(book: ShelvedBook, title: String?, author: String?) {
+        val hash = book.book.contentHash ?: return
+        viewModelScope.launch { bookRepository.setNames(hash, title, author) }
+    }
+
+    fun startOver(book: ShelvedBook) {
+        val hash = book.book.contentHash ?: return
+        viewModelScope.launch {
+            progressRepository.clear(hash)
+            bookRepository.setStatus(hash, null)
+        }
+    }
+
+    fun remove(book: ShelvedBook) {
+        val hash = book.book.contentHash ?: return
+        viewModelScope.launch { bookRepository.setHidden(hash, true) }
+    }
+
+    fun setAuthor(books: List<ShelvedBook>, author: String?) {
+        viewModelScope.launch {
+            books.mapNotNull { it.book.contentHash }
+                .forEach { bookRepository.setAuthor(it, author) }
+        }
+    }
+
+    // each keeps its number; another series' name joins the two
+    fun renameSeries(books: List<ShelvedBook>, name: String) {
+        viewModelScope.launch {
+            books.forEach { shelved ->
+                shelved.book.contentHash?.let {
+                    bookRepository.setSeries(it, name, shelved.seriesIndex)
+                }
+            }
+        }
+    }
+
+    /** What the file says of itself, for showing. */
+    suspend fun detailsOf(uri: String): FileDetails =
+        runCatching { parser.parseDetails(uri) }.getOrDefault(FileDetails())
+
+    suspend fun coverOf(uri: String): ByteArray? =
+        runCatching { parser.coverBytes(uri) }.getOrNull()
 
     fun loadLibrary() {
         _uiState = LibraryUiState.Loading

@@ -125,8 +125,14 @@ fun shelve(
 ): List<ShelvedBook> {
     val stateOf = states.associateBy { it.bookHash }
     val progressOf = progress.associateBy { it.bookHash }
-    return books.map { book ->
-        val state = stateOf[book.contentHash]
+    val hidden = states.filter { it.hidden }.map { it.bookHash }.toSet()
+    val shelved = books.filterNot { it.contentHash in hidden }.map { original ->
+        val state = stateOf[original.contentHash]
+        // what was typed by hand wins
+        val book = original.copy(
+            title = state?.title ?: original.title,
+            author = state?.author ?: original.author,
+        )
         val read = progressOf[book.contentHash]
         val status = statusOf(state?.status, read)
         ShelvedBook(
@@ -140,13 +146,61 @@ fun shelve(
             seriesIndex = if (state?.series != null) state.seriesIndex else book.seriesIndex,
         )
     }
+    val removed = states.filter { it.series == "" }.map { it.bookHash }.toSet()
+    return withGuessedSeries(shelved) { it.book.contentHash !in removed }
+}
+
+// "Name, Vol. 3", "Name - Volume 3 - Its Own Title", "Name Book 3", "Name #3"
+private val MARKED_TITLE = Regex(
+    """(?i)^(.+?)[\s,:;\-–—_]*(?:\bvol(?:ume)?\b\.?|\bbook\b|#)\s*(\d{1,3}(?:\.\d+)?)(?:\s*[:\-–—,_].*)?$"""
+)
+
+// "Name 3"
+private val NUMBERED_TITLE = Regex("""^(.*\D)\s+(\d{1,3}(?:\.\d+)?)$""")
+
+/** The series and number a title seems to give, such as "Mushoku Tensei" and 10. */
+fun seriesInTitle(title: String): Pair<String, Double>? {
+    // "(Light Novel)", "[Premium]" and the like come after the number
+    val bare = title.replace(Regex("""\s*[(\[【（][^)\]】）]*[)\]】）]"""), "").trim()
+    val found = MARKED_TITLE.find(bare) ?: NUMBERED_TITLE.find(bare) ?: return null
+    val name = found.groupValues[1].trim().trimEnd(',', ':', ';', '-', '–', '—', '_').trim()
+    return if (name.isEmpty()) null else name to found.groupValues[2].toDouble()
+}
+
+// A title is only a hint, so it is believed when another volume bears it out: two numbers under
+// one name by one author, or a book already in a series of that name
+private fun withGuessedSeries(
+    books: List<ShelvedBook>,
+    mayGuess: (ShelvedBook) -> Boolean,
+): List<ShelvedBook> {
+    fun key(shelved: ShelvedBook, series: String) =
+        looseName(series) to firstAuthor(shelved.book.author)?.let(::looseName)
+
+    val known = books.mapNotNull { shelved -> shelved.series?.let { key(shelved, it) to it } }
+        .toMap()
+    val guesses = books
+        .filter { it.series == null && mayGuess(it) }
+        .mapNotNull { shelved -> seriesInTitle(shelved.book.title)?.let { shelved to it } }
+    val found = guesses.groupBy { (shelved, guess) -> key(shelved, guess.first) }
+        .filter { (key, volumes) ->
+            key in known || volumes.map { it.second.second }.distinct().size > 1
+        }
+    val given = found.flatMap { (key, volumes) ->
+        val name = known[key] ?: usualSpelling(volumes.map { it.second.first })
+        volumes.map { (shelved, guess) -> shelved.book.uri to (name to guess.second) }
+    }.toMap()
+
+    return books.map { shelved ->
+        val (name, number) = given[shelved.book.uri] ?: return@map shelved
+        shelved.copy(series = name, seriesIndex = number)
+    }
 }
 
 // volumes in order, the unnumbered after them
 private val byVolume = compareBy<ShelvedBook, Double?>(nullsLast()) { it.seriesIndex }
     .thenBy(NATURAL) { it.book.title }
 
-private val ShelvedBook.seriesKey get() = series?.trim()?.lowercase()
+private val ShelvedBook.seriesKey get() = series?.let(::looseName)
 
 /**
  * Sets [books], already in the order wanted, out on shelves. With a series [opened] only its
@@ -158,23 +212,26 @@ fun layOut(books: List<ShelvedBook>, group: LibraryGroup, opened: String?): List
         if (entries.isEmpty()) emptyList() else listOf(Section(null, entries))
 
     if (opened != null) {
-        val volumes = books.filter { it.seriesKey == opened.trim().lowercase() }
+        val volumes = books.filter { it.seriesKey == looseName(opened) }
         return section(ones(volumes.sortedWith(byVolume)))
     }
     // a shelf for each name, in the order of the names, those with none last
     fun shelves(name: (ShelvedBook) -> String?) = books
-        .groupBy { name(it)?.trim()?.ifEmpty { null }?.lowercase() }
-        .entries.sortedWith(compareBy(nullsLast(NATURAL)) { it.key })
+        .groupBy { name(it)?.trim()?.ifEmpty { null }?.let(::looseName) }
         .map { (key, theirs) ->
-            Section(if (key == null) "Unknown" else name(theirs.first())!!.trim(), ones(theirs))
+            val heading = if (key == null) null else usualSpelling(theirs.map { name(it)!! })
+            heading to theirs
         }
+        .sortedWith(compareBy(nullsLast(NATURAL)) { it.first })
+        .map { (heading, theirs) -> Section(heading ?: "Unknown", ones(theirs)) }
 
     return when (group) {
         LibraryGroup.NONE -> section(ones(books))
         LibraryGroup.STATUS -> books.groupBy { it.status }.toSortedMap()
             .map { (status, theirs) -> Section(status.label, ones(theirs)) }
         // a book stands in one place, so under the first genre it names
-        LibraryGroup.GENRE -> shelves { it.book.genres?.lineSequence()?.firstOrNull() }
+        LibraryGroup.GENRE -> // "Whaling -- Fiction" is a catalogue's way of saying whaling
+        shelves { it.book.genres?.lineSequence()?.firstOrNull()?.substringBefore("--") }
         LibraryGroup.LANGUAGE -> shelves { languageName(it.book.language) }
         LibraryGroup.PUBLISHER -> shelves { it.book.publisher }
         // the newest first
@@ -187,8 +244,13 @@ fun layOut(books: List<ShelvedBook>, group: LibraryGroup, opened: String?): List
                 compareBy(nullsLast(NATURAL)) { it.key?.let(::folderName) }
             )
             .map { (path, theirs) -> Section(path?.let(::folderName) ?: "Unknown", ones(theirs)) }
-        LibraryGroup.AUTHOR -> books.groupBy { it.book.author.orEmpty() }
-            .map { (author, theirs) -> Section(author.ifBlank { "Unknown" }, ones(theirs)) }
+        LibraryGroup.AUTHOR -> books
+            .groupBy { firstAuthor(it.book.author)?.let(::looseName).orEmpty() }
+            .map { (key, theirs) ->
+                val heading = if (key.isEmpty()) "Unknown"
+                else usualSpelling(theirs.map { firstAuthor(it.book.author)!! })
+                Section(heading, ones(theirs))
+            }
 
         LibraryGroup.SERIES -> {
             val volumes = books.filter { it.series != null }.groupBy { it.seriesKey }
@@ -201,7 +263,7 @@ fun layOut(books: List<ShelvedBook>, group: LibraryGroup, opened: String?): List
                     together.size < 2 -> ShelfEntry.One(shelved)
                     !stood.add(key!!) -> null
                     else -> together.sortedWith(byVolume)
-                        .let { ShelfEntry.Stack(it.first().series!!, it) }
+                        .let { ShelfEntry.Stack(usualSpelling(it.map { book -> book.series!! }), it) }
                 }
             })
         }
@@ -297,13 +359,13 @@ fun suggest(books: List<ShelvedBook>, query: String, most: Int = 6): List<Sugges
 
     fun named(of: (ShelvedBook) -> String?) = books
         .filter { !of(it).isNullOrBlank() }
-        .groupBy { of(it)!!.trim().lowercase() }
-        .values.map { of(it.first())!!.trim() to it.size }
+        .groupBy { looseName(of(it)!!) }
+        .values.map { theirs -> usualSpelling(theirs.map { of(it)!! }) to theirs.size }
         .matching { it.first }
         .take(2)
 
     val series = named { it.series }.map { Suggestion.OfSeries(it.first, it.second) }
-    val authors = named { it.book.author }.map { Suggestion.OfAuthor(it.first, it.second) }
+    val authors = named { firstAuthor(it.book.author) }.map { Suggestion.OfAuthor(it.first, it.second) }
     // a book may be found by its title and author together, the title counting for more
     val titles = books
         .mapNotNull { shelved ->

@@ -4,6 +4,23 @@ import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
+// 9 -> 10: what the reader can say of a book besides its status and series
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `BookState` ADD COLUMN `title` TEXT")
+        connection.execSQL("ALTER TABLE `BookState` ADD COLUMN `author` TEXT")
+        connection.execSQL("ALTER TABLE `BookState` ADD COLUMN `hidden` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+// 8 -> 9: nothing new to keep, but authors, series and genres are read better: forgetting the
+// genres has every book read again
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("UPDATE `Book` SET `genres` = NULL")
+    }
+}
+
 // 7 -> 8: more of what the file says of itself
 val MIGRATION_7_8 = object : Migration(7, 8) {
     override suspend fun migrate(connection: SQLiteConnection) {
