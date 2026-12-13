@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.background
+import com.greenaltambe.folium.ui.reader.components.BookTextLoader
+import com.greenaltambe.folium.ui.reader.components.rememberPageColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,9 +62,8 @@ fun ReaderScreen(
 
     when (val state = viewModel.uiState) {
         is ReaderScreenUiState.Loading -> {
-            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
+            val (paper, ink) = rememberPageColors()
+            BookTextLoader(ink, modifier.background(paper))
         }
 
         is ReaderScreenUiState.Error -> {

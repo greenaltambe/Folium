@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greenaltambe.folium.ui.library.components.LibraryTopBar
 import com.greenaltambe.folium.ui.library.components.LibraryList
 import com.greenaltambe.folium.ui.library.components.LibraryShelf
+import com.greenaltambe.folium.ui.library.components.LocalBookOpening
 
 @Composable
 fun LibraryScreen(
@@ -20,6 +21,8 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory)
 ) {
     val uiState = viewModel.uiState
+
+    val opening = LocalBookOpening.current
 
     Scaffold(
         modifier = modifier, topBar = {
@@ -39,8 +42,14 @@ fun LibraryScreen(
                 )
 
                 is LibraryUiState.Success -> when (viewModel.asList) {
-                    true -> LibraryList(items = uiState.library, onBookClick = onBookClick)
-                    false -> LibraryShelf(items = uiState.library, onBookClick = onBookClick)
+                    true -> LibraryList(
+                        items = uiState.library,
+                        onBookClick = {
+                            opening.forget()
+                            onBookClick(it)
+                        },
+                    )
+                    false -> LibraryShelf(items = uiState.library, onTake = opening::take)
                     null -> Unit // a frame or two, while the choice is read
                 }
             }

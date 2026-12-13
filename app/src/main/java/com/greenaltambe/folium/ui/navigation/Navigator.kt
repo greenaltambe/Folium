@@ -8,12 +8,17 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import com.greenaltambe.folium.ui.library.components.LocalBookOpening
 import com.greenaltambe.folium.ui.library.LibraryScreen
 import com.greenaltambe.folium.ui.library.LibrarySettingsScreen
 import com.greenaltambe.folium.ui.reader.ReaderScreen
@@ -24,6 +29,7 @@ import com.greenaltambe.folium.ui.reader.ReaderScreen
 */
 @Composable
 fun Navigator(navController: NavHostController) {
+    val opening = LocalBookOpening.current
     val glide = tween<IntOffset>(ARRIVE, easing = Glide)
     val glideFade = tween<Float>(ARRIVE, easing = Glide)
 
@@ -59,7 +65,19 @@ fun Navigator(navController: NavHostController) {
             ) + fadeOut(tween(ARRIVE))
         },
     ) {
-        composable<FoliumAppScreen.Library> {
+        composable<FoliumAppScreen.Library>(
+            // a book opening has already filled the screen: the shelf stays put as the reader
+            // fades in over it
+            exitTransition = {
+                if (targetState.destination.hasRoute<FoliumAppScreen.Reader>()) {
+                    ExitTransition.KeepUntilTransitionsFinished
+                } else null
+            },
+            // the book going back to the shelf is all the movement there is
+            popEnterTransition = {
+                if (opening.from != null) EnterTransition.None else null
+            },
+        ) {
             LibraryScreen(
                 onBookClick = {
                     bookId ->
@@ -74,9 +92,17 @@ fun Navigator(navController: NavHostController) {
             )
         }
 
-        composable<FoliumAppScreen.Reader> {
+        composable<FoliumAppScreen.Reader>(
+            enterTransition = { fadeIn(tween(240)) },
+            popExitTransition = {
+                // not faded at all, only held: the page comes over it, and it must not be gone
+                // before then or the shelf shows through for a moment
+                if (opening.from != null) fadeOut(tween(260), targetAlpha = 0.99f) else null
+            },
+        ) {
             backStackEntry ->
             val readerRoute = backStackEntry.toRoute<FoliumAppScreen.Reader>() // Obtain the current route
+            DisposableEffect(Unit) { onDispose { opening.readerLeft() } }
             ReaderScreen(readerRoute.bookId, modifier = Modifier.fillMaxSize(),)
         }
 

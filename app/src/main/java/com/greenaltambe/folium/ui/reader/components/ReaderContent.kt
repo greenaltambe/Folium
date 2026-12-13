@@ -1,6 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
-import androidx.compose.material3.CircularProgressIndicator
+import com.greenaltambe.folium.ui.library.components.LocalBookOpening
 import androidx.compose.animation.AnimatedContent
 import com.greenaltambe.folium.ui.theme.fadeThrough
 import com.greenaltambe.folium.ui.theme.barExit
@@ -189,6 +189,7 @@ fun ReaderContent(
     var showSend by remember { mutableStateOf(false) } // the text is kept while it closes
     var showInfo by remember { mutableStateOf(false) } // about the book
     var pageShown by remember(bookSession) { mutableStateOf(false) } // the first page is up
+    val bookOpening = LocalBookOpening.current // a cover may be waiting to open onto it
     fun send(text: String) {
         sentText = text
         showSend = true
@@ -671,8 +672,12 @@ fun ReaderContent(
                             }
                     )
 
-                    // the book's loading spinner stays until there is a page to see
-                    if (!pageShown) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    // a page being written stays until there is a page to see
+                    if (!pageShown) {
+                        BookTextLoader(
+                            shownPreferences.textColor?.let { Color(it) } ?: Color.Black
+                        )
+                    }
 
                     key(bookSession) {
                         EpubWebView(
@@ -686,7 +691,10 @@ fun ReaderContent(
                             onHighlightTapped = ::openHighlight,
                             defineOnLongPress = defineOnLongPress,
                             brightnessSwipe = reading.brightnessSwipe,
-                            onShown = { pageShown = true },
+                            onShown = {
+                                pageShown = true
+                                bookOpening.pageShown()
+                            },
                             mayPeek = !showToc && !showSaved && !showSearch && !showSettings &&
                                     !showMore && !showFootnote && !showHighlight && !showImage &&
                                     !showDictionary && !showSend && !showInfo && !showChrome &&

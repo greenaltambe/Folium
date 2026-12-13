@@ -1,6 +1,22 @@
 package com.greenaltambe.folium.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.compose.ui.Modifier
+import com.greenaltambe.folium.ui.library.components.BookOpening
+import com.greenaltambe.folium.ui.library.components.BookOpeningState
+import com.greenaltambe.folium.ui.library.components.LocalBookOpening
+import com.greenaltambe.folium.ui.navigation.FoliumAppScreen
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.greenaltambe.folium.ui.navigation.Navigator
@@ -11,5 +27,20 @@ import com.greenaltambe.folium.ui.navigation.Navigator
  */
 @Composable
 fun FoliumApp(navController: NavHostController = rememberNavController()) {
-    Navigator(navController)
+    val opening = remember { BookOpeningState() }
+    CompositionLocalProvider(LocalBookOpening provides opening) {
+        // however the reader is left, its book goes back on the shelf
+        val entry by navController.currentBackStackEntryAsState()
+        val reading = entry?.destination?.hasRoute<FoliumAppScreen.Reader>() == true
+        var wasReading by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(entry) {
+            if (entry == null) return@LaunchedEffect
+            if (wasReading && !reading) opening.close()
+            wasReading = reading
+        }
+        Box(Modifier.fillMaxSize()) {
+            Navigator(navController)
+            BookOpening(opening) { navController.navigate(FoliumAppScreen.Reader(bookId = it)) }
+        }
+    }
 }

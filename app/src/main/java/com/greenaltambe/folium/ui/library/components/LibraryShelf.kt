@@ -55,7 +55,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.delay
 import android.graphics.BitmapShader
 import android.graphics.Matrix
 import android.graphics.Shader
@@ -66,6 +65,10 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
 import com.greenaltambe.folium.R
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.toSize
 import coil3.compose.AsyncImage
 import com.greenaltambe.folium.data.db.Book
 
@@ -79,7 +82,7 @@ private val STAND = 13.dp // how far forward of the back wall the books stand
 private val LIP = 13.dp // the front edge of a board
 private val WALL = 15.dp // how much of the bookcase's side walls is seen
 private const val TURN = 10f // degrees a held book turns
-private const val OPENING = 24f // degrees the cover of a held book opens
+internal const val OPENING = 24f // degrees the cover of a held book opens
 
 /**
  * The timber of the bookcase, which is not all one wood: the wall behind shows its grain running
@@ -121,9 +124,12 @@ private fun rememberWood(dark: Boolean): Wood {
     }
 }
 
+/** A book taken off the shelf to be opened: where it stood, and how far it was already open. */
+data class TakenBook(val book: Book, val bounds: Rect, val stage: Float)
+
 /** The library as a bookcase: books standing in rows, each row on its own board. */
 @Composable
-fun LibraryShelf(items: List<Book>, onBookClick: (String) -> Unit, modifier: Modifier = Modifier) {
+fun LibraryShelf(items: List<Book>, onTake: (TakenBook) -> Unit, modifier: Modifier = Modifier) {
     val wood = rememberWood(dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
     BoxWithConstraints(modifier.fillMaxSize().background(wood.back)) {
@@ -149,7 +155,7 @@ fun LibraryShelf(items: List<Book>, onBookClick: (String) -> Unit, modifier: Mod
                             top = HEADROOM, bottom = LIP + DEPTH - STAND,
                         ),
                 ) {
-                    books.forEach { ShelfBook(it, onBookClick, Modifier.weight(1f)) }
+                    books.forEach { ShelfBook(it, onTake, Modifier.weight(1f)) }
                     // a part-filled shelf keeps its books the same size
                     repeat(across - books.size) {
                         Spacer(Modifier.weight(1f).aspectRatio(2f / 3f))
@@ -241,40 +247,31 @@ private fun DrawScope.shelf(wood: Wood, index: Int) {
 }
 
 // a longer book is a little thicker, going by the size of its file
-private fun thickness(bytes: Long): Dp =
+internal fun thickness(bytes: Long): Dp =
     (3f + (log10(bytes.coerceAtLeast(1).toFloat()) - 5f).coerceIn(0f, 2f)).dp
 
-// A book facing out, with its spine just showing on the left. Held or tapped, it is drawn out
-// from the shelf, turning a little to the left as its cover opens
+// A book facing out, with its spine just showing on the left. Held, it is drawn out from the
+// shelf, turning a little to the left as its cover opens; tapped, it is taken down to be read
 @Composable
-private fun ShelfBook(book: Book, onClick: (String) -> Unit, modifier: Modifier = Modifier) {
-    var unreadable by remember(book.coverPath) { mutableStateOf(false) }
+private fun ShelfBook(book: Book, onTake: (TakenBook) -> Unit, modifier: Modifier = Modifier) {
     val press = remember { MutableInteractionSource() }
     val held by press.collectIsPressedAsState()
     // 0 at rest, 1 drawn out, turned and open: all of it moves together
     val stage = remember { Animatable(0f) }
-    var chosen by remember { mutableStateOf(false) } // tapped: it opens before the book does
-    LaunchedEffect(held, chosen) {
-        if (held || chosen) {
-            stage.animateTo(1f, tween(280))
-            if (chosen) {
-                onClick(book.uri)
-                delay(500) // the reader is in front by now
-                chosen = false
-            }
-        } else {
-            stage.animateTo(0f, tween(240))
-        }
-    }
+    LaunchedEffect(held) { stage.animateTo(if (held) 1f else 0f, tween(if (held) 280 else 240)) }
     val out = stage.value
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    val opening = LocalBookOpening.current
     val deep = thickness(book.sizeBytes)
-    val shape = RoundedCornerShape(topStart = 1.dp, bottomStart = 1.dp, topEnd = 3.dp, bottomEnd = 3.dp)
-    val cloth = MaterialTheme.colorScheme.secondaryContainer
 
     Box(
         modifier = modifier
             .aspectRatio(2f / 3f)
+            // before the book is moved; the whole of it, though part may be off the screen
+            .onGloballyPositioned { bounds = Rect(it.positionInRoot(), it.size.toSize()) }
             .graphicsLayer {
+                // gone from the shelf while it is being opened
+                alpha = if (opening.lifted == book.uri) 0f else 1f
                 translationY = -6.dp.toPx() * out
                 scaleX = 1f + 0.04f * out
                 scaleY = 1f + 0.04f * out
@@ -285,12 +282,12 @@ private fun ShelfBook(book: Book, onClick: (String) -> Unit, modifier: Modifier 
             // the whole book answers the finger, not the cover, which moves away from it
             .clickable(
                 interactionSource = press, indication = null, onClickLabel = "Open"
-            ) { chosen = true }
+            ) { onTake(TakenBook(book, bounds, stage.value)) }
             .semantics {
                 contentDescription = listOfNotNull(book.title, book.author).joinToString(", by ")
             },
     ) {
-        Spine(book.coverPath.takeUnless { unreadable }, cloth, deep)
+        Spine(book, Modifier.width(deep).fillMaxHeight())
         // the first page, under the cover
         Box(
             Modifier
@@ -300,16 +297,17 @@ private fun ShelfBook(book: Book, onClick: (String) -> Unit, modifier: Modifier 
                     translationX = deep.toPx()
                     alpha = if (out > 0f) 1f else 0f
                 }
-                .clip(shape)
-                .background(Color(0xFFEFE8D8))
+                .clip(coverShape)
+                .background(PAPER)
                 .background(
                     Brush.horizontalGradient(
                         0f to Color.Black.copy(alpha = 0.35f), 0.35f to Color.Transparent,
                     )
                 )
         )
-        Box(
-            modifier = Modifier
+        Cover(
+            book,
+            Modifier
                 .padding(end = deep)
                 .fillMaxSize()
                 .graphicsLayer {
@@ -317,49 +315,63 @@ private fun ShelfBook(book: Book, onClick: (String) -> Unit, modifier: Modifier 
                     translationX = deep.toPx()
                     rotationY = -OPENING * out // the far side comes forward
                     cameraDistance = 14f * density
-                }
-                .clip(shape)
-                .background(cloth)
-                .drawWithContent {
-                    drawContent()
-                    finish()
-                }
-        ) {
-            if (book.coverPath == null || unreadable) {
-                Column(
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxSize().padding(8.dp),
-                ) {
+                },
+        )
+    }
+}
+
+internal val PAPER = Color(0xFFEFE8D8)
+internal val coverShape =
+    RoundedCornerShape(topStart = 1.dp, bottomStart = 1.dp, topEnd = 3.dp, bottomEnd = 3.dp)
+
+/** The front of a book: its picture, or its name where it has none. */
+@Composable
+internal fun Cover(book: Book, modifier: Modifier = Modifier) {
+    var unreadable by remember(book.coverPath) { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier
+            .clip(coverShape)
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .drawWithContent {
+                drawContent()
+                finish()
+            }
+    ) {
+        if (book.coverPath == null || unreadable) {
+            Column(
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxSize().padding(8.dp),
+            ) {
+                Text(
+                    text = book.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    textAlign = TextAlign.Center,
+                    maxLines = 5,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                book.author?.let {
                     Text(
-                        text = book.title,
-                        style = MaterialTheme.typography.titleSmall,
+                        text = it,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         textAlign = TextAlign.Center,
-                        maxLines = 5,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp),
                     )
-                    book.author?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
                 }
-            } else {
-                AsyncImage(
-                    model = book.coverPath,
-                    contentDescription = null, // the box says which book it is
-                    contentScale = ContentScale.Crop,
-                    onError = { unreadable = true },
-                    modifier = Modifier.fillMaxSize(),
-                )
             }
+        } else {
+            AsyncImage(
+                model = book.coverPath,
+                contentDescription = null, // the book says which it is
+                contentScale = ContentScale.Crop,
+                onError = { unreadable = true },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
@@ -392,7 +404,7 @@ private fun DrawScope.shade() {
 // The side of the book, narrowing as it goes back. It takes its colours from the cover's own
 // left edge, in shade
 @Composable
-private fun Spine(coverPath: String?, cloth: Color, width: Dp) {
+internal fun Spine(book: Book, modifier: Modifier = Modifier) {
     val shape = GenericShape { size, _ ->
         val drop = size.width * 0.45f // how much shorter the far edge is, at each end
         moveTo(0f, drop)
@@ -402,15 +414,13 @@ private fun Spine(coverPath: String?, cloth: Color, width: Dp) {
         close()
     }
     Box(
-        Modifier
-            .width(width)
-            .fillMaxHeight()
+        modifier
             .clip(shape)
-            .background(cloth)
+            .background(MaterialTheme.colorScheme.secondaryContainer)
     ) {
-        if (coverPath != null) {
+        if (book.coverPath != null) {
             AsyncImage(
-                model = coverPath,
+                model = book.coverPath,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.CenterStart,
