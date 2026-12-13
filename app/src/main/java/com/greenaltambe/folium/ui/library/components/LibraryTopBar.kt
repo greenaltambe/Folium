@@ -83,12 +83,13 @@ fun LibraryTopBar(
     onSetSeries: () -> Unit,
     onSelectAll: () -> Unit,
     onPickedOptions: () -> Unit, // what else can be done with them
+    onSeriesOptions: (() -> Unit)?, // the open series' menu; null when it is not a series
     modifier: Modifier = Modifier,
 ) {
     // the islands change hands one by one: the old fold away, then the new come up
     AnimatedContent(
-        targetState = picked to series.takeIf { query == null },
-        contentKey = { (picking, shelf) -> if (picking != null) 1 else if (shelf != null) 2 else 0 },
+        targetState = Triple(picked, series.takeIf { query == null }, onSeriesOptions != null),
+        contentKey = { (picking, shelf, _) -> if (picking != null) 1 else if (shelf != null) 2 else 0 },
         transitionSpec = {
             EnterTransition.None togetherWith ExitTransition.KeepUntilTransitionsFinished using
                     SizeTransform(clip = false) // the islands' shadows stay whole
@@ -97,7 +98,7 @@ fun LibraryTopBar(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding(),
-    ) { (picking, shelf) ->
+    ) { (picking, shelf, configurable) ->
         // each from its own end of the bar, growing without a bounce
         fun comes(end: Float) = Modifier.animateEnterExit(
             enter = scaleIn(tween(280, ARRIVES), 0.5f, TransformOrigin(end, 0.5f)) +
@@ -129,8 +130,16 @@ fun LibraryTopBar(
                         }
                     }
                 }
-                shelf != null -> TitleIsland(shelf, modifier = left) {
-                    BouncyToolbarButton(Ph.ArrowLeft, "Back", onCloseSeries, compact = true)
+                shelf != null -> {
+                    TitleIsland(shelf, modifier = left) {
+                        BouncyToolbarButton(Ph.ArrowLeft, "Back", onCloseSeries, compact = true)
+                    }
+                    if (configurable) Island(right) {
+                        BouncyToolbarButton(
+                            Ph.SlidersHorizontal, "Series options",
+                            { onSeriesOptions?.invoke() }, compact = true,
+                        )
+                    }
                 }
                 else -> LibraryIslands(
                     count, query, onQueryChange, onSearchFocus, onOptions,

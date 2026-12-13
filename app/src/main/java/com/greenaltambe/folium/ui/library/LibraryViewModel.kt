@@ -60,8 +60,8 @@ class LibraryViewModel(
         }
     }
 
-    /** Whether the books are listed; null until the saved choice has been read. */
-    var asList by mutableStateOf<Boolean?>(null)
+    /** Whether the books are in a grid; null until the saved choice has been read. */
+    var asGrid by mutableStateOf<Boolean?>(null)
         private set
 
     var sort by mutableStateOf(LibrarySort.RECENT)
@@ -84,6 +84,9 @@ class LibraryViewModel(
     var group by mutableStateOf(LibraryGroup.NONE)
         private set
 
+    /** The group whose books are all being seen, in the grid. */
+    var openGroup by mutableStateOf<String?>(null)
+
     /** The series whose own shelf is open. */
     var openSeries by mutableStateOf<String?>(null)
 
@@ -96,7 +99,7 @@ class LibraryViewModel(
                 group = LibraryGroup.entries.find { it.name == saved } ?: LibraryGroup.NONE
             }
         }
-        viewModelScope.launch { preferences.libraryAsListFlow.collect { asList = it } }
+        viewModelScope.launch { preferences.libraryGridFlow.collect { asGrid = it } }
         viewModelScope.launch {
             preferences.statusPillsFlow.collect { statusPills = it }
         }
@@ -114,10 +117,6 @@ class LibraryViewModel(
         readOlderBooks()
     }
 
-    fun showAsList(list: Boolean) {
-        viewModelScope.launch { preferences.setLibraryAsList(list) }
-    }
-
     fun reverse(reversed: Boolean) {
         viewModelScope.launch { preferences.setLibraryReversed(reversed) }
     }
@@ -128,6 +127,7 @@ class LibraryViewModel(
 
     fun groupBy(group: LibraryGroup) {
         openSeries = null
+        openGroup = null
         viewModelScope.launch { preferences.setLibraryGroup(group.name) }
     }
 

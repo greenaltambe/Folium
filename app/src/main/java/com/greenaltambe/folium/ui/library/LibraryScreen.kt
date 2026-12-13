@@ -50,7 +50,7 @@ import com.greenaltambe.folium.ui.library.components.LibraryTopBar
 import com.greenaltambe.folium.ui.library.components.NoBooks
 import com.greenaltambe.folium.ui.library.components.ArrangeSheet
 import com.greenaltambe.folium.ui.library.components.SeriesSheet
-import com.greenaltambe.folium.ui.library.components.LibraryList
+import com.greenaltambe.folium.ui.library.components.LibraryGrid
 import com.greenaltambe.folium.ui.library.components.LibraryShelf
 import com.greenaltambe.folium.ui.library.components.LocalBookOpening
 import com.greenaltambe.folium.ui.library.components.arriving
@@ -78,16 +78,29 @@ fun LibraryScreen(
     val group = viewModel.group.takeUnless { viewModel.statusPills && it == LibraryGroup.STATUS }
         ?: LibraryGroup.NONE
     // on a series' own shelf everything, the pills' counts too, is about that series
-    val here = viewModel.openSeries?.let { name ->
+    val inSeries = viewModel.openSeries?.let { name ->
         found.filter { it.series?.let(::looseName) == looseName(name) }
     } ?: found
+    // and so with one group of the grid, opened to see all of it
+    val openGroup = viewModel.openGroup.takeIf { viewModel.asGrid == true }
+    val here = openGroup?.let { name ->
+        // those in no series are not a group the shelves know of
+        if (group == LibraryGroup.SERIES) {
+            inSeries.filter { it.series == null }
+        } else {
+            layOut(inSeries, group, null).firstOrNull { it.heading == name }
+                ?.entries?.flatMap { it.books }.orEmpty()
+        }
+    } ?: inSeries
     val chosenBooks = only?.let { kind -> here.filter { it.status == kind } } ?: here
-    val sections = layOut(chosenBooks, group, viewModel.openSeries)
+    val sections = layOut(
+        chosenBooks, if (openGroup != null) LibraryGroup.NONE else group, viewModel.openSeries,
+    )
     // a new choice or order comes in softly; typing a search answers at once
     val moving = rearranging(
         listOf(
             only, viewModel.sort, viewModel.reversed, group,
-            viewModel.openSeries,
+            viewModel.openSeries, openGroup,
         ), sections,
     )
     val shown = moving.items
@@ -111,19 +124,20 @@ fun LibraryScreen(
     }
 
     // the last to be composed answers first: picking, then search, then the series
+    BackHandler(enabled = openGroup != null) { viewModel.openGroup = null }
     BackHandler(enabled = viewModel.openSeries != null) { viewModel.openSeries = null }
     BackHandler(enabled = viewModel.query != null) { viewModel.query = null }
     BackHandler(enabled = selected != null) { viewModel.selected = null }
 
-    // the pills are not for a search. They stay while
+    // the pills stay through a search, narrowing what it found, and while
     // picking, to narrow down what "Select all" takes
-    val pills = viewModel.statusPills && library.isNotEmpty() && viewModel.query == null
+    val pills = viewModel.statusPills && library.isNotEmpty()
     // out of the way while going down the shelves, back on the way up. Not from under a finger
     // that is exploring the screen, though
     val context = LocalContext.current
     var scrolledAway by remember { mutableStateOf(false) }
     // a shelf just opened, or left, starts with its pills in sight
-    LaunchedEffect(viewModel.openSeries) { scrolledAway = false }
+    LaunchedEffect(viewModel.openSeries, openGroup, viewModel.query == null) { scrolledAway = false }
     val scrolls = remember {
         val spoken = context.getSystemService(AccessibilityManager::class.java)
         object : NestedScrollConnection {
@@ -156,8 +170,11 @@ fun LibraryScreen(
                     },
                     onSearchFocus = { typing = it },
                     onOptions = { sorting = true },
-                    series = viewModel.openSeries,
-                    onCloseSeries = { viewModel.openSeries = null },
+                    series = viewModel.openSeries ?: openGroup,
+                    onCloseSeries = {
+                        if (viewModel.openSeries != null) viewModel.openSeries = null
+                        else viewModel.openGroup = null
+                    },
                     picked = selected?.size,
                     onStopPicking = { viewModel.selected = null },
                     onSetSeries = { editing = selected },
@@ -172,6 +189,7 @@ fun LibraryScreen(
                                 }.map { it.book.uri }).distinct().ifEmpty { null }
                     },
                     onPickedOptions = { acting = true },
+                    onSeriesOptions = viewModel.openSeries?.let { name -> { seriesMenu = name } },
                 )
             }
         }) { paddingValues ->
@@ -187,9 +205,12 @@ fun LibraryScreen(
                 )
 
                 is LibraryUiState.Success -> {
-                    when (viewModel.asList) {
-                        true -> LibraryList(
+                    when (viewModel.asGrid) {
+                        true -> LibraryGrid(
                             sections = shown,
+                            bySeries = group == LibraryGroup.SERIES && openGroup == null &&
+                                    viewModel.openSeries == null,
+                            onOpenGroup = { viewModel.openGroup = it },
                             top = over,
                             bottom = under,
                             onBookClick = {
@@ -204,6 +225,7 @@ fun LibraryScreen(
                             onSeriesMore = { seriesMenu = it },
                             selected = selected,
                             numbered = viewModel.openSeries != null,
+                            counted = viewModel.countPlates,
                             booksShown = moving.shown,
                         )
                         false -> LibraryShelf(
@@ -269,7 +291,8 @@ fun LibraryScreen(
                 enter = expandVertically(tween(280), expandFrom = Alignment.Top) + fadeIn(tween(280)),
                 exit = shrinkVertically(tween(240), shrinkTowards = Alignment.Top) + fadeOut(tween(200)),
                 modifier = Modifier
-                    .padding(top = over, bottom = under)
+                    // from under the field, over the pills
+                    .padding(top = bar, bottom = under)
                     .imePadding(),
             ) { SearchSuggestions(
                 offered,
@@ -297,8 +320,6 @@ fun LibraryScreen(
 
     ArrangeSheet(
         visible = sorting,
-        asList = viewModel.asList == true,
-        onShowAsList = viewModel::showAsList,
         group = group,
         statusGroup = !viewModel.statusPills,
         onGroup = viewModel::groupBy,
@@ -330,6 +351,7 @@ fun LibraryScreen(
     BulkSheet(
         visible = seriesMenu != null,
         series = seriesMenu,
+        inside = viewModel.openSeries != null,
         books = seriesMenu?.let { name ->
             library.filter { it.series?.let(::looseName) == looseName(name) }
                 .sortedBy { it.seriesIndex ?: Double.MAX_VALUE }
@@ -340,16 +362,26 @@ fun LibraryScreen(
                 seriesMenu = null
                 next = books.map { it.book.uri }
             },
-            removeSeries = { books -> books.forEach(viewModel::removeSeries) },
+            removeSeries = { books ->
+                books.forEach(viewModel::removeSeries)
+                viewModel.openSeries = null // there is no series to be in any more
+            },
             setAuthor = viewModel::setAuthor,
             startOver = { books -> books.forEach(viewModel::startOver) },
-            remove = { books -> books.forEach(viewModel::remove) },
+            remove = { books ->
+                books.forEach(viewModel::remove)
+                viewModel.openSeries = null
+            },
             open = { viewModel.openSeries = it },
             read = {
                 opening.forget()
                 onBookClick(it)
             },
-            rename = viewModel::renameSeries,
+            rename = { books, name ->
+                viewModel.renameSeries(books, name)
+                // its own page goes with it
+                if (viewModel.openSeries != null) viewModel.openSeries = name
+            },
             pick = { books -> viewModel.selected = books.map { it.book.uri } },
         ),
         onDismiss = { seriesMenu = null },

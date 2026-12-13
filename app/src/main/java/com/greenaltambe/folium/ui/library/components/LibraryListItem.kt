@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.greenaltambe.folium.ui.library.ReadStatus
-import com.greenaltambe.folium.ui.library.ShelfEntry
 import com.greenaltambe.folium.ui.library.ShelvedBook
 
 private val CARD = RoundedCornerShape(24.dp) // as the reader's cards of rows
@@ -100,48 +99,6 @@ fun LibraryListItem(
                 icon = Ph.DotsThreeVerticalBold,
                 contentDescription = "Options for ${book.title}",
                 onClick = { onMore(book.uri) },
-            )
-        }
-    }
-}
-
-/** A series in the list, opening onto its volumes. */
-@Composable
-fun SeriesListItem(
-    stack: ShelfEntry.Stack,
-    onOpen: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    onMore: ((String) -> Unit)? = null,
-) {
-    Surface(
-        onClick = { onOpen(stack.name) },
-        shape = CARD,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.padding(12.dp),
-        ) {
-            Cover(stack.lead.book, Modifier.size(width = 56.dp, height = 84.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = stack.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = "${stack.books.size} books",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (onMore != null) BouncyToolbarButton(
-                icon = Ph.DotsThreeVerticalBold,
-                contentDescription = "Options for ${stack.name}",
-                onClick = { onMore(stack.name) },
             )
         }
     }

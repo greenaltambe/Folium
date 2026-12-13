@@ -168,8 +168,6 @@ private val LibraryGroup.icon
 @Composable
 internal fun ArrangeSheet(
     visible: Boolean,
-    asList: Boolean,
-    onShowAsList: (Boolean) -> Unit,
     group: LibraryGroup,
     statusGroup: Boolean, // whether grouping by status is offered
     onGroup: (LibraryGroup) -> Unit,
@@ -182,7 +180,7 @@ internal fun ArrangeSheet(
     ReaderSheet(
         visible = visible,
         onDismiss = onDismiss,
-        heightFraction = 0.6f,
+        heightFraction = 0.5f,
         header = { SheetTitle("View options") },
     ) {
         Column(
@@ -191,16 +189,6 @@ internal fun ArrangeSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
         ) {
-            RowGroup("Layout") {
-                Box(Modifier.cardInset()) {
-                    SlidingTabs(
-                        titles = listOf("Shelf", "List"),
-                        selected = if (asList) 1 else 0,
-                        onSelected = { onShowAsList(it == 1) },
-                        icons = listOf(Ph.SquaresFour, Ph.Rows),
-                    )
-                }
-            }
             // each a line saying what is chosen, which opens the choices
             RowGroup("Order") {
                 MenuRow(

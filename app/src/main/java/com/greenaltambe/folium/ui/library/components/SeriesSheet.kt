@@ -257,7 +257,7 @@ internal fun SeriesSheet(
 
 // plain inside its card, which gives it its shape
 @Composable
-private fun Field(
+internal fun Field(
     value: String,
     onChange: (String) -> Unit,
     hint: String,
@@ -265,11 +265,13 @@ private fun Field(
     modifier: Modifier = Modifier,
     keyboard: KeyboardOptions = KeyboardOptions.Default,
     align: TextAlign = TextAlign.Start,
+    lines: Int = 1, // more for what may be long
 ) {
     TextField(
         value = value,
         onValueChange = onChange,
-        singleLine = true,
+        singleLine = lines == 1,
+        maxLines = lines,
         placeholder = { Text(hint, textAlign = align, modifier = Modifier.fillMaxWidth()) },
         textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = align),
         keyboardOptions = keyboard,

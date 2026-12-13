@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
+import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.ui.reader.components.BouncyChip
 import com.greenaltambe.folium.data.preferences.ShelfStyle
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +35,7 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
     val pills by remember(preferences) { preferences.statusPillsFlow }.collectAsState(true)
     val counts by remember(preferences) { preferences.countPlatesFlow }.collectAsState(true)
     val names by remember(preferences) { preferences.groupPlatesFlow }.collectAsState(true)
+    val grid by remember(preferences) { preferences.libraryGridFlow }.collectAsState(false)
     val scope = rememberCoroutineScope()
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -51,24 +53,40 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
             )
         }
         Text(
-            text = "Shelf background",
+            text = "Library layout",
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
         )
-        // chips that wrap, so large text never squeezes the names
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(horizontal = 16.dp),
-        ) {
-            ShelfStyle.entries.forEach { style ->
-                BouncyChip(
-                    onClick = { scope.launch { preferences.setShelfStyle(style) } },
-                    selected = style == shelf,
-                    modifier = Modifier.semantics { selected = style == shelf },
-                ) {
-                    Text(style.label)
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            SlidingTabs(
+                titles = listOf("Shelf", "Grid"),
+                selected = if (grid) 1 else 0,
+                onSelected = { scope.launch { preferences.setLibraryGrid(it == 1) } },
+                icons = listOf(Ph.Books, Ph.SquaresFour),
+            )
+        }
+        if (!grid) {
+            Text(
+                text = "Shelf background",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+            )
+            // chips that wrap, so large text never squeezes the names
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp),
+            ) {
+                ShelfStyle.entries.forEach { style ->
+                    BouncyChip(
+                        onClick = { scope.launch { preferences.setShelfStyle(style) } },
+                        selected = style == shelf,
+                        modifier = Modifier.semantics { selected = style == shelf },
+                    ) {
+                        Text(style.label)
+                    }
                 }
             }
         }
@@ -98,18 +116,20 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
                 onSelected = { scope.launch { preferences.setCountPlates(it == 0) } },
             )
         }
-        Text(
-            text = "Group names on shelves",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
-        )
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            SlidingTabs(
-                titles = listOf("Show", "Hide"),
-                selected = if (names) 0 else 1,
-                onSelected = { scope.launch { preferences.setGroupPlates(it == 0) } },
+        if (!grid) {
+            Text(
+                text = "Group names on shelves",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
             )
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                SlidingTabs(
+                    titles = listOf("Show", "Hide"),
+                    selected = if (names) 0 else 1,
+                    onSelected = { scope.launch { preferences.setGroupPlates(it == 0) } },
+                )
+            }
         }
     }
 }

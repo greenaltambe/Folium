@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.height
 import com.greenaltambe.folium.data.preferences.ShelfStyle
@@ -594,12 +595,17 @@ internal val coverShape =
 
 /** The front of a book: its picture, or its name where it has none. */
 @Composable
-internal fun Cover(book: Book, modifier: Modifier = Modifier, mark: Float? = null) {
+internal fun Cover(
+    book: Book,
+    modifier: Modifier = Modifier,
+    mark: Float? = null,
+    shape: Shape = coverShape,
+) {
     var unreadable by remember(book.coverPath) { mutableStateOf(false) }
 
     Box(
         modifier = modifier
-            .clip(coverShape)
+            .clip(shape)
             .background(MaterialTheme.colorScheme.secondaryContainer)
             .drawWithContent {
                 drawContent()
@@ -648,15 +654,16 @@ internal fun Cover(book: Book, modifier: Modifier = Modifier, mark: Float? = nul
 // How the reading stands: how far in, or a tick once finished
 private fun DrawScope.mark(read: Float) {
     if (read >= 1f) {
-        val radius = size.width * 0.11f
-        val centre = Offset(size.width - radius * 1.5f, radius * 1.5f)
-        drawCircle(Ribbon, radius, centre)
+        // small and smoky: there when looked for, without shouting over the cover
+        val radius = size.width * 0.075f
+        val centre = Offset(size.width - radius * 1.6f, radius * 1.6f)
+        drawCircle(Color.Black.copy(alpha = 0.45f), radius, centre)
         val tick = Path().apply {
             moveTo(centre.x - radius * 0.45f, centre.y)
-            lineTo(centre.x - radius * 0.1f, centre.y + radius * 0.35f)
-            lineTo(centre.x + radius * 0.5f, centre.y - radius * 0.35f)
+            lineTo(centre.x - radius * 0.1f, centre.y + radius * 0.33f)
+            lineTo(centre.x + radius * 0.48f, centre.y - radius * 0.3f)
         }
-        drawPath(tick, Color.White, style = Stroke(radius * 0.22f))
+        drawPath(tick, Color.White.copy(alpha = 0.9f), style = Stroke(radius * 0.18f))
         return
     }
     // a fine line along the very foot, clipped to the cover's corners; its dark track keeps it

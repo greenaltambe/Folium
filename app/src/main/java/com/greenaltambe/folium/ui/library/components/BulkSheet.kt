@@ -14,16 +14,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -76,6 +73,7 @@ internal fun BulkSheet(
     actions: BulkActions,
     onDismiss: () -> Unit,
     series: String? = null,
+    inside: Boolean = false, // already on the series' own page
 ) {
     // kept while the sheet slides away
     var last by remember { mutableStateOf(books) }
@@ -164,7 +162,7 @@ internal fun BulkSheet(
                             actions.read(next.book.uri)
                         }
                     }
-                    ActionRow("Open series", Ph.Books, trailing = Ph.CaretRight) {
+                    if (!inside) ActionRow("Open series", Ph.Books, trailing = Ph.CaretRight) {
                         onDismiss()
                         actions.open(whole)
                     }
@@ -272,40 +270,25 @@ private fun Author(books: List<ShelvedBook>, count: String, onSave: (String?) ->
         val names = books.mapNotNull { firstAuthor(it.book.author) }
         mutableStateOf(if (names.isEmpty()) "" else usualSpelling(names))
     }
-    OutlinedTextField(
-        value = author,
-        onValueChange = { author = it },
-        label = { Text("Author") },
-        supportingText = { Text("Given to $count") },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Button(
-        onClick = { onSave(author.trim()) },
+    NameCard("Author", author, { author = it })
+    NameButtons(
         enabled = author.isNotBlank(),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-    ) { Text("Save") }
-    TextButton(onClick = { onSave(null) }, modifier = Modifier.fillMaxWidth()) {
-        Text("Use the files' own")
-    }
+        onSave = { onSave(author.trim()) },
+        resetLabel = "Use the files' own",
+        onReset = { onSave(null) },
+        note = "Given to $count",
+    )
 }
 
 @Composable
 private fun Rename(series: String, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(series) }
-    OutlinedTextField(
-        value = name,
-        onValueChange = { name = it },
-        label = { Text("Series name") },
-        supportingText = { Text("Using another series' name joins the two") },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Button(
-        onClick = { onSave(name.trim()) },
+    NameCard("Series name", name, { name = it })
+    NameButtons(
         enabled = name.isNotBlank(),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-    ) { Text("Save") }
+        onSave = { onSave(name.trim()) },
+        note = "Using another series' name joins the two",
+    )
 }
 
 private fun shareAll(context: Context, books: List<ShelvedBook>) {

@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -37,10 +36,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -359,22 +356,14 @@ private fun Edit(shown: ShelvedBook, onSave: (String?, String?) -> Unit) {
     var title by remember(shown.book.uri) { mutableStateOf(shown.book.title) }
     var author by remember(shown.book.uri) { mutableStateOf(shown.book.author.orEmpty()) }
 
-    OutlinedTextField(
-        value = title, onValueChange = { title = it },
-        label = { Text("Title") }, modifier = Modifier.fillMaxWidth(),
+    NameCard("Title", title, { title = it }, lines = 3)
+    NameCard("Author", author, { author = it }, lines = 2)
+    NameButtons(
+        enabled = title.isNotBlank(),
+        onSave = { onSave(title.trim(), author.trim().ifEmpty { null }) },
+        resetLabel = "Use the file's own",
+        onReset = { onSave(null, null) },
     )
-    OutlinedTextField(
-        value = author, onValueChange = { author = it },
-        label = { Text("Author") }, modifier = Modifier.fillMaxWidth(),
-    )
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { onSave(null, null) }) { Text("Use the file's") }
-        Spacer(Modifier.weight(1f))
-        Button(
-            onClick = { onSave(title.trim(), author.trim().ifEmpty { null }) },
-            enabled = title.isNotBlank(),
-        ) { Text("Save") }
-    }
 }
 
 // the file itself, lent to whichever app is chosen

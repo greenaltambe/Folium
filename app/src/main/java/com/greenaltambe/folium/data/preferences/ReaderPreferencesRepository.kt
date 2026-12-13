@@ -39,7 +39,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val STATUS_PILLS = booleanPreferencesKey("status_pills")
         val COUNT_PLATES = booleanPreferencesKey("count_plates")
         val GROUP_PLATES = booleanPreferencesKey("group_plates")
-        val LIBRARY_AS_LIST = booleanPreferencesKey("library_as_list")
+        val LIBRARY_GRID = booleanPreferencesKey("library_grid")
         val LIBRARY_SORT = stringPreferencesKey("library_sort")
         val LIBRARY_REVERSED = booleanPreferencesKey("library_reversed")
         val LIBRARY_GROUP = stringPreferencesKey("library_group")
@@ -148,12 +148,12 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
 
     suspend fun setGroupPlates(shown: Boolean) = updatePreferences(GROUP_PLATES, shown)
 
-    // the library stands on shelves unless the list is asked for
-    val libraryAsListFlow: Flow<Boolean> = dataStore.data
+    // the library stands on shelves unless the grid is asked for
+    val libraryGridFlow: Flow<Boolean> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
-        .map { it[LIBRARY_AS_LIST] ?: false }
+        .map { it[LIBRARY_GRID] ?: false }
 
-    suspend fun setLibraryAsList(asList: Boolean) = updatePreferences(LIBRARY_AS_LIST, asList)
+    suspend fun setLibraryGrid(grid: Boolean) = updatePreferences(LIBRARY_GRID, grid)
 
     val librarySortFlow: Flow<String?> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
