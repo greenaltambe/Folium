@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.clip
@@ -61,6 +63,8 @@ internal fun tapIcon(action: TapAction): ImageVector = when (action) {
     TapAction.DAY_NIGHT -> Icons.Default.Brightness6
     TapAction.SETTINGS -> Icons.Default.Settings
     TapAction.LIBRARY -> Icons.Default.Home
+    TapAction.AUTO_SCROLL -> Icons.Default.KeyboardDoubleArrowDown
+    TapAction.READ_ALOUD -> Icons.Default.RecordVoiceOver
     TapAction.NONE -> Icons.Default.Block
 }
 

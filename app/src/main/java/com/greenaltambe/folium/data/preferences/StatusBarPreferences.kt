@@ -11,6 +11,8 @@ enum class StatusItem(val label: String) {
     CHAPTER_PERCENT("Chapter %"),
     CHAPTER_SCREEN("Page in chapter"),
     BOOK_PAGE("Page in book (Pages mode)"),
+    TIME_LEFT_CHAPTER("Time left in chapter"),
+    TIME_LEFT_BOOK("Time left in book"),
     TIME("Time"),
     BATTERY("Battery"),
     BATTERY_TIME("Battery · time"),

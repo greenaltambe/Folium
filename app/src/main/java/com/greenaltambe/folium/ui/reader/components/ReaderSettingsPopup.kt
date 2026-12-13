@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material.icons.filled.CleaningServices
 import com.greenaltambe.folium.data.preferences.TurnAnimation
 import com.greenaltambe.folium.data.preferences.ReaderFont
 import androidx.compose.runtime.key
@@ -203,6 +204,7 @@ fun ReaderSettingsPopup(
                             SpacingGroup(preferences, onLayoutChanged)
                             AlignmentGroup(preferences, onLayoutChanged)
                             MarginGroup(preferences, onLayoutChanged)
+                            BookStylesGroup(preferences, onLayoutChanged)
                         }
 
                         else -> {
@@ -561,6 +563,34 @@ private fun SpacingGroup(
             value = preferences.firstLineIndent,
             start = 1.5, step = 0.01, range = 0.0..3.0,
             onChange = { onLayoutChanged(preferences.copy(firstLineIndent = it)) },
+        )
+    }
+}
+
+// for badly made books: parts of their styling can be set aside
+@Composable
+private fun BookStylesGroup(
+    preferences: ReaderPreferences,
+    onLayoutChanged: (ReaderPreferences) -> Unit,
+) {
+    SettingsGroup(title = "Fix the book's styling", icon = Icons.Default.CleaningServices) {
+        SwitchRow("Remove blank lines", preferences.trimBlankLines) {
+            onLayoutChanged(preferences.copy(trimBlankLines = it))
+        }
+        SwitchRow("Ignore its font sizes", preferences.ignoreSizes) {
+            onLayoutChanged(preferences.copy(ignoreSizes = it))
+        }
+        SwitchRow("Ignore its alignment", preferences.ignoreAlignment) {
+            onLayoutChanged(preferences.copy(ignoreAlignment = it))
+        }
+        SwitchRow("Ignore its indents and gaps", preferences.ignoreSpacing) {
+            onLayoutChanged(preferences.copy(ignoreSpacing = it))
+        }
+        Text(
+            text = "Removing blank lines also removes the ones some books use between scenes.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
         )
     }
 }

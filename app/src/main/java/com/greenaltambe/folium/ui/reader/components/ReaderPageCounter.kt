@@ -43,6 +43,8 @@ private fun ReaderPreferences.layoutOnly() = copy(
     lightThemeId = "",
     darkThemeId = "",
     underline = false,
+    // alignment moves words, not pages worth counting again
+    ignoreAlignment = false,
     textShadow = false,
     turnVertical = false,
     turnAnimation = TurnAnimation.SLIDE,
@@ -125,7 +127,11 @@ internal fun ReaderPageCounter(
         onCounted(null)
 
         // the animation is left out of the name, so counts saved before it existed still match
-        val text = layout.toString().replace("turnAnimation=${TurnAnimation.SLIDE}, ", "")
+        var text = layout.toString().replace("turnAnimation=${TurnAnimation.SLIDE}, ", "")
+        // nor are the newer settings while they are off
+        listOf("ignoreSizes", "ignoreAlignment", "ignoreSpacing", "trimBlankLines").forEach {
+            text = text.replace("$it=false, ", "")
+        }
         val settings = "$COUNT_VERSION $text ${size.width}x${size.height}".hashCode()
         val file = File(directory, "${bookKey}_$settings")
         val counts = withContext(Dispatchers.IO) { readCounts(file) }

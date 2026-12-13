@@ -28,6 +28,11 @@ data class ReaderPreferences(
     val paged: Boolean = false, // pages to turn, instead of one long scroll
     val turnVertical: Boolean = false, // which way the swipe goes in pages mode
     val turnAnimation: TurnAnimation = TurnAnimation.SLIDE,
+    // parts of the book's own styling to set aside
+    val ignoreSizes: Boolean = false,
+    val ignoreAlignment: Boolean = false,
+    val ignoreSpacing: Boolean = false,
+    val trimBlankLines: Boolean = false,
     val justify: Boolean? = null,
     val hyphenate: Boolean? = null,
     val marginLeft: Int = 16,

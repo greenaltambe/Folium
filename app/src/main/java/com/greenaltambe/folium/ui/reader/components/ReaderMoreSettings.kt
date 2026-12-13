@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.runtime.LaunchedEffect
+import com.greenaltambe.folium.data.preferences.ReadingPreferences
 import com.greenaltambe.folium.data.preferences.TapPreferences
 import androidx.compose.material.icons.filled.LineWeight
 import androidx.compose.material.icons.filled.SwapVert
@@ -118,9 +120,16 @@ internal fun ReaderMoreSettings(
     taps: TapPreferences,
     onTapsChange: (TapPreferences) -> Unit,
     onEditTapsOnPage: () -> Unit,
+    reading: ReadingPreferences,
+    onReadingChange: (ReadingPreferences) -> Unit,
+    paged: Boolean,
+    onReadAloud: () -> Unit,
+    onAutoScroll: () -> Unit,
+    openOnReading: Boolean,
     onDismiss: () -> Unit,
 ) {
     var section by rememberSaveable { mutableIntStateOf(0) } // status bar, or screen taps
+    LaunchedEffect(visible) { if (visible && openOnReading) section = 2 }
     ReaderSheet(
         visible = visible,
         onDismiss = onDismiss,
@@ -128,7 +137,7 @@ internal fun ReaderMoreSettings(
         header = { SheetTitle("Settings") },
     ) {
         SlidingTabs(
-            titles = listOf("Status bar", "Controls", "Dictionary"),
+            titles = listOf("Status bar", "Controls", "Reading", "Dictionary"),
             selected = section,
             onSelected = { section = it },
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
@@ -141,8 +150,14 @@ internal fun ReaderMoreSettings(
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
-                if (section == 1) TapSettings(taps, onTapsChange, onEditTapsOnPage)
-                else DictionarySettings()
+                when (section) {
+                    1 -> TapSettings(taps, onTapsChange, onEditTapsOnPage)
+                    2 -> ReadingSettings(
+                        reading, onReadingChange, paged, onReadAloud, onAutoScroll,
+                        pageColor, textColor,
+                    )
+                    else -> DictionarySettings()
+                }
             }
             return@ReaderSheet
         }
@@ -411,7 +426,7 @@ private val colorNames = listOf("Blue", "Green", "Amber", "Red")
 // ready colours on the page's own colour, and one more for any colour at all
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Swatches(
+internal fun Swatches(
     colors: List<Color>,
     names: List<String>,
     custom: Color,
@@ -463,7 +478,7 @@ private fun Swatches(
 
 // hue, saturation and lightness, or a hex code
 @Composable
-private fun ColorPicker(color: Int, onColor: (Int) -> Unit) {
+internal fun ColorPicker(color: Int, onColor: (Int) -> Unit) {
     // the sliders keep their own numbers: a grey has no hue to read back
     var hsl by remember {
         mutableStateOf(FloatArray(3).also { ColorUtils.colorToHSL(color, it) }.toList())

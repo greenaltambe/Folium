@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader
 
+import com.greenaltambe.folium.data.preferences.ReadingPreferences
 import com.greenaltambe.folium.data.preferences.TapPreferences
 import com.greenaltambe.folium.data.preferences.StatusBarPreferences
 import com.greenaltambe.folium.data.preferences.ReaderFont
@@ -152,6 +153,10 @@ class ReaderScreenViewModel(
         }
     }
 
+    /** How many characters of text the book has; 0 until the chapter positions are known. */
+    var bookLength by mutableStateOf(0)
+        private set
+
     // called when the contents are first opened
     fun loadChapterPositions() {
         val session = bookSession ?: return
@@ -160,7 +165,9 @@ class ReaderScreenViewModel(
             chapterPositions = withContext(Dispatchers.Default) {
                 val texts = bookTexts(session)
                 val lengthBefore = texts.runningFold(0) { total, text -> total + text.length }
-                val bookLength = lengthBefore.last().coerceAtLeast(1).toFloat()
+                val length = lengthBefore.last().coerceAtLeast(1)
+                withContext(Dispatchers.Main) { bookLength = length }
+                val bookLength = length.toFloat()
 
                 val positions = mutableMapOf<Pair<String, String?>, Float>()
                 val spine = session.book.spine
@@ -448,6 +455,7 @@ class ReaderScreenViewModel(
                 chapterTexts.clear()
                 positionsJob?.cancel()
                 chapterPositions = emptyMap()
+                bookLength = 0
                 openBookHash.value = session.contentHash
 
                 // the book id is the file uri, which is also the key of the books table
@@ -526,6 +534,17 @@ class ReaderScreenViewModel(
 
     fun setStatusBar(statusBar: StatusBarPreferences) {
         viewModelScope.launch { readerPreferencesRepository.setStatusBar(statusBar) }
+    }
+
+    val reading: StateFlow<ReadingPreferences> =
+        readerPreferencesRepository.readingFlow.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = ReadingPreferences()
+        )
+
+    fun setReading(reading: ReadingPreferences) {
+        viewModelScope.launch { readerPreferencesRepository.setReading(reading) }
     }
 
     val taps: StateFlow<TapPreferences> =

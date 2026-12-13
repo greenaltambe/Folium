@@ -1,5 +1,14 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.data.preferences.RulerTap
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+import android.widget.Toast
+import android.provider.Settings
+import com.greenaltambe.folium.data.preferences.ReadingPreferences
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.greenaltambe.folium.data.dictionary.cleanWord
 import com.greenaltambe.folium.FoliumApplication
@@ -128,6 +137,9 @@ fun ReaderContent(
     onStatusBarChanged: (StatusBarPreferences) -> Unit,
     taps: TapPreferences,
     onTapsChanged: (TapPreferences) -> Unit,
+    reading: ReadingPreferences,
+    onReadingChanged: (ReadingPreferences) -> Unit,
+    bookLength: Int,
     onSeek: (to: ReaderLocation, from: ReaderLocation) -> Unit,
     onChapterSkip: (index: Int) -> Unit,
     onPrevButtonClicked: () -> Unit,
@@ -163,6 +175,8 @@ fun ReaderContent(
     var showToc by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) } // settings that are not about the text
+    var rulerSettings by remember { mutableStateOf(false) } // they were opened from the ruler
+    LaunchedEffect(showMore) { if (!showMore) rulerSettings = false }
     var sentText by remember { mutableStateOf("") }
     var showSend by remember { mutableStateOf(false) } // the text is kept while it closes
     fun send(text: String) {
@@ -216,10 +230,42 @@ fun ReaderContent(
         toc.getOrNull(findActiveEntry(bookSession.book, toc, chapterIndex))?.title
     }
 
-    // the screen stays on while a book is open
-    DisposableEffect(view) {
-        view.keepScreenOn = true
+    var aid by remember { mutableStateOf<Aid?>(null) } // reading aloud, or scrolling by itself
+    var resting by remember { mutableStateOf(false) } // the break screen is up
+    fun toggleAid(wanted: Aid) {
+        if (wanted == Aid.SCROLL && preferences.paged) {
+            Toast.makeText(context, "Auto scroll works in Scroll mode", Toast.LENGTH_SHORT).show()
+            return
+        }
+        aid = if (aid == wanted) null else wanted
+        showChrome = false
+        showMore = false
+    }
+    LaunchedEffect(preferences.paged) { if (preferences.paged && aid == Aid.SCROLL) aid = null }
+
+    // the screen stays on while a book is open, if wanted, and while it reads or scrolls itself
+    val awake = reading.keepAwake || aid != null
+    DisposableEffect(view, awake) {
+        view.keepScreenOn = awake
         onDispose { view.keepScreenOn = false }
+    }
+
+    // the brightness set by swiping holds only while the book is open
+    var swiped by remember { mutableStateOf<Float?>(null) } // as the finger has it
+    val brightness = swiped ?: reading.brightness
+    DisposableEffect(window, brightness) {
+        fun set(value: Float) {
+            window?.attributes = window?.attributes?.apply { screenBrightness = value }
+        }
+        set(brightness)
+        onDispose { set(ReadingPreferences.PHONE_BRIGHTNESS) }
+    }
+    // evened out, so the low end is not all in the last bit of the swipe
+    fun swipeBrightness(by: Float) {
+        val now = swiped ?: reading.brightness.takeIf { it >= 0 }
+        ?: (Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
+        val level = (sqrt(now.coerceIn(0f, 1f)) + by).coerceIn(0.1f, 1f)
+        swiped = level * level
     }
 
     // show or hide the system bars together with the bottom bar
@@ -385,7 +431,9 @@ fun ReaderContent(
                 // how far into the book: where this chapter starts, plus the way through it
                 val needsBookProgress = showChrome || statusBar.enabled && (statusBar.progressLine ||
                         statusBar.slots.any {
-                            it.item == StatusItem.BOOK_PERCENT || it.item == StatusItem.BOOK_PAGE
+                            it.item == StatusItem.BOOK_PERCENT || it.item == StatusItem.BOOK_PAGE ||
+                                    it.item == StatusItem.TIME_LEFT_BOOK ||
+                                    it.item == StatusItem.TIME_LEFT_CHAPTER
                         })
                 LaunchedEffect(needsBookProgress, bookSession) {
                     if (needsBookProgress) onContentsOpened()
@@ -406,6 +454,15 @@ fun ReaderContent(
                     val total = counts.pages.sum() - counts.pages[chapterIndex] + here.screens
                     (if (counts.exact) "" else "≈ ") + "${before + here.screen} / $total"
                 }.orEmpty()
+                // how long is left, at the pace this reader has been going
+                val pace = remember { ReadingPace(context) }
+                LaunchedEffect(bookFraction, bookLength) {
+                    if (bookFraction != null && bookLength > 0) pace.at(bookFraction * bookLength)
+                }
+                val chapterEnd = spine.getOrNull(chapterIndex + 1)
+                    ?.let { chapterPositions[it.href to null] } ?: 1f
+                fun timeTo(end: Float) = bookFraction?.takeIf { bookLength > 0 }
+                    ?.let { pace.timeFor((end - it).coerceAtLeast(0f) * bookLength) }.orEmpty()
                 val statusInfo = StatusInfo(
                     title = title,
                     chapter = chapterTitle,
@@ -414,6 +471,8 @@ fun ReaderContent(
                     screen = position?.screen,
                     screens = position?.screens,
                     bookPage = bookPage,
+                    chapterTimeLeft = timeTo(chapterEnd),
+                    bookTimeLeft = timeTo(1f),
                     bookFont = preferences.fontFamily,
                     bookBold = (preferences.fontWeight ?: 400) >= 600,
                     bookItalic = preferences.italic,
@@ -483,6 +542,8 @@ fun ReaderContent(
                         TapAction.LIBRARY -> onBackClicked()
                         TapAction.PREVIOUS_CHAPTER -> if (hasPrevChapter) onPrevButtonClicked()
                         TapAction.NEXT_CHAPTER -> if (hasNextChapter) onNextButtonClicked()
+                        TapAction.AUTO_SCROLL -> toggleAid(Aid.SCROLL)
+                        TapAction.READ_ALOUD -> toggleAid(Aid.SPEAK)
                         TapAction.NONE -> Unit
                     }
                 }
@@ -492,8 +553,9 @@ fun ReaderContent(
                     val action = if (up) taps.volumeUp else taps.volumeDown
                     val covered = showToc || showSaved || showSearch || showSettings || showMore ||
                             showFootnote || showHighlight || showImage || editingTaps || showDictionary || showSend ||
-                            draft != null
-                    if (action == TapAction.NONE || covered) false
+                            resting || draft != null
+                    // while the voice is reading, the keys are for how loud it is
+                    if (action == TapAction.NONE || covered || aid == Aid.SPEAK) false
                     else {
                         if (pressed) runAction(action)
                         true // the release too, or the phone beeps
@@ -503,6 +565,42 @@ fun ReaderContent(
                 DisposableEffect(activity) {
                     activity?.onVolumeKey = { up, pressed -> latestKey(up, pressed) }
                     onDispose { activity?.onVolumeKey = null }
+                }
+
+                // tapping the ruler moves it, or the text under it, a band at a time
+                val latestRulerTap by rememberUpdatedState { y: Float ->
+                    val screen = view.rootView.height.toFloat()
+                    val band = reading.rulerHeight * context.resources.displayMetrics.density / screen
+                    val at = reading.rulerAt
+                    val step = if (y < at) -1 else 1
+                    when {
+                        abs(y - at) > band / 2 -> false
+                        reading.rulerTap == RulerTap.PAGE -> {
+                            val webView = pageState.webView
+                            if (!preferences.paged && webView != null &&
+                                webView.canScrollVertically(step)
+                            ) {
+                                webView.scrollBy(0, (step * band * screen).roundToInt())
+                            } else pageState.turn?.invoke(step)
+                            true
+                        }
+
+                        else -> {
+                            val next = at + step * band
+                            // off the end of the page: turn it, and start from the other side
+                            if (next > 0.92f || next < 0.08f) {
+                                pageState.turn?.invoke(step)
+                                onReadingChanged(reading.copy(rulerAt = if (step > 0) 0.12f else 0.85f))
+                            } else onReadingChanged(reading.copy(rulerAt = next))
+                            true
+                        }
+                    }
+                }
+                SideEffect {
+                    pageState.rulerTap =
+                        if (reading.ruler && reading.rulerTap != RulerTap.NONE) {
+                            { y -> latestRulerTap(y) }
+                        } else null
                 }
 
                 // taps in the margins around the page count too
@@ -527,6 +625,11 @@ fun ReaderContent(
                         },
                         onHighlightTapped = ::openHighlight,
                         defineOnLongPress = defineOnLongPress,
+                        brightnessSwipe = reading.brightnessSwipe,
+                        onBrightnessSwipe = { swipeBrightness(it) },
+                        onBrightnessSwipeEnd = {
+                            swiped?.let { onReadingChanged(reading.copy(brightness = it)) }
+                        },
                         onWordPicked = {
                             definedWord = it
                             showDictionary = true
@@ -567,12 +670,24 @@ fun ReaderContent(
                             if (draft == null) showChrome = !showChrome
                         },
                         taps = taps,
-                        onTapAction = ::runAction,
+                        onTapAction = { runAction(it) },
                         hasNextChapter = hasNextChapter,
                         hasPreviousChapter = hasPrevChapter,
                         onPreviousChapter = onPrevButtonClicked,
                         onNextChapter = onNextButtonClicked,
                         modifier = pageModifier
+                    )
+                }
+
+                // over the page but under everything that opens above it
+                if (reading.ruler) {
+                    ReadingRuler(
+                        reading,
+                        onMoved = { onReadingChanged(reading.copy(rulerAt = it)) },
+                        onSettings = {
+                            rulerSettings = true
+                            showMore = true
+                        },
                     )
                 }
 
@@ -708,8 +823,92 @@ fun ReaderContent(
                         showChrome = false
                         editingTaps = true
                     },
-                    onDismiss = { showMore = false },
+                    reading = reading,
+                    onReadingChange = {
+                        swiped = null
+                        onReadingChanged(it)
+                    },
+                    paged = preferences.paged,
+                    onReadAloud = { toggleAid(Aid.SPEAK) },
+                    onAutoScroll = { toggleAid(Aid.SCROLL) },
+                    openOnReading = rulerSettings,
+                    onDismiss = {
+                        showMore = false
+                        rulerSettings = false
+                    },
                 )
+
+                // a sheet or the like is in front of the page
+                val covered = showToc || showSaved || showSearch || showSettings || showMore ||
+                        showFootnote || showHighlight || showImage || editingTaps ||
+                        showDictionary || showSend || draft != null
+                val controls = !covered && !showChrome
+                val pillModifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
+                    .padding(bottom = 12.dp + if (statusBar.atTop) 0.dp else statusRoom)
+                when (aid) {
+                    Aid.SPEAK -> ReadAloud(
+                        pageState = pageState,
+                        chapterIndex = chapterIndex,
+                        language = bookSession.languageTag.orEmpty(),
+                        rate = reading.speechRate,
+                        pitch = reading.speechPitch,
+                        onVoice = { rate, pitch ->
+                            onReadingChanged(reading.copy(speechRate = rate, speechPitch = pitch))
+                        },
+                        hasPreviousChapter = hasPrevChapter,
+                        hasNextChapter = hasNextChapter,
+                        onPreviousChapter = { onChapterSkip(chapterIndex - 1) },
+                        onNextChapter = onNextButtonClicked,
+                        showControls = controls,
+                        waiting = resting,
+                        buttonLift = if (statusBar.atTop) 0.dp else statusRoom,
+                        onClose = { aid = null },
+                    )
+
+                    Aid.SCROLL -> AutoScroll(
+                        pageState = pageState,
+                        chapterIndex = chapterIndex,
+                        speed = reading.scrollSpeed,
+                        onSpeed = { onReadingChanged(reading.copy(scrollSpeed = it)) },
+                        waiting = !controls || resting,
+                        hasNextChapter = hasNextChapter,
+                        onNextChapter = onNextButtonClicked,
+                        showControls = controls,
+                        onClose = { aid = null },
+                        modifier = pillModifier,
+                    )
+
+                    null -> Unit
+                }
+
+                if (reading.breakReminder) {
+                    BreakReminder(reading.breakMinutes, reading.breakSeconds) { resting = it }
+                }
+
+                swiped?.let {
+                    // shown while the finger is at it, and a moment after
+                    var shown by remember { mutableStateOf(true) }
+                    LaunchedEffect(it) {
+                        shown = true
+                        delay(1200)
+                        shown = false
+                    }
+                    AnimatedVisibility(
+                        visible = shown,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.align(Alignment.Center),
+                    ) {
+                        Surface(shape = CircleShape, shadowElevation = 6.dp) {
+                            Text(
+                                text = "Brightness ${(sqrt(it) * 100).roundToInt()}%",
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                            )
+                        }
+                    }
+                }
 
                 // shows that the corner tap took
                 AnimatedVisibility(
@@ -1074,6 +1273,9 @@ fun ReaderContent(
         }
     }
 }
+
+// what keeps the book going without a hand on it
+private enum class Aid { SPEAK, SCROLL }
 
 // turns an epub-relative path into the url the asset loader serves it from
 private fun buildBookUrl(href: String): String {

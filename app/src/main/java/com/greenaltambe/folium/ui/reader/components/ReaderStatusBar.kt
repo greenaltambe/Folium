@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material.icons.filled.Timelapse
+import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontStyle
@@ -88,6 +90,8 @@ data class StatusInfo(
     val screen: Int?, // in this chapter, from 1
     val screens: Int?,
     val bookPage: String, // "12 / 340"; empty when there is nothing to say
+    val chapterTimeLeft: String = "", // "12 min"
+    val bookTimeLeft: String = "",
     val bookFont: String?, // null = the publisher's own
     val bookBold: Boolean,
     val bookItalic: Boolean,
@@ -104,6 +108,8 @@ internal fun iconOf(item: StatusItem): ImageVector = when (item) {
     StatusItem.CHAPTER_PERCENT -> Icons.Default.DonutLarge
     StatusItem.CHAPTER_SCREEN -> Icons.Default.Description
     StatusItem.BOOK_PAGE -> Icons.Default.AutoStories
+    StatusItem.TIME_LEFT_CHAPTER -> Icons.Default.HourglassBottom
+    StatusItem.TIME_LEFT_BOOK -> Icons.Default.Timelapse
     StatusItem.TIME -> Icons.Default.Schedule
     StatusItem.BATTERY, StatusItem.BATTERY_TIME -> Icons.Default.BatteryFull
 }
@@ -212,6 +218,8 @@ internal fun ReaderStatusBar(
                         if (info.screen != null) "${info.screen} / ${info.screens}" else ""
             )
             StatusItem.BOOK_PAGE -> listOf(iconOf(item) to info.bookPage)
+            StatusItem.TIME_LEFT_CHAPTER -> listOf(iconOf(item) to info.chapterTimeLeft)
+            StatusItem.TIME_LEFT_BOOK -> listOf(iconOf(item) to info.bookTimeLeft)
             StatusItem.TIME -> listOf(iconOf(item) to time)
             StatusItem.BATTERY -> listOf(batteryIcon(battery) to charge)
             StatusItem.BATTERY_TIME -> listOf(

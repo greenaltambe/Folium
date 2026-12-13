@@ -470,7 +470,7 @@ private fun LinkRow(label: String, icon: ImageVector, onClick: () -> Unit) {
 
 // the same springy line as in the other settings: a picture, what it is, and what tapping does
 @Composable
-private fun ActionRow(
+internal fun ActionRow(
     title: String,
     icon: ImageVector,
     detail: String? = null,
@@ -520,7 +520,7 @@ private fun rememberSpeaker(language: String): (String) -> Unit {
         if (!ready) {
             Toast.makeText(context, "No voice is ready", Toast.LENGTH_SHORT).show()
         } else {
-            if (language.isNotBlank()) speech.language = Locale.forLanguageTag(language)
+            speech.useBookLanguage(language)
             speech.speak(word, TextToSpeech.QUEUE_FLUSH, null, "word")
         }
     }

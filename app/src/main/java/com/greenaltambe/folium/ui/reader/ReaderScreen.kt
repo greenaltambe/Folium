@@ -85,6 +85,7 @@ fun ReaderScreen(
             val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
             val statusBar by viewModel.statusBar.collectAsStateWithLifecycle()
             val taps by viewModel.taps.collectAsStateWithLifecycle()
+            val reading by viewModel.reading.collectAsStateWithLifecycle()
             val importedFonts by viewModel.importedFonts.collectAsStateWithLifecycle()
             val context = LocalContext.current
             val highlightColors by viewModel.highlightColors.collectAsStateWithLifecycle()
@@ -138,6 +139,9 @@ fun ReaderScreen(
                 onStatusBarChanged = { viewModel.setStatusBar(it) },
                 taps = taps,
                 onTapsChanged = { viewModel.setTaps(it) },
+                reading = reading,
+                onReadingChanged = { viewModel.setReading(it) },
+                bookLength = viewModel.bookLength,
                 onSeek = { to, from -> viewModel.seek(to, from) },
                 onChapterSkip = { viewModel.goToChapter(it) },
                 onPrevButtonClicked = { viewModel.goToPreviousChapter() },

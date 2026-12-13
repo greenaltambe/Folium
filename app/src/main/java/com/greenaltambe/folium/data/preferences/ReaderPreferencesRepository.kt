@@ -33,6 +33,11 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val PAGED = booleanPreferencesKey("paged")
         val TURN_VERTICAL = booleanPreferencesKey("turn_vertical")
         val TURN_ANIMATION = stringPreferencesKey("turn_animation")
+        val IGNORE_SIZES = booleanPreferencesKey("ignore_sizes")
+        val IGNORE_ALIGNMENT = booleanPreferencesKey("ignore_alignment")
+        val IGNORE_SPACING = booleanPreferencesKey("ignore_spacing")
+        val TRIM_BLANK = booleanPreferencesKey("trim_blank")
+        val READING = stringPreferencesKey("reading") // json
         val JUSTIFY = booleanPreferencesKey("justify")
         val HYPHENATE = booleanPreferencesKey("hyphenate")
         val MARGIN_LEFT = intPreferencesKey("margin_left_px")
@@ -85,6 +90,10 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
                 turnVertical = preferences[TURN_VERTICAL] ?: defaults.turnVertical,
                 turnAnimation = TurnAnimation.entries
                     .firstOrNull { it.name == preferences[TURN_ANIMATION] } ?: defaults.turnAnimation,
+                ignoreSizes = preferences[IGNORE_SIZES] ?: false,
+                ignoreAlignment = preferences[IGNORE_ALIGNMENT] ?: false,
+                ignoreSpacing = preferences[IGNORE_SPACING] ?: false,
+                trimBlankLines = preferences[TRIM_BLANK] ?: false,
                 justify = preferences[JUSTIFY] ?: defaults.justify,
                 hyphenate = preferences[HYPHENATE] ?: defaults.hyphenate,
                 marginLeft = preferences[MARGIN_LEFT] ?: defaults.marginLeft,
@@ -100,6 +109,14 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
 
     suspend fun setStatusBar(statusBar: StatusBarPreferences) {
         dataStore.edit { it[STATUS_BAR] = statusBar.toJson() }
+    }
+
+    val readingFlow: Flow<ReadingPreferences> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { ReadingPreferences.fromJson(it[READING]) }
+
+    suspend fun setReading(reading: ReadingPreferences) {
+        dataStore.edit { it[READING] = reading.toJson() }
     }
 
     val tapsFlow: Flow<TapPreferences> = dataStore.data
@@ -186,6 +203,10 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
             put(LETTER_SPACING, layout.letterSpacing)
             put(PARA_SPACING, layout.paragraphSpacing)
             put(FIRST_INDENT, layout.firstLineIndent)
+            put(IGNORE_SIZES, layout.ignoreSizes.takeIf { it })
+            put(IGNORE_ALIGNMENT, layout.ignoreAlignment.takeIf { it })
+            put(IGNORE_SPACING, layout.ignoreSpacing.takeIf { it })
+            put(TRIM_BLANK, layout.trimBlankLines.takeIf { it })
             put(JUSTIFY, layout.justify)
             put(HYPHENATE, layout.hyphenate)
             put(MARGIN_LEFT, layout.marginLeft)

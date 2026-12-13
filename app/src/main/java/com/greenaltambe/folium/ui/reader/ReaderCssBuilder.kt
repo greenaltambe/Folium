@@ -145,6 +145,37 @@ fun buildReaderCss(preferences: ReaderPreferences): String {
             )
         }
 
+        // The book's own sizes, alignment and spacing set aside. These come before the reader's
+        // choices below, which therefore still win.
+        if (preferences.ignoreSizes) {
+            appendLine(
+                """
+                body, body * { font-size: 1em !important; }
+                body h1 { font-size: 1.6em !important; }
+                body h2 { font-size: 1.4em !important; }
+                body h3 { font-size: 1.2em !important; }
+                body sup, body sub { font-size: 0.75em !important; }
+                """.trimIndent()
+            )
+        }
+        if (preferences.ignoreAlignment) {
+            appendLine("body, body p, body div, body li, body blockquote, body h1, body h2, " +
+                    "body h3, body h4 { text-align: start !important; }")
+        }
+        if (preferences.ignoreSpacing) {
+            appendLine(
+                """
+                p { margin: 0 0 0.7em 0 !important; padding: 0 !important; text-indent: 0 !important; }
+                div, section { margin-top: 0 !important; margin-bottom: 0 !important;
+                    padding-top: 0 !important; padding-bottom: 0 !important; }
+                """.trimIndent()
+            )
+        }
+        // the empty lines are marked by the injection script
+        if (preferences.trimBlankLines) {
+            appendLine("[data-folium-blank] { display: none !important; }")
+        }
+
         // Line height override
         preferences.lineHeight?.let { height ->
             appendLine(
@@ -331,6 +362,25 @@ fun buildStyleInjectionScript(css: String, languageTag: String, paged: Boolean):
                 document.querySelectorAll('body *').forEach(function(element) {
                     if (parseInt(getComputedStyle(element).fontWeight, 10) >= 600) {
                         element.setAttribute('data-folium-bold', '');
+                    }
+                });
+
+                // empty paragraphs and doubled line breaks, for those who have them removed.
+                // Anything a link may point to is left alone
+                document.querySelectorAll('p, div').forEach(function(element) {
+                    if (!element.textContent.trim() && !element.id && !element.querySelector(
+                        'img, svg, image, video, audio, canvas, table, hr, math, iframe, [id], [name]'
+                    )) {
+                        element.setAttribute('data-folium-blank', '');
+                    }
+                });
+                document.querySelectorAll('br').forEach(function(element) {
+                    let before = element.previousSibling;
+                    while (before && before.nodeType === 3 && !before.textContent.trim()) {
+                        before = before.previousSibling;
+                    }
+                    if (before && before.localName === 'br') {
+                        element.setAttribute('data-folium-blank', '');
                     }
                 });
 

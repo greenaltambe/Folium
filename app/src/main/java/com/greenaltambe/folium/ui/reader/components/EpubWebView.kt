@@ -73,6 +73,14 @@ internal class WebViewBridgeState {
     var tapAt: ((x: Float, y: Float) -> Unit)? = null
     var turn: ((step: Int) -> Unit)? = null // one page on or back
 
+    var touching = false // a finger is on the page
+    // the reading ruler has first say on a tap; true if it took it
+    var rulerTap: ((y: Float) -> Boolean)? = null
+    // while reading aloud: a tap plays or pauses, and dragging up or down moves the sentence
+    var speechTap: (() -> Unit)? = null
+    var speechDrag: ((steps: Int) -> Unit)? = null
+    var speechDragEnd: (() -> Unit)? = null
+
     // where the selected text is on the screen, for the bar of actions; this one is Compose state
     var selection by mutableStateOf<android.graphics.Rect?>(null)
 
@@ -125,6 +133,9 @@ internal fun EpubWebView(
     onImageTapped: (url: String) -> Unit = {},
     onWordPicked: (word: String) -> Unit = {},
     defineOnLongPress: Boolean = false,
+    brightnessSwipe: Boolean = false, // along the left edge of the screen
+    onBrightnessSwipe: (by: Float) -> Unit = {}, // as a share of the page's height, up is more
+    onBrightnessSwipeEnd: () -> Unit = {},
     // optional: only needed if something wants to draw feedback while the user pulls
     onEdgePullStateChanged: (EdgePullState) -> Unit = {},
 ) {
@@ -140,6 +151,9 @@ internal fun EpubWebView(
     val latestOnImageTapped by rememberUpdatedState(onImageTapped)
     val latestOnWordPicked by rememberUpdatedState(onWordPicked)
     val latestDefineOnLongPress by rememberUpdatedState(defineOnLongPress)
+    val latestBrightnessSwipe by rememberUpdatedState(brightnessSwipe)
+    val latestOnBrightnessSwipe by rememberUpdatedState(onBrightnessSwipe)
+    val latestOnBrightnessSwipeEnd by rememberUpdatedState(onBrightnessSwipeEnd)
     val latestFragment by rememberUpdatedState(pendingFragment)
     val latestSearch by rememberUpdatedState(pendingSearch)
     val latestProgress by rememberUpdatedState(initialProgress)
@@ -333,6 +347,8 @@ internal fun EpubWebView(
                     val taps = latestTaps
                     // with the bars up, a tap only puts them away
                     if (latestChromeShown) latestOnToggleChrome()
+                    else if (bridgeState.speechTap != null) bridgeState.speechTap?.invoke()
+                    else if (bridgeState.rulerTap?.invoke(y) == true) Unit
                     else if (taps.onCorner(x, y)) latestOnTapAction(TapAction.BOOKMARK)
                     else if (!latestPreferences.paged && !taps.inScroll) latestOnToggleChrome()
                     else when (val action = taps.actionAt(x, y)) {
@@ -361,7 +377,9 @@ internal fun EpubWebView(
 
                         // quick taps in a row would count as double taps and be lost
                         override fun onDoubleTapEvent(e: MotionEvent): Boolean =
-                            (latestPreferences.paged || latestTaps.inScroll) && e.actionMasked == MotionEvent.ACTION_UP &&
+                            (latestPreferences.paged || latestTaps.inScroll || bridgeState.rulerTap != null ||
+                                    bridgeState.speechTap != null) &&
+                                    e.actionMasked == MotionEvent.ACTION_UP &&
                                     onSingleTapUp(e)
 
                         override fun onSingleTapUp(e: MotionEvent): Boolean {
@@ -392,8 +410,10 @@ internal fun EpubWebView(
                                 // a picture's address arrives as a quoted json string
                                 val picture = result?.takeIf { it.startsWith("\"") }
                                     ?.let { JSONArray("[$it]").getString(0) }
-                                if (id != null) latestOnHighlightTapped(id, e.y > height / 2)
-                                else if (picture != null) latestOnImageTapped(picture)
+                                // while reading aloud a tap is for the voice, highlighted or not
+                                if (id != null && bridgeState.speechTap == null) {
+                                    latestOnHighlightTapped(id, e.y > height / 2)
+                                } else if (picture != null) latestOnImageTapped(picture)
                                 else {
                                     val at = IntArray(2).also(::getLocationInWindow)
                                     tapAt(
@@ -506,11 +526,26 @@ internal fun EpubWebView(
 
                 var selectedBefore = false // text was already selected as this touch began
 
+                var fromEdge = false // the finger went down where brightness is changed
+                var dimming = false // and is now changing it
+                var lastY = 0f
+                var choosing = false // a finger is moving the sentence being read
+
                 // feed every touch to both detectors; only a page drag is kept from the WebView
                 setOnTouchListener { view, event ->
                     gestureDetector.onTouchEvent(event)
                     val paged = latestPreferences.paged
-                    if (!isSelecting && !paged) edgePullDetector.onTouchEvent(view, event)
+                    if (!isSelecting && !paged && !dimming && !choosing) edgePullDetector.onTouchEvent(view, event)
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            bridgeState.touching = true
+                            dimming = false
+                            choosing = false
+                            fromEdge = latestBrightnessSwipe && event.rawX < view.rootView.width * 0.1f
+                        }
+
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> bridgeState.touching = false
+                    }
 
                     // the finger is followed on the screen, whatever the view is doing
                     val vertical = latestPreferences.turnVertical
@@ -550,6 +585,64 @@ internal fun EpubWebView(
                                 if (word.isNotEmpty() && ' ' !in word) latestOnWordPicked(word)
                             }
                         }, 80)
+                    }
+                    // up and down from the left edge sets the brightness, not the page
+                    if (fromEdge && !dimming && event.actionMasked == MotionEvent.ACTION_MOVE &&
+                        !isSelecting && dragStep == 0 && event.pointerCount == 1 &&
+                        abs(dy) > slop && abs(dy) > abs(dx) * 1.5f
+                    ) {
+                        dimming = true
+                        swiping = false
+                        lastY = event.rawY
+                        val cancel = MotionEvent.obtain(event)
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        view.onTouchEvent(cancel)
+                        if (!paged) edgePullDetector.onTouchEvent(view, cancel)
+                        cancel.recycle()
+                    }
+                    if (dimming) {
+                        if (event.actionMasked == MotionEvent.ACTION_MOVE) {
+                            latestOnBrightnessSwipe((lastY - event.rawY) / view.height)
+                            lastY = event.rawY
+                        } else if (event.actionMasked == MotionEvent.ACTION_UP ||
+                            event.actionMasked == MotionEvent.ACTION_CANCEL
+                        ) {
+                            dimming = false
+                            latestOnBrightnessSwipeEnd()
+                        }
+                        return@setOnTouchListener true
+                    }
+                    // reading aloud: up and down moves the sentence instead of the page
+                    if (bridgeState.speechDrag != null && !choosing &&
+                        event.actionMasked == MotionEvent.ACTION_MOVE && !isSelecting &&
+                        dragStep == 0 && event.pointerCount == 1 &&
+                        abs(dy) > slop && abs(dy) > abs(dx) * 1.2f
+                    ) {
+                        choosing = true
+                        swiping = false
+                        lastY = downY
+                        val cancel = MotionEvent.obtain(event)
+                        cancel.action = MotionEvent.ACTION_CANCEL
+                        view.onTouchEvent(cancel)
+                        if (!paged) edgePullDetector.onTouchEvent(view, cancel)
+                        cancel.recycle()
+                    }
+                    if (choosing) {
+                        if (event.actionMasked == MotionEvent.ACTION_MOVE) {
+                            // a sentence for every so far the finger goes
+                            val each = 36 * resources.displayMetrics.density
+                            val steps = ((event.rawY - lastY) / each).toInt()
+                            if (steps != 0) {
+                                lastY += steps * each
+                                bridgeState.speechDrag?.invoke(steps)
+                            }
+                        } else if (event.actionMasked == MotionEvent.ACTION_UP ||
+                            event.actionMasked == MotionEvent.ACTION_CANCEL
+                        ) {
+                            choosing = false
+                            bridgeState.speechDragEnd?.invoke()
+                        }
+                        return@setOnTouchListener true
                     }
                     when (event.actionMasked) {
 

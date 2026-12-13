@@ -15,6 +15,8 @@ enum class TapAction(val label: String, val short: String) {
     DAY_NIGHT("Day / night", "Day/night"),
     SETTINGS("Settings", "Settings"),
     LIBRARY("Back to library", "Library"),
+    AUTO_SCROLL("Auto scroll", "Auto"),
+    READ_ALOUD("Read aloud", "Speak"),
     NONE("Nothing", "None"),
 }
 
