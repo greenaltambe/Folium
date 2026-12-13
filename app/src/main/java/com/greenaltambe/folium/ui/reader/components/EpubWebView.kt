@@ -498,6 +498,7 @@ internal fun EpubWebView(
                 var swiping = false // one finger, not yet ruled out
                 var dragStep = 0 // the way the drag is turning, 0 until it is one
                 var animating = false
+                var turned = false // with no animation, the drag has already turned the page
                 var progress = 0f
                 val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
                 var velocity: VelocityTracker? = null
@@ -505,7 +506,7 @@ internal fun EpubWebView(
                 fun endDrag(finish: Boolean) {
                     if (dragStep == 0) return
                     if (animating) turner.release(finish)
-                    else if (finish) turnPage(dragStep)
+                    else if (finish && !turned) turnPage(dragStep)
                     dragStep = 0
                 }
 
@@ -570,6 +571,7 @@ internal fun EpubWebView(
                             grab = if (vertical) event.x / view.width else event.y / view.height
                             swiping = true
                             dragStep = 0
+                            turned = false
                             velocity?.recycle()
                             velocity = VelocityTracker.obtain().apply { addMovement(event) }
                         }
@@ -675,6 +677,13 @@ internal fun EpubWebView(
                                 // moving across as well leans the curl after the finger
                                 lean = atan2(-across, abs(along) + length / 4f)
                                 if (animating) turner.drag(progress, lean)
+                                // nothing to follow the finger with, so do not wait for it to lift
+                                else if (!turned && -dragStep * along >
+                                    SWIPE_FAR * resources.displayMetrics.density
+                                ) {
+                                    turned = true
+                                    turnPage(dragStep)
+                                }
                                 return@setOnTouchListener true
                             }
                         }
@@ -685,9 +694,10 @@ internal fun EpubWebView(
                                 ?: 0f
                             // positive when flicked the way of the turn
                             val flick = -dragStep * speed / resources.displayMetrics.density
-                            val far = if (animating) progress > 0.3f
-                            else abs(along) > 48 * resources.displayMetrics.density
-                            endDrag(finish = flick > 400 || far && flick > -400)
+                            val far = if (animating) progress > 0.15f
+                            else abs(along) > SWIPE_FAR * resources.displayMetrics.density
+                            // a light flick is enough; one the other way takes it back
+                            endDrag(finish = flick > 200 || far && flick > -200)
                             return@setOnTouchListener true
                         }
 
@@ -876,3 +886,5 @@ private fun applyScrollTarget(
         }
     }
 }
+
+private const val SWIPE_FAR = 24 // dp dragged that turns a page without a flick

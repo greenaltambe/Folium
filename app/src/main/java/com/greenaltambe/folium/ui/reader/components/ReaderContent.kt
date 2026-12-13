@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.animation.AnimatedContent
+import com.greenaltambe.folium.ui.theme.fadeThrough
+import com.greenaltambe.folium.ui.theme.barExit
+import com.greenaltambe.folium.ui.theme.barEnter
 import com.greenaltambe.folium.data.db.Book
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.greenaltambe.folium.data.parser.BookImage
@@ -18,7 +22,6 @@ import com.greenaltambe.folium.data.dictionary.cleanWord
 import com.greenaltambe.folium.FoliumApplication
 import com.greenaltambe.folium.MainActivity
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.filled.Bookmark
@@ -273,12 +276,20 @@ fun ReaderContent(
         set(brightness)
         onDispose { set(ReadingPreferences.PHONE_BRIGHTNESS) }
     }
-    // evened out, so the low end is not all in the last bit of the swipe
+    // where the finger has it: kept apart, so it can come back up from "the phone's own"
+    var dial by remember { mutableStateOf<Float?>(null) }
+    // evened out, so the low end is not all in the last bit of the swipe. Under half of the
+    // screen's height goes from end to end, and the very bottom leaves it to the phone
     fun swipeBrightness(by: Float) {
-        val now = swiped ?: reading.brightness.takeIf { it >= 0 }
-        ?: (Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
-        val level = (sqrt(now.coerceIn(0f, 1f)) + by).coerceIn(0.1f, 1f)
-        swiped = level * level
+        val from = dial ?: sqrt(
+            ((swiped ?: reading.brightness).takeIf { it >= 0 }
+                ?: (Settings.System.getInt(
+                    context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128,
+                ) / 255f)).coerceIn(0f, 1f)
+        )
+        val level = (from + by * 2.5f).coerceIn(0f, 1f)
+        dial = level
+        swiped = if (level < 0.1f) ReadingPreferences.PHONE_BRIGHTNESS else level * level
     }
 
     // show or hide the system bars together with the bottom bar
@@ -671,6 +682,7 @@ fun ReaderContent(
                             brightnessSwipe = reading.brightnessSwipe,
                             onBrightnessSwipe = { swipeBrightness(it) },
                             onBrightnessSwipeEnd = {
+                                dial = null
                                 swiped?.let { onReadingChanged(reading.copy(brightness = it)) }
                             },
                             onWordPicked = {
@@ -822,29 +834,37 @@ fun ReaderContent(
                         onSelected = { tocTab = it },
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                     )
-                    if (tocTab == 1) {
-                        ReaderImageList(
-                            scan = imageScan,
-                            book = bookSession,
-                            chapterTitle = placeName,
-                            state = imageGrid,
-                        ) { image ->
-                            // the sheet sits above everything, so it makes way for the picture
-                            listedImage = image
-                            imageUrl = buildBookUrl(image.path)
-                            showToc = false
-                            showImage = true
+                    AnimatedContent(
+                        targetState = tocTab,
+                        transitionSpec = { fadeThrough(if (targetState > initialState) 1 else -1) },
+                        label = "tocTab",
+                    ) { tab ->
+                        Column(Modifier.fillMaxSize()) {
+                            if (tab == 1) {
+                                ReaderImageList(
+                                    scan = imageScan,
+                                    book = bookSession,
+                                    chapterTitle = placeName,
+                                    state = imageGrid,
+                                ) { image ->
+                                    // the sheet sits above everything, so it makes way for the picture
+                                    listedImage = image
+                                    imageUrl = buildBookUrl(image.path)
+                                    showToc = false
+                                    showImage = true
+                                }
+                            } else ReaderChapterList(
+                                book = bookSession.book,
+                                positions = chapterPositions,
+                                currentChapterIndex = chapterIndex,
+                                onChapterSelected = { href, fragment ->
+                                    // a toc entry is just an internal link
+                                    onInternalLinkClicked(href, fragment)
+                                    leaveSheet()
+                                },
+                            )
                         }
-                    } else ReaderChapterList(
-                        book = bookSession.book,
-                        positions = chapterPositions,
-                        currentChapterIndex = chapterIndex,
-                        onChapterSelected = { href, fragment ->
-                            // a toc entry is just an internal link
-                            onInternalLinkClicked(href, fragment)
-                            leaveSheet()
-                        },
-                    )
+                    }
                 }
 
                 ReaderBookSheet(
@@ -860,27 +880,35 @@ fun ReaderContent(
                         onSelected = { savedTab = it },
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                     )
-                    if (savedTab == 0) {
-                        ReaderBookmarkList(
-                            bookmarks = bookmarks,
-                            chapterTitle = placeName,
-                            onSelected = {
-                                onBookmarkSelected(it)
-                                leaveSheet()
-                            },
-                            onDelete = onDeleteBookmark,
-                        )
-                    } else {
-                        ReaderHighlightList(
-                            highlights = highlights,
-                            colors = highlightColors,
-                            chapterTitle = placeName,
-                            onSelected = {
-                                onHighlightSelected(it)
-                                leaveSheet()
-                            },
-                            onDelete = onDeleteHighlight,
-                        )
+                    AnimatedContent(
+                        targetState = savedTab,
+                        transitionSpec = { fadeThrough(if (targetState > initialState) 1 else -1) },
+                        label = "savedTab",
+                    ) { tab ->
+                        Column(Modifier.fillMaxSize()) {
+                            if (tab == 0) {
+                                ReaderBookmarkList(
+                                    bookmarks = bookmarks,
+                                    chapterTitle = placeName,
+                                    onSelected = {
+                                        onBookmarkSelected(it)
+                                        leaveSheet()
+                                    },
+                                    onDelete = onDeleteBookmark,
+                                )
+                            } else {
+                                ReaderHighlightList(
+                                    highlights = highlights,
+                                    colors = highlightColors,
+                                    chapterTitle = placeName,
+                                    onSelected = {
+                                        onHighlightSelected(it)
+                                        leaveSheet()
+                                    },
+                                    onDelete = onDeleteHighlight,
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -984,7 +1012,8 @@ fun ReaderContent(
                     ) {
                         Surface(shape = CircleShape, shadowElevation = 6.dp) {
                             Text(
-                                text = "Brightness ${(sqrt(it) * 100).roundToInt()}%",
+                                text = if (it < 0) "Phone's brightness"
+                                else "Brightness ${(sqrt(it) * 100).roundToInt()}%",
                                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
                             )
                         }
@@ -1203,15 +1232,9 @@ fun ReaderContent(
                 AnimatedVisibility(
                     visible = showChrome && draft == null,
                     modifier = Modifier.align(Alignment.TopCenter),
-                    // slides in from above like the toolbar from below. No fade on the way in:
-                    // a fading layer would cut off what the bar draws above itself
-                    enter = slideInVertically(
-                        spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
-                        )
-                    ) { -it },
-                    exit = slideOutVertically { -it } + fadeOut()) {
+                    // the bars come in from their edges, fading as they move
+                    enter = barEnter(-1),
+                    exit = barExit(-1)) {
                     ReaderScreenTopBar(
                         title = title,
                         chapterTitle = chapterTitle,
@@ -1231,72 +1254,53 @@ fun ReaderContent(
                 AnimatedVisibility(
                     visible = showChrome && draft == null,
                     modifier = Modifier.align(Alignment.BottomCenter),
-                    // the toolbar slides in from below
-                    enter = slideInVertically(
-                        spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
-                        )
-                    ) { it } + fadeIn(),
-                    exit = slideOutVertically { it } + fadeOut()) {
+                    enter = barEnter(1),
+                    exit = barExit(1)) {
                     // the seek bar rides on top of the toolbar. Full width all the time, so nothing
                     // shifts sideways when it goes
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        // out of the way of whatever a sheet is showing
-                        AnimatedVisibility(
-                            visible = !showToc && !showSettings && !showMore && !showSearch &&
-                                    !showSaved && !showFootnote && !showHighlight && !showDictionary && !showSend && !showInfo,
-                            // sinks towards the toolbar as it goes, and rises back out of it
-                            enter = fadeIn(tween(220)) + slideInVertically(
-                                spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMediumLow,
-                                )
-                            ) { it / 2 },
-                            exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 2 },
-                        ) {
-                            LaunchedEffect(Unit) { onContentsOpened() } // where chapters start
-                            // where each chapter starts in the book, once that is known
-                            val starts = spine.map { chapterPositions[it.href to null] }
-                                .takeIf { all -> null !in all }?.filterNotNull()
-                            // a cover has no text, so it shares 0 with what follows: the very
-                            // start of the bar means the very first page
-                            fun chapterAt(at: Float) =
-                                if (at <= 0.001f) 0
-                                else starts?.indexOfLast { it <= at }?.coerceAtLeast(0)
-                                    ?: chapterIndex
-                            ReaderSeekBar(
-                                // room for the shadow, which fading would otherwise cut square
-                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
-                                fraction = bookFraction,
-                                placeAt = { placeName(chapterAt(it)) },
-                                onSeek = { at ->
-                                    val from = bookFraction
-                                    val here = position
-                                    if (starts != null && from != null && here != null) {
-                                        val index = chapterAt(at)
-                                        val end = starts.getOrNull(index + 1) ?: 1f
-                                        val length = (end - starts[index]).coerceAtLeast(1e-6f)
-                                        onSeek(
-                                            ReaderLocation(
-                                                index,
-                                                ((at - starts[index]) / length)
-                                                    .coerceIn(0f, 1f).toDouble(),
-                                            ),
-                                            ReaderLocation(chapterIndex, here.progress),
-                                        )
-                                    }
-                                },
-                                hasPrevious = hasPrevChapter,
-                                hasNext = hasNextChapter,
-                                // a chapter button lands at that chapter's start, either way
-                                onPrevious = { onChapterSkip(chapterIndex - 1) },
-                                onNext = { onChapterSkip(chapterIndex + 1) },
-                            )
-                        }
+                        LaunchedEffect(Unit) { onContentsOpened() } // where chapters start
+                        // where each chapter starts in the book, once that is known
+                        val starts = spine.map { chapterPositions[it.href to null] }
+                            .takeIf { all -> null !in all }?.filterNotNull()
+                        // a cover has no text, so it shares 0 with what follows: the very
+                        // start of the bar means the very first page
+                        fun chapterAt(at: Float) =
+                            if (at <= 0.001f) 0
+                            else starts?.indexOfLast { it <= at }?.coerceAtLeast(0)
+                                ?: chapterIndex
+                        ReaderSeekBar(
+                            // room for the shadow, which fading would otherwise cut square
+                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                            fraction = bookFraction,
+                            placeAt = { placeName(chapterAt(it)) },
+                            onSeek = { at ->
+                                val from = bookFraction
+                                val here = position
+                                if (starts != null && from != null && here != null) {
+                                    val index = chapterAt(at)
+                                    val end = starts.getOrNull(index + 1) ?: 1f
+                                    val length = (end - starts[index]).coerceAtLeast(1e-6f)
+                                    onSeek(
+                                        ReaderLocation(
+                                            index,
+                                            ((at - starts[index]) / length)
+                                                .coerceIn(0f, 1f).toDouble(),
+                                        ),
+                                        ReaderLocation(chapterIndex, here.progress),
+                                    )
+                                }
+                            },
+                            hasPrevious = hasPrevChapter,
+                            hasNext = hasNextChapter,
+                            // a chapter button lands at that chapter's start, either way
+                            onPrevious = { onChapterSkip(chapterIndex - 1) },
+                            onNext = { onChapterSkip(chapterIndex + 1) },
+                        )
+
                         ReaderScreenBottomBar(
                             actions = reading.toolbar,
                             // only one popup at a time: a second press closes it again

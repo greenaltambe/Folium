@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.navigation
 
+import com.greenaltambe.folium.ui.theme.Glide
+import com.greenaltambe.folium.ui.theme.ARRIVE
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -22,36 +24,40 @@ import com.greenaltambe.folium.ui.reader.ReaderScreen
 */
 @Composable
 fun Navigator(navController: NavHostController) {
-    val animationSpec = tween<IntOffset>(durationMillis = 300)
+    val glide = tween<IntOffset>(ARRIVE, easing = Glide)
+    val glideFade = tween<Float>(ARRIVE, easing = Glide)
 
     NavHost(
         navController = navController,
         startDestination = FoliumAppScreen.Library,
         modifier = Modifier.fillMaxSize(),
+        // a page comes right across, and the one beneath drifts a little way and dims
         enterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = animationSpec
-            ) + fadeIn(animationSpec = tween(300))
+                animationSpec = glide
+            ) + fadeIn(tween(240))
         },
         exitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.Start,
-                animationSpec = animationSpec
-            ) + fadeOut(animationSpec = tween(300))
+                animationSpec = glide,
+                targetOffset = { it / 4 }
+            ) + fadeOut(glideFade, targetAlpha = 0.5f)
         },
         popEnterTransition = {
             slideIntoContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = animationSpec
-            ) + fadeIn(animationSpec = tween(300))
+                animationSpec = glide,
+                initialOffset = { it / 4 }
+            ) + fadeIn(glideFade, initialAlpha = 0.5f)
         },
         popExitTransition = {
             slideOutOfContainer(
                 towards = AnimatedContentTransitionScope.SlideDirection.End,
-                animationSpec = animationSpec
-            ) + fadeOut(animationSpec = tween(300))
-        }
+                animationSpec = glide
+            ) + fadeOut(tween(ARRIVE))
+        },
     ) {
         composable<FoliumAppScreen.Library> {
             LibraryScreen(

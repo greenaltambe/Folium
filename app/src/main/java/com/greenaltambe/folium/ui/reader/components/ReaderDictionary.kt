@@ -180,6 +180,7 @@ internal fun ReaderDictionaryPopup(
         visible = visible,
         onDismiss = onDismiss,
         heightFraction = 0.65f,
+        closeFromTopOnly = true,
         header = {
             if (trail.size > 1) {
                 IconButton(onClick = { trail = trail.dropLast(1) }) {

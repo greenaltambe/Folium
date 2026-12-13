@@ -1,5 +1,11 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.ui.focus.focusRequester
@@ -18,7 +24,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.material3.Surface
-import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Delete
@@ -143,6 +148,7 @@ internal fun ReaderHighlightPopup(
 // the pages of the card; a submenu replaces the main one and slides back out
 private enum class CardPage { MAIN, NOTE, COLORS }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HighlightCard(
     highlight: Highlight,
@@ -190,7 +196,7 @@ private fun HighlightCard(
         }
 
         Surface(
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             shadowElevation = 8.dp,
             modifier = Modifier.padding(8.dp), // room for the shadow
@@ -212,50 +218,61 @@ private fun HighlightCard(
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
-                        .width(312.dp) // room for six buttons
+                        .width(320.dp) // room for four tiles
                         .heightIn(max = 440.dp)
                         .verticalScroll(rememberScrollState())
                         .padding(12.dp),
                 ) {
                     when (shown) {
                         CardPage.MAIN -> {
-                            slots()
-                            if (note.isNotBlank()) {
-                                Text(
-                                    text = note,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                        .clickable { page = CardPage.NOTE }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                )
+                            CardBlock {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(Modifier.weight(1f)) { slots() }
+                                    FilledTonalIconButton(
+                                        onClick = { page = CardPage.COLORS },
+                                        shapes = IconButtonDefaults.shapes(),
+                                    ) {
+                                        Icon(Icons.Default.Palette, contentDescription = "Edit colours")
+                                    }
+                                }
                             }
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                            // the note, or the way to start one
+                            Surface(
+                                onClick = { page = CardPage.NOTE },
+                                shape = RoundedCornerShape(24.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                IconButton(onClick = { page = CardPage.NOTE }) {
-                                    Icon(Icons.Default.EditNote, contentDescription = "Note")
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.padding(16.dp),
+                                ) {
+                                    Icon(Icons.Default.EditNote, contentDescription = null)
+                                    Text(
+                                        text = note.ifBlank { "Add a note" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
-                                IconButton(onClick = { page = CardPage.COLORS }) {
-                                    Icon(Icons.Default.Palette, contentDescription = "Edit colours")
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CardAction("Copy", Icons.Default.ContentCopy) { onCopy(highlight) }
+                                CardAction("Define", Icons.AutoMirrored.Filled.MenuBook) {
+                                    onDefine(highlight)
                                 }
-                                IconButton(onClick = { onCopy(highlight) }) {
-                                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy")
-                                }
-                                IconButton(onClick = { onDefine(highlight) }) {
-                                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = "Define")
-                                }
-                                IconButton(onClick = { onSend(highlight) }) {
-                                    Icon(Icons.Default.Share, contentDescription = "Send to another app")
-                                }
-                                IconButton(onClick = { onRemove(highlight) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Remove highlight")
-                                }
+                                CardAction("Send to", Icons.Default.Share) { onSend(highlight) }
+                                CardAction("Remove", Icons.Default.Delete) { onRemove(highlight) }
                             }
                         }
 
@@ -303,17 +320,49 @@ private fun HighlightCard(
     }
 }
 
+// a card holding what belongs together, as in the settings
+@Composable
+private fun CardBlock(content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(Modifier.padding(12.dp)) { content() }
+    }
+}
+
+// a labelled tile, like the text styles in Appearance
+@Composable
+private fun RowScope.CardAction(label: String, icon: ImageVector, onClick: () -> Unit) {
+    BouncyChip(
+        onClick = onClick,
+        horizontalPadding = 4.dp,
+        minHeight = 64.dp,
+        modifier = Modifier.weight(1f),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(icon, contentDescription = null)
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
+}
+
 // the top of a submenu: a way back, and its name
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PageHeader(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) {
+        FilledTonalIconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
         }
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(start = 4.dp),
+            modifier = Modifier.padding(start = 12.dp),
         )
     }
 }

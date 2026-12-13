@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.theme.fadeThrough
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.filled.CallToAction
@@ -185,7 +186,7 @@ internal fun ReaderMoreSettings(
     ReaderSheet(
         visible = visible,
         onDismiss = onDismiss,
-        heightFraction = 0.8f,
+        heightFraction = 0.92f,
         closeFromTopOnly = true,
         header = {
             if (page != Page.HOME) {
@@ -211,8 +212,7 @@ internal fun ReaderMoreSettings(
             // further in comes from the right, and back the other way
             transitionSpec = {
                 val side = if (targetState.ordinal < initialState.ordinal) -1 else 1
-                (slideInHorizontally { it * side / 4 } + fadeIn(tween(220))) togetherWith
-                        (slideOutHorizontally { -it * side / 4 } + fadeOut(tween(90)))
+                fadeThrough(side)
             },
             label = "page",
         ) { shown ->

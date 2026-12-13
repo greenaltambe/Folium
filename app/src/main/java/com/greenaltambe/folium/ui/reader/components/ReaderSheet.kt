@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material3.MotionScheme
+import com.greenaltambe.folium.ui.theme.SheetMotion
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -66,41 +68,47 @@ internal fun ReaderSheet(
     }
 
     if (shown) {
-        ModalBottomSheet(
-            onDismissRequest = {
-                shown = false
-                onDismiss()
-            },
-            sheetState = state,
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            scrimColor = Color.Black.copy(alpha = dim),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(heightFraction),
+        // the sheet itself glides; what is in it moves as the rest of the app does
+        val motion = MaterialTheme.motionScheme
+        SheetTheme(SheetMotion) {
+            ModalBottomSheet(
+                onDismissRequest = {
+                    shown = false
+                    onDismiss()
+                },
+                sheetState = state,
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                scrimColor = Color.Black.copy(alpha = dim),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 24.dp, end = 16.dp, bottom = 12.dp),
-                ) {
-                    header()
-                    // tonal, and its shape morphs while pressed (Material 3 Expressive)
-                    FilledTonalIconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Default.Close, contentDescription = "Close")
-                    }
-                }
-                if (closeFromTopOnly) {
-                    // drags and left-over scrolling stop here, so only the handle and the title
-                    // bar above move the sheet
+                SheetTheme(motion) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f)
-                            .nestedScroll(KeepScrolls)
-                            .draggable(rememberDraggableState {}, Orientation.Vertical),
-                    ) { content() }
-                } else content()
+                            .fillMaxHeight(heightFraction),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 24.dp, end = 16.dp, bottom = 12.dp),
+                        ) {
+                            header()
+                            // tonal, and its shape morphs while pressed (Material 3 Expressive)
+                            FilledTonalIconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.Default.Close, contentDescription = "Close")
+                            }
+                        }
+                        if (closeFromTopOnly) {
+                            // drags and left-over scrolling stop here, so only the handle and the title
+                            // bar above move the sheet
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .nestedScroll(KeepScrolls)
+                                    .draggable(rememberDraggableState {}, Orientation.Vertical),
+                            ) { content() }
+                        } else content()
+                    }
+                }
             }
         }
     }
@@ -131,4 +139,16 @@ private val KeepScrolls = object : NestedScrollConnection {
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity) =
         Velocity(0f, available.y)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SheetTheme(motion: MotionScheme, content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = MaterialTheme.colorScheme,
+        motionScheme = motion,
+        shapes = MaterialTheme.shapes,
+        typography = MaterialTheme.typography,
+        content = content,
+    )
 }

@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.theme.fadeThrough
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -178,12 +179,7 @@ fun ReaderSettingsPopup(
                 targetState = tab,
                 transitionSpec = {
                     val towards = if (targetState > initialState) 1 else -1
-                    val slide = spring(
-                        Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow,
-                        IntOffset.VisibilityThreshold,
-                    )
-                    (slideInHorizontally(slide) { it / 3 * towards } + fadeIn()) togetherWith
-                            (slideOutHorizontally(slide) { -it / 3 * towards } + fadeOut())
+                    fadeThrough(towards)
                 },
                 label = "tab",
             ) { shown ->

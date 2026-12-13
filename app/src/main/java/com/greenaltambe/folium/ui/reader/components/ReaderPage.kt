@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.animation.core.tween
+import com.greenaltambe.folium.ui.theme.LEAVE
+import com.greenaltambe.folium.ui.theme.Glide
+import com.greenaltambe.folium.ui.theme.ARRIVE
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -60,10 +64,8 @@ internal fun ReaderPage(
         visible = visible,
         // above the reader's bars, wherever it is declared
         modifier = Modifier.zIndex(1f),
-        enter = slideInHorizontally(
-            spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
-        ) { it } + fadeIn(),
-        exit = slideOutHorizontally { it } + fadeOut(),
+        enter = slideInHorizontally(tween(ARRIVE, easing = Glide)) { it } + fadeIn(tween(240)),
+        exit = slideOutHorizontally(tween(LEAVE, easing = Glide)) { it } + fadeOut(tween(LEAVE)),
     ) {
         // a Surface also stops touches from reaching the page underneath
         Surface(

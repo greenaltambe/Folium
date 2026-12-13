@@ -168,8 +168,8 @@ internal class PageTurner {
             val full = when {
                 hurried -> 110
                 quick -> 220
-                turn.style == TurnAnimation.CURL -> 500
-                else -> 300
+                turn.style == TurnAnimation.CURL -> 380
+                else -> 230
             }
             duration = (full * kotlin.math.abs(target - turn.progress)).toLong().coerceAtLeast(60)
             // from rest a page gathers speed and settles; let go on the way, it only settles
