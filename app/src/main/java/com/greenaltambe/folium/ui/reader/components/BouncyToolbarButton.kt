@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 private const val PRESS_LINGER = 300L // milliseconds
 
 /**
- * A toolbar button that springs and morphs:
+ * A toolbar button that morphs smoothly:
  * resting = soft circle, pressed = squeezes and squares off, selected = wide filled rounded square.
  * The other buttons in the row slide aside as its width changes.
  */
@@ -65,7 +65,7 @@ internal fun BouncyToolbarButton(
     // width from the press as well made it grow and then snap back, which looked like jitter.
     val width by animateDpAsState(
         targetValue = if (selected) 72.dp else 48.dp,
-        animationSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow),
+        animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
         label = "width",
     )
     // circle at rest, rounded square when selected, squarer still while held
@@ -80,8 +80,8 @@ internal fun BouncyToolbarButton(
     )
     // the press squeeze only scales the drawing, so it never pushes the other buttons around
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.9f else 1f,
-        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium),
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium),
         label = "scale",
     )
     val container by animateColorAsState(

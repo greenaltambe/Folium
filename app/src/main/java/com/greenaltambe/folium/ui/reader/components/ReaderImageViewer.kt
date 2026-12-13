@@ -76,7 +76,7 @@ internal fun ReaderImageViewer(
         visible = visible,
         modifier = Modifier.zIndex(2f),
         enter = fadeIn() + scaleIn(
-            spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow), initialScale = 0.85f
+            spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow), initialScale = 0.92f
         ),
         exit = fadeOut() + scaleOut(targetScale = 0.9f),
     ) {

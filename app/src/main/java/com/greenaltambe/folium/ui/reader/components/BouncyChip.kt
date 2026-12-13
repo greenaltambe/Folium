@@ -23,14 +23,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 
-// A large button that shrinks when pressed, springs back, and morphs into a pill when selected.
+// A large button that shrinks slightly when pressed, eases back, and morphs into a pill when selected.
 // Used by both reader popups.
 @Composable
 internal fun BouncyChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
-    pressedScale: Float = 0.9f,
+    pressedScale: Float = 0.96f,
     contentAlignment: Alignment = Alignment.Center,
     horizontalPadding: Dp = 20.dp,
     minHeight: Dp = 56.dp,
@@ -39,10 +39,10 @@ internal fun BouncyChip(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
-    // low damping = visible bounce
+    // settles without bouncing
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
+        animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
         label = "scale",
     )
     val corner by animateDpAsState(
@@ -51,7 +51,7 @@ internal fun BouncyChip(
             selected -> 28.dp
             else -> 16.dp
         },
-        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
+        animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
         label = "corner",
     )
     val container by animateColorAsState(

@@ -74,10 +74,10 @@ internal fun ReaderPopup(
         val origin = TransformOrigin(pivotFractionX = originX, pivotFractionY = 1f)
         AnimatedVisibility(
             visible = visible,
-            enter = scaleIn(initialScale = 0.6f, transformOrigin = origin) + fadeIn(tween(200)),
+            enter = scaleIn(initialScale = 0.92f, transformOrigin = origin) + fadeIn(tween(200)),
             exit = scaleOut(
                 animationSpec = tween(180, easing = FastOutLinearInEasing),
-                targetScale = 0.8f,
+                targetScale = 0.92f,
                 transformOrigin = origin,
             ) + fadeOut(tween(150)),
             modifier = Modifier

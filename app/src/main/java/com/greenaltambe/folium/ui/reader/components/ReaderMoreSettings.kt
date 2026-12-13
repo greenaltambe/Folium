@@ -504,7 +504,7 @@ private fun OpenOrSwitchRow(
             checked = checked,
             onCheckedChange = onSwitch,
             thumbContent = {
-                AnimatedVisibility(checked, enter = scaleIn(), exit = scaleOut()) {
+                AnimatedVisibility(checked, enter = scaleIn(initialScale = 0.9f), exit = scaleOut(targetScale = 0.9f)) {
                     Icon(Icons.Default.Check, contentDescription = null, Modifier.size(16.dp))
                 }
             },
@@ -850,7 +850,7 @@ internal fun ColorPicker(color: Int, onColor: (Int) -> Unit) {
     }
 }
 
-// A line that squeezes and squares off while pressed, then springs back, like the app's buttons.
+// A line that squeezes and squares off while pressed, then eases back, like the app's buttons.
 // [action] adds what pressing it does.
 @Composable
 internal fun BouncyRow(
@@ -861,8 +861,8 @@ internal fun BouncyRow(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
-        animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
         label = "scale",
     )
     val inCard = LocalInCard.current
@@ -907,7 +907,7 @@ internal fun <T> MenuRow(
     // the arrow turns over while the list is out
     val turn by animateFloatAsState(
         targetValue = if (open) 180f else 0f,
-        animationSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow),
+        animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
         label = "arrow",
     )
     val indication = LocalIndication.current
@@ -975,7 +975,7 @@ internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> U
             onCheckedChange = null,
             thumbContent = {
                 // the tick pops in as it turns on
-                AnimatedVisibility(checked, enter = scaleIn(), exit = scaleOut()) {
+                AnimatedVisibility(checked, enter = scaleIn(initialScale = 0.9f), exit = scaleOut(targetScale = 0.9f)) {
                     Icon(Icons.Default.Check, contentDescription = null, Modifier.size(16.dp))
                 }
             },

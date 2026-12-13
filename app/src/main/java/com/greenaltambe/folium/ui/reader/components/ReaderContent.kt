@@ -684,7 +684,7 @@ fun ReaderContent(
                                 showImage = true
                             },
                             bridgeState = pageState,
-                            chromeShown = showChrome,
+                            chromeShown = showChrome && draft == null,
                             onPositionChanged = { position = it },
                             chapterUrl = chapterUrl,
                             chapterIndex = chapterIndex,
@@ -971,8 +971,8 @@ fun ReaderContent(
                 // shows that the corner tap took
                 AnimatedVisibility(
                     visible = taps.corner && bookmarksHere.isNotEmpty() && !showChrome,
-                    enter = scaleIn() + fadeIn(),
-                    exit = scaleOut() + fadeOut(),
+                    enter = scaleIn(initialScale = 0.9f) + fadeIn(),
+                    exit = scaleOut(targetScale = 0.9f) + fadeOut(),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
@@ -1150,13 +1150,12 @@ fun ReaderContent(
                     },
                 )
 
-                // the pill glides up and down with the toolbar, bouncing only on the way up like it does
+                // the pill glides up and down with the toolbar, settling like it does
                 val returnPillBottom by animateDpAsState(
                     targetValue = if (showChrome) 168.dp // over the seek bar too
                     else 16.dp + if (statusBar.atTop) 0.dp else statusRoom,
                     animationSpec = spring(
-                        dampingRatio = if (showChrome) Spring.DampingRatioMediumBouncy
-                        else Spring.DampingRatioNoBouncy,
+                        dampingRatio = Spring.DampingRatioNoBouncy,
                         stiffness = Spring.StiffnessMediumLow,
                     ),
                     label = "returnPillBottom",
@@ -1181,11 +1180,11 @@ fun ReaderContent(
                 AnimatedVisibility(
                     visible = showChrome && draft == null,
                     modifier = Modifier.align(Alignment.TopCenter),
-                    // bounces in from above like the toolbar from below. No fade on the way in:
+                    // slides in from above like the toolbar from below. No fade on the way in:
                     // a fading layer would cut off what the bar draws above itself
                     enter = slideInVertically(
                         spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            dampingRatio = Spring.DampingRatioNoBouncy,
                             stiffness = Spring.StiffnessMediumLow,
                         )
                     ) { -it },
@@ -1208,10 +1207,10 @@ fun ReaderContent(
                 AnimatedVisibility(
                     visible = showChrome && draft == null,
                     modifier = Modifier.align(Alignment.BottomCenter),
-                    // the toolbar bounces in from below
+                    // the toolbar slides in from below
                     enter = slideInVertically(
                         spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            dampingRatio = Spring.DampingRatioNoBouncy,
                             stiffness = Spring.StiffnessMediumLow,
                         )
                     ) { it } + fadeIn(),
@@ -1316,7 +1315,7 @@ fun ReaderContent(
                     modifier = Modifier.align(Alignment.BottomCenter),
                     enter = slideInVertically(
                         spring(
-                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            dampingRatio = Spring.DampingRatioNoBouncy,
                             stiffness = Spring.StiffnessMediumLow,
                         )
                     ) { it } + fadeIn(),

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import com.greenaltambe.folium.ui.reader.buildScrollScreenScript
 import com.greenaltambe.folium.data.preferences.TapPreferences
 import com.greenaltambe.folium.data.preferences.TapAction
+import kotlin.math.hypot
 import kotlin.math.sign
 import kotlin.math.atan2
 import android.view.VelocityTracker
@@ -123,7 +124,7 @@ internal fun EpubWebView(
     taps: TapPreferences,
     onTapAction: (TapAction) -> Unit, // all but turning pages, which happens here
     modifier: Modifier = Modifier,
-    chromeShown: Boolean = false, // in pages mode a tap then only puts the bars away
+    chromeShown: Boolean = false, // a tap or swipe on the page then only puts the bars away
     // passed in by a caller that needs to ask the page something, such as where it is scrolled
     bridgeState: WebViewBridgeState = remember { WebViewBridgeState() },
     onPositionChanged: (PagePosition) -> Unit = {},
@@ -501,26 +502,9 @@ internal fun EpubWebView(
                 val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
                 var velocity: VelocityTracker? = null
                 var lean = 0f
-                var barsLeaving = false // a swipe put the bars away, and waits for them to go
-                var released = 0 // the way to turn, if the finger lifted during that wait
-
-                // the turn starts from a picture of the screen, so the bars must be gone first
-                val afterBars = Runnable {
-                    barsLeaving = false
-                    if (dragStep != 0) {
-                        animating = animates()
-                        if (animating) {
-                            beginTurn(dragStep)
-                            turner.drag(progress, lean)
-                        }
-                    } else if (released != 0) turnPage(released)
-                    released = 0
-                }
-
                 fun endDrag(finish: Boolean) {
                     if (dragStep == 0) return
-                    if (barsLeaving) released = if (finish) dragStep else 0
-                    else if (animating) turner.release(finish)
+                    if (animating) turner.release(finish)
                     else if (finish) turnPage(dragStep)
                     dragStep = 0
                 }
@@ -532,8 +516,29 @@ internal fun EpubWebView(
                 var lastY = 0f
                 var choosing = false // a finger is moving the sentence being read
 
+                var dismissing = false // this touch began with the bars up
+                var dismissed = false // and has put them away
+
                 // feed every touch to both detectors; only a page drag is kept from the WebView
                 setOnTouchListener { view, event ->
+                    // with the bars up, a whole touch only puts them away: nothing scrolls, turns
+                    // or opens
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                        dismissing = latestChromeShown
+                        dismissed = false
+                        downX = event.rawX
+                        downY = event.rawY
+                    }
+                    if (dismissing) {
+                        val tapped = event.actionMasked == MotionEvent.ACTION_UP
+                        val swiped = event.actionMasked == MotionEvent.ACTION_MOVE &&
+                                hypot(event.rawX - downX, event.rawY - downY) > slop
+                        if (!dismissed && (tapped || swiped)) {
+                            dismissed = true
+                            latestOnToggleChrome()
+                        }
+                        return@setOnTouchListener true
+                    }
                     gestureDetector.onTouchEvent(event)
                     val paged = latestPreferences.paged
                     if (!isSelecting && !paged && !dimming && !choosing) edgePullDetector.onTouchEvent(view, event)
@@ -663,13 +668,6 @@ internal fun EpubWebView(
                                 cancel.recycle()
                                 waitingTurns = 0 // the finger takes over
                                 if (animating) beginTurn(dragStep)
-                                else if (latestChromeShown && !barsLeaving &&
-                                    latestPreferences.turnAnimation != TurnAnimation.NONE
-                                ) {
-                                    barsLeaving = true
-                                    latestOnToggleChrome()
-                                    view.postDelayed(afterBars, BARS_LEAVE_MS)
-                                }
                             }
                             if (dragStep != 0) {
                                 val length = if (vertical) view.height else view.width
@@ -799,8 +797,6 @@ internal fun EpubWebView(
         },
     )
 }
-
-private const val BARS_LEAVE_MS = 450L // how long the top and bottom bars take to slide away
 
 // Scrolling fires many events, so only one read runs at a time
 internal fun reportPosition(

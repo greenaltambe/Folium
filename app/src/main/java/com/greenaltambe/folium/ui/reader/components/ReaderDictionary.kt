@@ -484,7 +484,7 @@ private fun LinkRow(label: String, icon: ImageVector, onClick: () -> Unit) {
     ActionRow(label, icon, trailing = Icons.AutoMirrored.Filled.KeyboardArrowRight, onClick = onClick)
 }
 
-// the same springy line as in the other settings: a picture, what it is, and what tapping does
+// the same kind of line as in the other settings: a picture, what it is, and what tapping does
 @Composable
 internal fun ActionRow(
     title: String,
@@ -677,7 +677,7 @@ private fun DictionaryPages(more: Boolean, onAdd: () -> Unit) {
                     checked = on,
                     onCheckedChange = { turn(it) },
                     thumbContent = {
-                        AnimatedVisibility(on, enter = scaleIn(), exit = scaleOut()) {
+                        AnimatedVisibility(on, enter = scaleIn(initialScale = 0.9f), exit = scaleOut(targetScale = 0.9f)) {
                             Icon(Icons.Default.Check, contentDescription = null, Modifier.size(16.dp))
                         }
                     },

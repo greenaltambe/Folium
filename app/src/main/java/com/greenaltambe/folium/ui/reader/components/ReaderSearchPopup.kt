@@ -222,7 +222,7 @@ private fun SearchBar(
         Column(modifier = Modifier.padding(top = 12.dp)) {
             AnimatedVisibility(
                 visible = showOptions,
-                enter = expandVertically(spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)) + fadeIn(),
+                enter = expandVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
                 Options(state.options, onOptionsChange)
@@ -376,8 +376,8 @@ private fun Results(
         // a long list gets a quick way back
         AnimatedVisibility(
             visible = scrolled,
-            enter = scaleIn(spring(Spring.DampingRatioMediumBouncy)) + fadeIn(),
-            exit = scaleOut() + fadeOut(),
+            enter = scaleIn(spring(Spring.DampingRatioNoBouncy)) + fadeIn(),
+            exit = scaleOut(targetScale = 0.9f) + fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp),

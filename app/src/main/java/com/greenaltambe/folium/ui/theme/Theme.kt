@@ -93,7 +93,7 @@ fun FoliumTheme(
 
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
-        motionScheme = MotionScheme.expressive(),
+        motionScheme = MotionScheme.standard(),
         typography = Typography,
         content = content
     )

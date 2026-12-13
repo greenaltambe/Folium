@@ -39,7 +39,7 @@ fun ReaderScreenTopBar(
     val barColor = MaterialTheme.colorScheme.surfaceContainer
     TopAppBar(
         modifier = modifier
-            // more of the bar above the screen's edge, so no gap opens when it bounces down
+            // more of the bar above the screen's edge, so no gap opens when it slides down
             .drawBehind {
                 val extra = 64.dp.toPx()
                 drawRect(barColor, topLeft = Offset(0f, -extra), size = Size(size.width, extra))

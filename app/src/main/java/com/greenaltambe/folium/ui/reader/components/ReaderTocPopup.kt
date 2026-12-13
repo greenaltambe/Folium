@@ -119,11 +119,11 @@ fun ReaderChapterList(
                     val isTopLevel = parents[index] == -1
 
                     Column(
-                        // rows spring into their new places
+                        // rows glide into their new places
                         modifier = Modifier.animateItem(
                             fadeInSpec = tween(200),
                             placementSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                dampingRatio = Spring.DampingRatioNoBouncy,
                                 stiffness = Spring.StiffnessMediumLow,
                             ),
                             fadeOutSpec = tween(120),
@@ -183,7 +183,7 @@ fun ReaderChapterList(
                                 val rotation by animateFloatAsState(
                                     targetValue = if (isOpen) 180f else 0f,
                                     animationSpec = spring(
-                                        Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow
+                                        Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow
                                     ),
                                     label = "arrow",
                                 )

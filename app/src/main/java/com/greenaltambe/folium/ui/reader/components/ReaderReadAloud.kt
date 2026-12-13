@@ -297,8 +297,8 @@ internal fun ReadAloud(
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = !open,
-            enter = scaleIn() + fadeIn(),
-            exit = scaleOut() + fadeOut(),
+            enter = scaleIn(initialScale = 0.9f) + fadeIn(),
+            exit = scaleOut(targetScale = 0.9f) + fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)

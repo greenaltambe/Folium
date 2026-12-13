@@ -67,8 +67,8 @@ internal fun ReaderSeekBar(
         dragged?.let { last = it }
         AnimatedVisibility(
             visible = dragged != null,
-            enter = scaleIn() + fadeIn(),
-            exit = scaleOut() + fadeOut(),
+            enter = scaleIn(initialScale = 0.9f) + fadeIn(),
+            exit = scaleOut(targetScale = 0.9f) + fadeOut(),
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),

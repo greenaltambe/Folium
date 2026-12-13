@@ -118,8 +118,8 @@ internal fun ReaderHighlightPopup(
         val origin = TransformOrigin(0.5f, if (atTop) 0f else 1f)
         AnimatedVisibility(
             visible = visible && highlight != null,
-            enter = scaleIn(initialScale = 0.8f, transformOrigin = origin) + fadeIn(),
-            exit = scaleOut(targetScale = 0.8f, transformOrigin = origin) + fadeOut(),
+            enter = scaleIn(initialScale = 0.92f, transformOrigin = origin) + fadeIn(),
+            exit = scaleOut(targetScale = 0.92f, transformOrigin = origin) + fadeOut(),
             modifier = Modifier
                 .align(if (atTop) Alignment.TopCenter else Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.ime))
@@ -202,9 +202,9 @@ private fun HighlightCard(
                     val direction = if (targetState == CardPage.MAIN) -1 else 1
                     (slideInHorizontally { direction * it / 3 } + fadeIn(tween(220, delayMillis = 60)))
                         .togetherWith(slideOutHorizontally { -direction * it / 3 } + fadeOut(tween(90)))
-                        // the card itself springs to the new page's size
+                        // the card itself eases to the new page's size
                         .using(SizeTransform { _, _ ->
-                            spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)
+                            spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
                         })
                 },
                 label = "highlightPage",
