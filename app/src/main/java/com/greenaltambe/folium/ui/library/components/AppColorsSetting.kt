@@ -103,18 +103,20 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
                 onSelected = { scope.launch { preferences.setStatusPills(it == 0) } },
             )
         }
-        Text(
-            text = "Book count under series",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
-        )
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            SlidingTabs(
-                titles = listOf("Show", "Hide"),
-                selected = if (counts) 0 else 1,
-                onSelected = { scope.launch { preferences.setCountPlates(it == 0) } },
+        if (!grid) {
+            Text(
+                text = "Book count under series",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
             )
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                SlidingTabs(
+                    titles = listOf("Show", "Hide"),
+                    selected = if (counts) 0 else 1,
+                    onSelected = { scope.launch { preferences.setCountPlates(it == 0) } },
+                )
+            }
         }
         if (!grid) {
             Text(

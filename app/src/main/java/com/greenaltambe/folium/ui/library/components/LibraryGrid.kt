@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.getValue
@@ -70,15 +73,21 @@ private val FRONT =
 // soft, and thrown downwards
 private val LIFT = Shadow(radius = 12.dp, color = Color.Black.copy(alpha = 0.3f), offset = DpOffset(0.dp, 6.dp))
 
+/** The key of the books in no series, when the grid is grouped by series. */
+internal const val NO_SERIES = "\u0000alone"
+
 private val ACROSS = 136.dp // a cover's width in a row that scrolls sideways
 private val EDGE = 20.dp
 
 // one group as it is shown: its name, its books, and the way to see all of them
 private class Shelf(
+    val key: String,
     val name: String,
     val entries: List<ShelfEntry>,
     val onAll: () -> Unit,
     val onMore: (() -> Unit)? = null, // a series has a menu of its own
+    val count: Int? = null, // said under a series' name
+    val start: Int = 0, // where the row first stands
 )
 
 /**
@@ -98,53 +107,59 @@ fun LibraryGrid(
     onOpenGroup: (String) -> Unit,
     selected: List<String>?,
     numbered: Boolean, // whether to say which volume each is
-    counted: Boolean, // whether to say how many books a series has
+    page: String?, // the series or group opened; null for the whole library
     modifier: Modifier = Modifier,
     top: Dp = 0.dp, // room for what floats over the first
     booksShown: () -> Float = { 1f },
 ) {
-    val cell: @Composable (ShelfEntry, Modifier) -> Unit = { entry, place ->
-        when (entry) {
-            is ShelfEntry.One -> BookCell(
-                entry.shelved, onBookClick, onBookHeld,
-                onMore = onBookMore.takeIf { selected == null },
-                picking = selected != null,
-                picked = selected?.indexOf(entry.shelved.book.uri)?.takeIf { it >= 0 },
-                numbered = numbered,
-                modifier = place,
-            )
-            is ShelfEntry.Stack -> SeriesCell(
-                entry, onOpenSeries,
-                onMore = onSeriesMore.takeIf { selected == null },
-                counted = counted,
-                modifier = place,
-            )
-        }
+    // large text gets fewer, wider covers
+    val wider = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+    val cell: @Composable (ShelvedBook, Boolean, Modifier) -> Unit = { shelved, volumes, place ->
+        BookCell(
+            shelved, onBookClick, onBookHeld,
+            onMore = onBookMore.takeIf { selected == null },
+            picking = selected != null,
+            picked = selected?.indexOf(shelved.book.uri)?.takeIf { it >= 0 },
+            numbered = volumes,
+            modifier = place,
+        )
     }
     // by series, every series is a group of its own, and the rest make up the last
     val shelves = if (bySeries) {
         // by each book's own series: a series showing only one book just now is still one
         val byName = sections.flatMap { it.entries }.flatMap { it.books }
             .groupBy { it.series?.let(::looseName) }
-        val series = byName.filterKeys { it != null }.values.map { books ->
+        val series = byName.filterKeys { it != null }.map { (key, books) ->
             val name = usualSpelling(books.map { it.series!! })
+            val volumes = books.sortedBy { it.seriesIndex ?: Double.MAX_VALUE }
+            val lead = ShelfEntry.Stack(name, volumes).lead
             Shelf(
+                key!!,
                 name,
-                books.sortedBy { it.seriesIndex ?: Double.MAX_VALUE }.map { ShelfEntry.One(it) },
+                volumes.map { ShelfEntry.One(it) },
                 onAll = { onOpenSeries(name) },
                 onMore = { onSeriesMore(name) },
+                count = volumes.size,
+                // at the one being read, or next to be
+                start = volumes.indexOf(lead).coerceAtLeast(0),
             )
         }
         val alone = byName[null].orEmpty().map { ShelfEntry.One(it) }
         if (series.isEmpty() || alone.isEmpty()) series
-        else series + Shelf("Not in a series", alone, onAll = { onOpenGroup("Not in a series") })
+        else series + Shelf(
+            NO_SERIES, "Not in a series", alone, onAll = { onOpenGroup(NO_SERIES) },
+        )
     } else {
         sections.mapNotNull { section ->
-            section.heading?.let { Shelf(it, section.entries, onAll = { onOpenGroup(it) }) }
+            section.heading?.let {
+                Shelf(section.key, it, section.entries, onAll = { onOpenGroup(section.key) })
+            }
         }
     }
     val rows = rememberLazyListState()
-    val grid = rememberLazyGridState()
+    // the whole library keeps its place; an opened page starts at its own top
+    val whole = rememberLazyGridState()
+    val opened = rememberSaveable(page, saver = LazyGridState.Saver) { LazyGridState() }
 
     if (shelves.isNotEmpty()) LazyColumn(
         state = rows,
@@ -152,7 +167,7 @@ fun LibraryGrid(
         verticalArrangement = Arrangement.spacedBy(20.dp),
         modifier = modifier.fillMaxSize(),
     ) {
-        items(shelves, key = { it.name }) { shelf ->
+        items(shelves, key = { it.key }) { shelf ->
             Column(Modifier.arriving(booksShown)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -161,16 +176,24 @@ fun LibraryGrid(
                         .heightIn(min = 48.dp)
                         .padding(start = EDGE, end = 8.dp),
                 ) {
-                    Text(
-                        text = shelf.name,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
+                    Column(
+                        Modifier
                             .weight(1f)
-                            .semantics { heading() },
-                    )
+                            .semantics(mergeDescendants = true) { heading() },
+                    ) {
+                        Text(
+                            text = shelf.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (shelf.count != null) Text(
+                            text = "${shelf.count} books",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     // only where there is more than a screen shows
                     if (shelf.entries.size > 2) TextButton(
                         onClick = shelf.onAll,
@@ -193,23 +216,27 @@ fun LibraryGrid(
                     }
                 }
                 LazyRow(
+                    state = rememberLazyListState(shelf.start),
                     contentPadding = PaddingValues(start = EDGE, end = EDGE, top = 8.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    items(shelf.entries, key = { it.key }) { cell(it, Modifier.width(ACROSS)) }
+                    items(shelf.entries.flatMap { it.books }, key = { it.book.uri }) {
+                        cell(it, shelf.count != null, Modifier.width(ACROSS * wider))
+                    }
                 }
             }
         }
     } else LazyVerticalGrid(
-        state = grid,
-        columns = GridCells.Adaptive(96.dp),
+        state = if (page == null) whole else opened,
+        columns = GridCells.Adaptive(96.dp * wider),
         contentPadding = PaddingValues(start = EDGE, top = 12.dp + top, end = EDGE, bottom = 16.dp + bottom),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
         modifier = modifier.fillMaxSize(),
     ) {
-        gridItems(sections.flatMap { it.entries }, key = { it.key }) {
-            cell(it, Modifier.arriving(booksShown))
+        val books = sections.flatMap { it.entries }.flatMap { it.books }
+        gridItems(books, key = { it.book.uri }) {
+            cell(it, numbered, Modifier.arriving(booksShown))
         }
     }
 }
@@ -276,52 +303,6 @@ private fun BookCell(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun SeriesCell(
-    stack: ShelfEntry.Stack,
-    onOpen: (String) -> Unit,
-    onMore: ((String) -> Unit)?,
-    counted: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val press = remember { MutableInteractionSource() }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                interactionSource = press, indication = null,
-                onClickLabel = "Open series", onClick = { onOpen(stack.name) },
-            )
-            .semantics {
-                contentDescription = "${stack.name}, series of ${stack.books.size} books"
-            }
-    ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
-            // the edges of the books behind say there is more than one
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(start = 12.dp, bottom = 12.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, FRONT)
-            )
-            Cover(
-                stack.lead.book,
-                Modifier.fillMaxSize().padding(end = 6.dp, top = 6.dp).dropShadow(FRONT, LIFT),
-                shape = FRONT,
-            )
-            Box(
-                Modifier.fillMaxSize().padding(end = 6.dp, top = 6.dp).clip(FRONT)
-                    .indication(press, ripple())
-            )
-            if (onMore != null) {
-                MoreButton(stack.name, { onMore(stack.name) }, Modifier.align(Alignment.BottomEnd))
-            }
-        }
-        Caption(stack.name, if (counted) "${stack.books.size} books" else "Series")
-    }
-}
-
 // the name in bold, and who wrote it in grey
 @Composable
 private fun Caption(title: String, detail: String) {
@@ -329,6 +310,8 @@ private fun Caption(title: String, detail: String) {
         text = title,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Bold,
+        // always two lines high, so a row does not change height as it is swiped
+        minLines = 2,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.padding(top = 10.dp),
@@ -337,7 +320,8 @@ private fun Caption(title: String, detail: String) {
         text = detail,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 2,
+        minLines = 1,
+        maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
 }

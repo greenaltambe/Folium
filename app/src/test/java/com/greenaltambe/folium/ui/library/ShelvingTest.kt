@@ -133,4 +133,20 @@ class ShelvingTest {
         assertEquals(listOf("Slime", "Slime", null), books.map { it.series })
         assertEquals(listOf(1.0, 2.0, null), books.map { it.seriesIndex })
     }
+
+    @Test
+    fun smallGroupsAreGatheredAndKeysStayApart() {
+        val books = shelve(
+            listOf(
+                book("a", "Ann", "h1"), book("b", "Bea", "h2"),
+                book("c", "Cy", "h3"), book("d", "Dot", "h4"), book("e", "Dot", "h5"),
+            ),
+            emptyList(), emptyList(),
+        )
+        val groups = layOut(books, LibraryGroup.AUTHOR, null)
+        val gathered = gather(groups, smallGroups(groups))
+        assertEquals(listOf("Dot", "Others"), gathered.map { it.heading })
+        assertEquals(3, gathered.last().entries.size)
+        assertEquals(gathered.size, gathered.map { it.key }.distinct().size)
+    }
 }

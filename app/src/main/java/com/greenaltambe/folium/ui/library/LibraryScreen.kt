@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.ui.library.components.NO_SERIES
 import com.greenaltambe.folium.ui.library.components.BulkActions
 import com.greenaltambe.folium.ui.library.components.BulkSheet
 import com.greenaltambe.folium.ui.library.components.BookActions
@@ -83,27 +84,44 @@ fun LibraryScreen(
     } ?: found
     // and so with one group of the grid, opened to see all of it
     val openGroup = viewModel.openGroup.takeIf { viewModel.asGrid == true }
-    val here = openGroup?.let { name ->
+    // the grid puts its groups of one together. Which those are does not hang on the pill chosen,
+    // so that a group opened holds what its row did
+    val groups = if (viewModel.asGrid == true && group != LibraryGroup.SERIES) {
+        layOut(inSeries, group, null)
+    } else emptyList()
+    val small = smallGroups(groups)
+    val opened = gather(groups, small).firstOrNull { it.key == openGroup }
+    val here = when {
+        openGroup == null -> inSeries
         // those in no series are not a group the shelves know of
-        if (group == LibraryGroup.SERIES) {
-            inSeries.filter { it.series == null }
-        } else {
-            layOut(inSeries, group, null).firstOrNull { it.heading == name }
-                ?.entries?.flatMap { it.books }.orEmpty()
-        }
-    } ?: inSeries
+        openGroup == NO_SERIES -> inSeries.filter { it.series == null }
+        else -> opened?.entries?.flatMap { it.books }.orEmpty()
+    }
+    val openName = openGroup?.let {
+        if (it == NO_SERIES) "Not in a series" else opened?.heading ?: "Books"
+    }
     val chosenBooks = only?.let { kind -> here.filter { it.status == kind } } ?: here
-    val sections = layOut(
-        chosenBooks, if (openGroup != null) LibraryGroup.NONE else group, viewModel.openSeries,
+    val sections = gather(
+        layOut(chosenBooks, if (openGroup != null) LibraryGroup.NONE else group, viewModel.openSeries),
+        small.takeIf { openGroup == null && viewModel.openSeries == null }.orEmpty(),
     )
     // a new choice or order comes in softly; typing a search answers at once
     val moving = rearranging(
         listOf(
             only, viewModel.sort, viewModel.reversed, group,
             viewModel.openSeries, openGroup,
-        ), sections,
+        ),
+        // what page it is goes out and comes in with its books
+        Drawn(
+            page = viewModel.openSeries ?: openGroup,
+            bySeries = group == LibraryGroup.SERIES && openGroup == null &&
+                    viewModel.openSeries == null,
+            numbered = viewModel.openSeries != null,
+            sections = sections,
+        ),
     )
-    val shown = moving.items
+    val drawn = moving.items
+    val shown = drawn.sections
     val selected = viewModel.selected
     var editing by remember { mutableStateOf<List<String>?>(null) } // whose series is being set
     var next by remember { mutableStateOf<List<String>?>(null) } // to be edited once the menu is away
@@ -170,7 +188,7 @@ fun LibraryScreen(
                     },
                     onSearchFocus = { typing = it },
                     onOptions = { sorting = true },
-                    series = viewModel.openSeries ?: openGroup,
+                    series = viewModel.openSeries ?: openName,
                     onCloseSeries = {
                         if (viewModel.openSeries != null) viewModel.openSeries = null
                         else viewModel.openGroup = null
@@ -189,6 +207,7 @@ fun LibraryScreen(
                                 }.map { it.book.uri }).distinct().ifEmpty { null }
                     },
                     onPickedOptions = { acting = true },
+                    onSearch = { viewModel.query = "" },
                     onSeriesOptions = viewModel.openSeries?.let { name -> { seriesMenu = name } },
                 )
             }
@@ -208,8 +227,8 @@ fun LibraryScreen(
                     when (viewModel.asGrid) {
                         true -> LibraryGrid(
                             sections = shown,
-                            bySeries = group == LibraryGroup.SERIES && openGroup == null &&
-                                    viewModel.openSeries == null,
+                            bySeries = drawn.bySeries,
+                            page = drawn.page,
                             onOpenGroup = { viewModel.openGroup = it },
                             top = over,
                             bottom = under,
@@ -224,8 +243,7 @@ fun LibraryScreen(
                             onOpenSeries = { viewModel.openSeries = it },
                             onSeriesMore = { seriesMenu = it },
                             selected = selected,
-                            numbered = viewModel.openSeries != null,
-                            counted = viewModel.countPlates,
+                            numbered = drawn.numbered,
                             booksShown = moving.shown,
                         )
                         false -> LibraryShelf(
@@ -544,3 +562,11 @@ fun LibraryScreen(
 //    }
 //    target
 //}
+
+// what the books' area is drawing, all of one moment
+private data class Drawn(
+    val page: String?,
+    val bySeries: Boolean,
+    val numbered: Boolean,
+    val sections: List<Section>,
+)

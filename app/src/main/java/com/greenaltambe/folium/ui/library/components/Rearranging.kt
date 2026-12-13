@@ -15,14 +15,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 
 /** The books to draw for now, and how far in they are (0 to 1). */
-class Rearranging<T>(val items: List<T>, val shown: () -> Float)
+class Rearranging<T>(val items: T, val shown: () -> Float)
 
 /**
  * When [arrangement] changes, the books there go out before the new ones come in. Other changes
  * to [items], such as a book moving along after being read, show at once.
  */
 @Composable
-fun <T> rearranging(arrangement: Any, items: List<T>): Rearranging<T> {
+fun <T> rearranging(arrangement: Any, items: T): Rearranging<T> {
     var current by remember { mutableStateOf(arrangement) }
     var last by remember { mutableStateOf(items) }
     val shown = remember { Animatable(1f) }

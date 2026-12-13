@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -83,6 +84,7 @@ fun LibraryTopBar(
     onSetSeries: () -> Unit,
     onSelectAll: () -> Unit,
     onPickedOptions: () -> Unit, // what else can be done with them
+    onSearch: () -> Unit, // within the series or group that is open
     onSeriesOptions: (() -> Unit)?, // the open series' menu; null when it is not a series
     modifier: Modifier = Modifier,
 ) {
@@ -134,10 +136,14 @@ fun LibraryTopBar(
                     TitleIsland(shelf, modifier = left) {
                         BouncyToolbarButton(Ph.ArrowLeft, "Back", onCloseSeries, compact = true)
                     }
-                    if (configurable) Island(right) {
-                        BouncyToolbarButton(
+                    Island(right) {
+                        BouncyToolbarButton(Ph.MagnifyingGlass, "Search", onSearch, compact = true)
+                        // a series is always in its volumes' order: it has nothing to sort
+                        if (configurable) BouncyToolbarButton(
                             Ph.SlidersHorizontal, "Series options",
                             { onSeriesOptions?.invoke() }, compact = true,
+                        ) else BouncyToolbarButton(
+                            Ph.SlidersHorizontal, "View options", onOptions, compact = true,
                         )
                     }
                 }
@@ -188,7 +194,10 @@ private fun RowScope.LibraryIslands(
     // not again on coming back to a search already typed
     LaunchedEffect(searching) {
         if (query == null) focusManager.clearFocus()
-        else if (query.isEmpty()) focus.requestFocus()
+        else if (query.isEmpty()) {
+            withFrameNanos { } // the field may only just have been made
+            focus.requestFocus()
+        }
     }
 
     Island(name) {

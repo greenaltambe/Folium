@@ -107,7 +107,11 @@ private fun folderName(path: String) = path.trimEnd(':').substringAfterLast('/')
     .let { if (it == "primary") "Phone storage" else it }
 
 /** Entries under one heading, or under none. */
-data class Section(val heading: String?, val entries: List<ShelfEntry>)
+data class Section(
+    val heading: String?,
+    val entries: List<ShelfEntry>,
+    val key: String = heading.orEmpty(), // two sections may be called the same
+)
 
 /** What was [chosen] by hand wins; otherwise the reading says. */
 fun statusOf(chosen: String?, progress: ReadingProgress?): ReadStatus =
@@ -220,10 +224,10 @@ fun layOut(books: List<ShelvedBook>, group: LibraryGroup, opened: String?): List
         .groupBy { name(it)?.trim()?.ifEmpty { null }?.let(::looseName) }
         .map { (key, theirs) ->
             val heading = if (key == null) null else usualSpelling(theirs.map { name(it)!! })
-            heading to theirs
+            Triple(key.orEmpty(), heading, theirs)
         }
-        .sortedWith(compareBy(nullsLast(NATURAL)) { it.first })
-        .map { (heading, theirs) -> Section(heading ?: "Unknown", ones(theirs)) }
+        .sortedWith(compareBy(nullsLast(NATURAL)) { it.second })
+        .map { (key, heading, theirs) -> Section(heading ?: "Unknown", ones(theirs), key) }
 
     return when (group) {
         LibraryGroup.NONE -> section(ones(books))
@@ -243,13 +247,15 @@ fun layOut(books: List<ShelvedBook>, group: LibraryGroup, opened: String?): List
             .entries.sortedWith(
                 compareBy(nullsLast(NATURAL)) { it.key?.let(::folderName) }
             )
-            .map { (path, theirs) -> Section(path?.let(::folderName) ?: "Unknown", ones(theirs)) }
+            .map { (path, theirs) ->
+                Section(path?.let(::folderName) ?: "Unknown", ones(theirs), path.orEmpty())
+            }
         LibraryGroup.AUTHOR -> books
             .groupBy { firstAuthor(it.book.author)?.let(::looseName).orEmpty() }
             .map { (key, theirs) ->
                 val heading = if (key.isEmpty()) "Unknown"
                 else usualSpelling(theirs.map { firstAuthor(it.book.author)!! })
-                Section(heading, ones(theirs))
+                Section(heading, ones(theirs), key)
             }
 
         LibraryGroup.SERIES -> {
@@ -268,6 +274,21 @@ fun layOut(books: List<ShelvedBook>, group: LibraryGroup, opened: String?): List
             })
         }
     }
+}
+
+/** The key of the section that gathers the groups of one. */
+const val OTHERS = "\u0000others"
+
+/** The groups holding one place only, when there are enough of them to be worth gathering. */
+fun smallGroups(sections: List<Section>): Set<String> =
+    sections.filter { it.heading != null && it.entries.size == 1 }.map { it.key }.toSet()
+        .takeIf { it.size >= 3 }.orEmpty()
+
+/** [sections] with those in [small] put together at the end, as "Others". */
+fun gather(sections: List<Section>, small: Set<String>): List<Section> {
+    val (few, rest) = sections.partition { it.key in small }
+    if (few.isEmpty()) return sections
+    return rest + Section("Others", few.flatMap { it.entries }, OTHERS)
 }
 
 // "Vol. 21", "Book 3", "#4", or a short number that ends the title
