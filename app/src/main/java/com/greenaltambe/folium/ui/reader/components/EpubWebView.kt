@@ -138,6 +138,7 @@ internal fun EpubWebView(
     brightnessSwipe: Boolean = false, // along the left edge of the screen
     onBrightnessSwipe: (by: Float) -> Unit = {}, // as a share of the page's height, up is more
     onBrightnessSwipeEnd: () -> Unit = {},
+    onShown: () -> Unit = {}, // a chapter is ready to be seen
     // optional: only needed if something wants to draw feedback while the user pulls
     onEdgePullStateChanged: (EdgePullState) -> Unit = {},
 ) {
@@ -156,6 +157,7 @@ internal fun EpubWebView(
     val latestBrightnessSwipe by rememberUpdatedState(brightnessSwipe)
     val latestOnBrightnessSwipe by rememberUpdatedState(onBrightnessSwipe)
     val latestOnBrightnessSwipeEnd by rememberUpdatedState(onBrightnessSwipeEnd)
+    val latestOnShown by rememberUpdatedState(onShown)
     val latestFragment by rememberUpdatedState(pendingFragment)
     val latestSearch by rememberUpdatedState(pendingSearch)
     val latestProgress by rememberUpdatedState(initialProgress)
@@ -252,7 +254,7 @@ internal fun EpubWebView(
                         }
                     },
                     onPageFinished = { webView ->
-                        bridgeState.isPageLoaded = true
+                        val url = bridgeState.loadedUrl
                         val currentPreferences = latestPreferences
                         val css = buildReaderCss(currentPreferences)
 
@@ -261,23 +263,40 @@ internal fun EpubWebView(
                             null
                         )
 
-                        bridgeState.appliedPreferences = currentPreferences
+                        // the text moves again as its font arrives, so wait before placing it
+                        whenFontsReady(webView) {
+                            // another chapter may have been asked for meanwhile
+                            if (bridgeState.loadedUrl != url) return@whenFontsReady
+                            bridgeState.isPageLoaded = true
+                            bridgeState.appliedPreferences = currentPreferences
 
-                        // before scrolling to a search match, which wraps text too
-                        webView.evaluateJavascript(
-                            buildApplyHighlightsScript(latestHighlights, latestHighlightColors), null
-                        )
-                        bridgeState.appliedHighlights = latestHighlights to latestHighlightColors
+                            // before scrolling to a search match, which wraps text too
+                            webView.evaluateJavascript(
+                                buildApplyHighlightsScript(latestHighlights, latestHighlightColors),
+                                null
+                            )
+                            bridgeState.appliedHighlights = latestHighlights to latestHighlightColors
 
-                        // style first (it changes scrollHeight), scroll second
-                        applyScrollTarget(
-                            webView, bridgeState, latestNavigationId, latestFragment, latestProgress,
-                            latestSearch
-                        )
-                        // a page that needed no scrolling fires no scroll event, so report once here
-                        reportPosition(webView, bridgeState) { latestOnPositionChanged(it) }
-                        // a turn into this chapter can move once it is styled and in place
-                        webView.evaluateJavascript("0") { turner.arrived(webView) }
+                            // style first (it changes scrollHeight), scroll second
+                            applyScrollTarget(
+                                webView, bridgeState, latestNavigationId, latestFragment,
+                                latestProgress, latestSearch
+                            )
+                            // a page that needed no scrolling fires no scroll event: report once
+                            reportPosition(webView, bridgeState) { latestOnPositionChanged(it) }
+                            // shown only once it is in its final shape
+                            webView.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+                                override fun onComplete(requestId: Long) {
+                                    if (bridgeState.loadedUrl != url) return
+                                    // a page turn takes a picture of this, so then it cannot fade
+                                    if (turner.isBusy) webView.alpha = 1f
+                                    else webView.animate().alpha(1f).setDuration(FADE_IN_MS)
+                                    latestOnShown()
+                                    // a turn into this chapter can move now it is in place
+                                    turner.arrived(webView)
+                                }
+                            })
+                        }
                     })
                 // pages mode: one page on or back, and into the next chapter past its ends
                 fun movePage(step: Int) {
@@ -749,6 +768,9 @@ internal fun EpubWebView(
                 bridgeState.appliedPreferences = null
                 bridgeState.appliedHighlights = null
 
+                // out of sight until it is styled, so the text is never seen to shift
+                view.animate().cancel()
+                view.alpha = 0f
                 view.loadUrl(chapterUrl)
 
             } else if (needsRestyle && bridgeState.appliedPreferences?.copy(
@@ -806,6 +828,18 @@ internal fun EpubWebView(
             releaseWebView.destroy()
         },
     )
+}
+
+// Calls [then] once the page's fonts are in, or after a second at the most
+private fun whenFontsReady(webView: WebView, triesLeft: Int = 40, then: () -> Unit) {
+    // reading the height lays the page out, which is what asks for the fonts
+    webView.evaluateJavascript(
+        "document.body && document.body.offsetHeight; document.fonts.status"
+    ) { status ->
+        if (status == "\"loading\"" && triesLeft > 0) {
+            webView.postDelayed({ whenFontsReady(webView, triesLeft - 1, then) }, 25)
+        } else then()
+    }
 }
 
 // Scrolling fires many events, so only one read runs at a time
@@ -887,4 +921,5 @@ private fun applyScrollTarget(
     }
 }
 
+private const val FADE_IN_MS = 160L // a newly loaded chapter appearing
 private const val SWIPE_FAR = 24 // dp dragged that turns a page without a flick

@@ -600,6 +600,7 @@ private fun StatusText(
 ) {
     RowGroup {
         SwitchRow("Same style as the book", bar.matchBook) { onChange(bar.copy(matchBook = it)) }
+        TransparencyStepper(bar.textFade) { onChange(bar.copy(textFade = it)) }
     }
     // with the book's look copied there is nothing left to choose here
     if (bar.matchBook) return
@@ -693,13 +694,14 @@ private fun StatusBand(
             if (bar.bandColor == StatusBarPreferences.CUSTOM_BAND) {
                 ColorPicker(bar.bandCustomColor) { onChange(bar.copy(bandCustomColor = it)) }
             }
-            fun strength(value: Int) = onChange(bar.copy(bandStrength = value.coerceIn(5, 100)))
+            // saved as how strong it is, shown the same way round as the others
+            val clear = 100 - bar.bandStrength
+            fun fill(value: Int) = onChange(bar.copy(bandStrength = 100 - value.coerceIn(0, 95)))
             Stepper(
-                Icons.Default.Opacity, "Strength", "${bar.bandStrength}%",
-                bar.bandStrength.toDouble(),
-                onDecrease = { strength(bar.bandStrength - 5) },
-                onIncrease = { strength(bar.bandStrength + 5) },
-                onReset = { strength(StatusBarPreferences().bandStrength) },
+                Icons.Default.Opacity, "Transparency", "$clear%", clear.toDouble(),
+                onDecrease = { fill(clear - 5) },
+                onIncrease = { fill(clear + 5) },
+                onReset = { fill(100 - StatusBarPreferences().bandStrength) },
             )
             MenuRow(
                 "Shape", listOf(false, true), bar.bandRounded,
@@ -723,6 +725,7 @@ private fun StatusBand(
             if (bar.borderColor == StatusBarPreferences.CUSTOM_BAND) {
                 ColorPicker(bar.borderCustomColor) { onChange(bar.copy(borderCustomColor = it)) }
             }
+            TransparencyStepper(bar.borderFade) { onChange(bar.copy(borderFade = it)) }
         }
     }
 }
@@ -740,8 +743,21 @@ private fun StatusLine(bar: StatusBarPreferences, onChange: (StatusBarPreference
                 onIncrease = { thickness(bar.progressThickness + 1) },
                 onReset = { thickness(StatusBarPreferences().progressThickness) },
             )
+            TransparencyStepper(bar.lineFade) { onChange(bar.copy(lineFade = it)) }
         }
     }
+}
+
+/** How see-through one part of the status bar is; never so much that it cannot be seen. */
+@Composable
+private fun TransparencyStepper(percent: Int, onChange: (Int) -> Unit) {
+    fun set(value: Int) = onChange(value.coerceIn(0, 90))
+    Stepper(
+        Icons.Default.Opacity, "Transparency", "$percent%", percent.toDouble(),
+        onDecrease = { set(percent - 10) },
+        onIncrease = { set(percent + 10) },
+        onReset = { set(0) },
+    )
 }
 
 @Composable

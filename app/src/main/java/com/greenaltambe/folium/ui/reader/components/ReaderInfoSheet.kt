@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.foundation.clickable
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.text.format.Formatter
@@ -57,6 +58,7 @@ internal fun ReaderInfoSheet(
     bookTimeLeft: String,
     words: Int,
     characters: Int,
+    onCoverClicked: (entry: String?) -> Unit, // the full-size one in the book, if found
     onDismiss: () -> Unit,
 ) {
     ReaderSheet(
@@ -86,7 +88,12 @@ internal fun ReaderInfoSheet(
                         .width(120.dp)
                         .aspectRatio(2f / 3f)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable(
+                            enabled = coverPath != null,
+                            onClickLabel = "Enlarge",
+                            onClick = { onCoverClicked(details.coverEntry) },
+                        ),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(title, style = MaterialTheme.typography.titleLarge)

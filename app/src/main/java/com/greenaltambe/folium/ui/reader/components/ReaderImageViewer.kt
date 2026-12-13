@@ -69,6 +69,7 @@ internal fun ReaderImageViewer(
     background: Color,
     onDismiss: () -> Unit,
     onShowInBook: (() -> Unit)? = null, // for a picture opened from the list of them
+    file: String? = null, // shown instead of [url]: the cover as the library keeps it
 ) {
     if (visible) BackHandler(onBack = onDismiss)
 
@@ -124,7 +125,7 @@ internal fun ReaderImageViewer(
                 },
         ) {
             AsyncImage(
-                model = bytes,
+                model = file ?: bytes,
                 contentDescription = "Picture from the book",
                 modifier = Modifier
                     .fillMaxSize()

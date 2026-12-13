@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.animation.AnimatedContent
 import com.greenaltambe.folium.ui.theme.fadeThrough
 import com.greenaltambe.folium.ui.theme.barExit
@@ -187,6 +188,7 @@ fun ReaderContent(
     var sentText by remember { mutableStateOf("") }
     var showSend by remember { mutableStateOf(false) } // the text is kept while it closes
     var showInfo by remember { mutableStateOf(false) } // about the book
+    var pageShown by remember(bookSession) { mutableStateOf(false) } // the first page is up
     fun send(text: String) {
         sentText = text
         showSend = true
@@ -226,6 +228,7 @@ fun ReaderContent(
     val imageScan = remember(bookSession) { ImageScan(bookSession) }
     val imageGrid = rememberLazyGridState()
     var listedImage by remember { mutableStateOf<BookImage?>(null) }
+    var viewingCover by remember { mutableStateOf(false) } // picked from the book information
     var showImage by remember { mutableStateOf(false) } // the url is kept while it closes
     var draft by remember { mutableStateOf<ThemeDraft?>(null) } // the theme being edited, if any
     // back from the editor, appearance shows the mode whose theme was being made
@@ -668,6 +671,9 @@ fun ReaderContent(
                             }
                     )
 
+                    // the book's loading spinner stays until there is a page to see
+                    if (!pageShown) CircularProgressIndicator(Modifier.align(Alignment.Center))
+
                     key(bookSession) {
                         EpubWebView(
                             assetLoader = assessLoader,
@@ -680,6 +686,7 @@ fun ReaderContent(
                             onHighlightTapped = ::openHighlight,
                             defineOnLongPress = defineOnLongPress,
                             brightnessSwipe = reading.brightnessSwipe,
+                            onShown = { pageShown = true },
                             onBrightnessSwipe = { swipeBrightness(it) },
                             onBrightnessSwipeEnd = {
                                 dial = null
@@ -697,6 +704,7 @@ fun ReaderContent(
                             onImageTapped = {
                                 imageUrl = it
                                 listedImage = null
+                                viewingCover = false
                                 showImage = true
                             },
                             bridgeState = pageState,
@@ -816,6 +824,14 @@ fun ReaderContent(
                     chapterTimeLeft = timeTo(chapterEnd),
                     bookTimeLeft = timeTo(1f),
                     words = bookWords,
+                    onCoverClicked = { entry ->
+                        imageUrl = entry?.let { buildBookUrl(it) }
+                        // the sheet sits above everything, so it makes way for the picture
+                        showInfo = false
+                        listedImage = null
+                        viewingCover = true
+                        showImage = true
+                    },
                     characters = bookLength,
                     onDismiss = { showInfo = false },
                 )
@@ -849,6 +865,7 @@ fun ReaderContent(
                                 ) { image ->
                                     // the sheet sits above everything, so it makes way for the picture
                                     listedImage = image
+                                    viewingCover = false
                                     imageUrl = buildBookUrl(image.path)
                                     showToc = false
                                     showImage = true
@@ -1085,9 +1102,12 @@ fun ReaderContent(
                     background = shownPreferences.backgroundColor?.let { Color(it) } ?: Color.White,
                     onDismiss = {
                         showImage = false
-                        // back to the pictures it was picked from
+                        // back to where it was picked from
                         if (listedImage != null) showToc = true
+                        if (viewingCover) showInfo = true
                     },
+                    // the library's smaller copy, if the book's own cannot be found
+                    file = coverPath.takeIf { viewingCover && imageUrl == null },
                     onShowInBook = listedImage?.let { image ->
                         {
                             showImage = false

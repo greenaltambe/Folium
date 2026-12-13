@@ -67,6 +67,10 @@ data class StatusBarPreferences(
     val borderCustomColor: Int = 0xFF7E57C2.toInt(),
     val progressLine: Boolean = false,
     val progressThickness: Int = 2, // dp
+    // how see-through each part is, in percent; the band's fill has bandStrength
+    val textFade: Int = 0, // the words and their pictures
+    val borderFade: Int = 0,
+    val lineFade: Int = 0, // the progress line
     val clock: StatusClock = StatusClock.PHONE,
 ) {
     fun toJson(): String = JSONObject().apply {
@@ -97,6 +101,9 @@ data class StatusBarPreferences(
         put("borderCustomColor", borderCustomColor)
         put("progressLine", progressLine)
         put("progressThickness", progressThickness)
+        put("textFade", textFade)
+        put("borderFade", borderFade)
+        put("lineFade", lineFade)
         put("clock", clock.name)
     }.toString()
 
@@ -145,6 +152,9 @@ data class StatusBarPreferences(
                 borderCustomColor = json.optInt("borderCustomColor", defaults.borderCustomColor),
                 progressLine = json.optBoolean("progressLine", defaults.progressLine),
                 progressThickness = json.optInt("progressThickness", defaults.progressThickness),
+                textFade = json.optInt("textFade", defaults.textFade),
+                borderFade = json.optInt("borderFade", defaults.borderFade),
+                lineFade = json.optInt("lineFade", defaults.lineFade),
                 clock = pick("clock", StatusClock.entries, defaults.clock),
             )
         }

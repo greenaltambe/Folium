@@ -237,13 +237,14 @@ internal fun ReaderStatusBar(
         return parts.filter { it.second.isNotEmpty() }
     }
 
-    val color = when {
+    val solid = when {
         settings.matchBook -> textColor
         settings.color == 0 -> textColor.copy(alpha = 0.65f)
         settings.color == 1 -> textColor
         settings.color == StatusBarPreferences.CUSTOM_TEXT -> Color(settings.customColor)
         else -> statusColors.getOrElse(settings.color - 2) { textColor }
     }
+    val color = solid.faded(settings.textFade)
     val family = rememberReaderFontFamily(
         when (if (settings.matchBook) StatusBarPreferences.BOOK_FONT else settings.font) {
             StatusBarPreferences.PHONE_FONT -> null
@@ -261,7 +262,7 @@ internal fun ReaderStatusBar(
         textDecoration = if (settings.matchBook && info.bookUnderline) TextDecoration.Underline
         else null,
         shadow = if (settings.matchBook && info.bookShadow) {
-            Shadow(color.copy(alpha = 0.4f), Offset(1f, 2f), blurRadius = 4f)
+            Shadow(color.copy(alpha = color.alpha * 0.4f), Offset(1f, 2f), blurRadius = 4f)
         } else null,
     )
 
@@ -353,13 +354,14 @@ internal fun ReaderStatusBar(
                                 StatusBarPreferences.CUSTOM_BAND -> Color(settings.borderCustomColor)
                                 else -> statusColors.getOrElse(settings.borderColor - 1) { textColor }
                             }
+                            val edge = line.faded(settings.borderFade)
                             // all round a rounded band; edge to edge has no sides to draw,
                             // only the screen's own
-                            if (settings.bandRounded) Modifier.border(BorderWidth, line, BandShape)
+                            if (settings.bandRounded) Modifier.border(BorderWidth, edge, BandShape)
                             else Modifier.drawBehind {
                                 val width = BorderWidth.toPx()
                                 listOf(width / 2, size.height - width / 2).forEach { y ->
-                                    drawLine(line, Offset(0f, y), Offset(size.width, y), width)
+                                    drawLine(edge, Offset(0f, y), Offset(size.width, y), width)
                                 }
                             }
                         }
@@ -416,7 +418,7 @@ internal fun ReaderStatusBar(
                         .align(edge)
                         .fillMaxWidth()
                         .height(settings.progressThickness.dp)
-                        .background(color.copy(alpha = 0.2f)),
+                        .background(solid.faded(settings.lineFade).let { it.copy(it.alpha * 0.2f) }),
                 ) {
                     Box(
                         modifier = Modifier
@@ -425,13 +427,16 @@ internal fun ReaderStatusBar(
                             .widthIn(min = if (rounded) 16.dp else 6.dp)
                             .fillMaxWidth(fraction)
                             .fillMaxHeight()
-                            .background(color),
+                            .background(solid.faded(settings.lineFade)),
                     )
                 }
             }
         }
     }
 }
+
+// see-through by this many percent, on top of what the colour already is
+private fun Color.faded(percent: Int) = copy(alpha = alpha * (100 - percent.coerceIn(0, 90)) / 100f)
 
 private fun percentOf(intent: Intent): Int {
     val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
