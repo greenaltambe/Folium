@@ -207,6 +207,8 @@ fun LibraryScreen(
                             booksShown = moving.shown,
                         )
                         false -> LibraryShelf(
+                            countPlates = viewModel.countPlates,
+                            groupPlates = viewModel.groupPlates,
                             sections = shown,
                             top = over,
                             bottom = under,

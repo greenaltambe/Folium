@@ -257,9 +257,8 @@ private fun Menu(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // the tick as well as the fill: not by colour alone
                         Icon(
-                            if (chosen) Ph.Check else status.icon,
+                            status.icon,
                             contentDescription = null,
                             Modifier.size(20.dp),
                         )

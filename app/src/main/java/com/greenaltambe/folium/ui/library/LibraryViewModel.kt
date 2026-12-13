@@ -70,6 +70,10 @@ class LibraryViewModel(
         private set
     var statusPills by mutableStateOf(true) // whether they stand under the top bar
         private set
+    var countPlates by mutableStateOf(true) // how many books, under each series
+        private set
+    var groupPlates by mutableStateOf(true) // the names of the shelves
+        private set
 
     /** What is being searched for; null while no search is open. */
     var query by mutableStateOf<String?>(null)
@@ -96,6 +100,8 @@ class LibraryViewModel(
         viewModelScope.launch {
             preferences.statusPillsFlow.collect { statusPills = it }
         }
+        viewModelScope.launch { preferences.countPlatesFlow.collect { countPlates = it } }
+        viewModelScope.launch { preferences.groupPlatesFlow.collect { groupPlates = it } }
         viewModelScope.launch {
             preferences.libraryReversedFlow.collect { reversed = it }
         }

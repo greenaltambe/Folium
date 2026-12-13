@@ -177,6 +177,8 @@ fun LibraryShelf(
     onHeld: (String) -> Unit,
     onOpenSeries: (String) -> Unit,
     onSeriesMore: (String) -> Unit,
+    countPlates: Boolean,
+    groupPlates: Boolean,
     selected: List<String>?, // the books picked, while picking
     onPick: (String) -> Unit,
     numbered: Boolean, // whether to say which volume each is
@@ -225,7 +227,8 @@ fun LibraryShelf(
                 Spacer(Modifier.fillMaxWidth().height(top).drawBehind { header(wood) })
             }
             items(boards) { index ->
-                val (heading, entries) = shelves.getOrNull(index) ?: (null to emptyList())
+                val (named, entries) = shelves.getOrNull(index) ?: (null to emptyList())
+                val heading = named.takeIf { groupPlates }
                 val above = if (heading == null) HEADROOM
                 else maxOf(HEADROOM, with(LocalDensity.current) { 16.sp.toDp() } + 16.dp)
                 Box {
@@ -259,7 +262,7 @@ fun LibraryShelf(
                                 )
                                 is ShelfEntry.Stack -> ShelfStack(
                                     entry, onOpenSeries,
-                                    onSeriesMore.takeIf { selected == null }, place,
+                                    onSeriesMore.takeIf { selected == null }, countPlates, place,
                                 )
                             }
                         }
@@ -287,6 +290,7 @@ private fun ShelfStack(
     stack: ShelfEntry.Stack,
     onOpen: (String) -> Unit,
     onMore: ((String) -> Unit)?,
+    counted: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val lead = stack.lead
@@ -301,7 +305,7 @@ private fun ShelfStack(
             series = stack, onOpenSeries = onOpen, onSeriesMore = onMore,
         )
         // on the front of the board, below the books
-        CountPlate(
+        if (counted) CountPlate(
             stack.books.size,
             Modifier
                 .align(Alignment.BottomCenter)
@@ -550,25 +554,22 @@ private fun ShelfBook(
                     )
                 )
         )
-        Cover(
-            book,
-            Modifier
-                .padding(end = deep)
-                .fillMaxSize()
-                .graphicsLayer {
-                    transformOrigin = TransformOrigin(0f, 0.5f) // hinged at the spine
-                    translationX = deep.toPx()
-                    rotationY = -OPENING * out // the far side comes forward
-                    cameraDistance = 14f * density
-                },
-            mark = mark,
-        )
+        // where the cover is, and whatever is laid on it: the two swing as one
+        val front = Modifier
+            .padding(end = deep)
+            .fillMaxSize()
+            .graphicsLayer {
+                transformOrigin = TransformOrigin(0f, 0.5f) // hinged at the spine
+                translationX = deep.toPx()
+                rotationY = -OPENING * out // the far side comes forward
+                cameraDistance = 14f * density
+            }
+        Cover(book, front, mark = mark)
         // a picked book is washed in the app's colour and ringed with it
         if (picked != null) {
             val accent = MaterialTheme.colorScheme.primary
             Box(
-                Modifier
-                    .matchParentSize()
+                front
                     .background(accent.copy(alpha = 0.35f), coverShape)
                     .border(3.dp, accent, coverShape)
             )

@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.material3.MaterialTheme
 import com.greenaltambe.folium.ui.library.ShelfEntry
 import android.content.ClipData
 import android.content.Context
@@ -96,14 +99,32 @@ internal fun BulkSheet(
                     Icon(Ph.ArrowLeft, contentDescription = "Back to options")
                 }
             }
-            SheetTitle(
-                when (naming) {
-                    Naming.AUTHOR -> "Set author"
-                    Naming.SERIES -> "Rename series"
-                    Naming.NONE -> lastSeries ?: "$count selected"
-                },
-                count.takeIf { naming == Naming.NONE && lastSeries != null },
-            )
+            val title = when (naming) {
+                Naming.AUTHOR -> "Set author"
+                Naming.SERIES -> "Rename series"
+                Naming.NONE -> lastSeries ?: "$count selected"
+            }
+            if (naming == Naming.NONE && lastSeries != null) {
+                // a series' name may be long: it has the whole width, the count under it
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                        .semantics(mergeDescendants = true) { heading() },
+                ) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        count,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else SheetTitle(title)
         },
     ) {
         BackHandler(enabled = naming != Naming.NONE) { naming = Naming.NONE }
@@ -175,7 +196,7 @@ internal fun BulkSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    if (chosen) Ph.Check else status.icon,
+                                    status.icon,
                                     contentDescription = null,
                                     Modifier.size(20.dp),
                                 )

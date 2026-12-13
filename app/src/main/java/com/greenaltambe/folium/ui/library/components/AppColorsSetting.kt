@@ -32,6 +32,8 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
     val shelf by remember(preferences) { preferences.shelfStyleFlow }
         .collectAsState(ShelfStyle.WOOD)
     val pills by remember(preferences) { preferences.statusPillsFlow }.collectAsState(true)
+    val counts by remember(preferences) { preferences.countPlatesFlow }.collectAsState(true)
+    val names by remember(preferences) { preferences.groupPlatesFlow }.collectAsState(true)
     val scope = rememberCoroutineScope()
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -81,6 +83,32 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
                 titles = listOf("Show", "Hide"),
                 selected = if (pills) 0 else 1,
                 onSelected = { scope.launch { preferences.setStatusPills(it == 0) } },
+            )
+        }
+        Text(
+            text = "Book count under series",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+        )
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            SlidingTabs(
+                titles = listOf("Show", "Hide"),
+                selected = if (counts) 0 else 1,
+                onSelected = { scope.launch { preferences.setCountPlates(it == 0) } },
+            )
+        }
+        Text(
+            text = "Group names on shelves",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+        )
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            SlidingTabs(
+                titles = listOf("Show", "Hide"),
+                selected = if (names) 0 else 1,
+                onSelected = { scope.launch { preferences.setGroupPlates(it == 0) } },
             )
         }
     }

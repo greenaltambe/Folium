@@ -1,5 +1,11 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.core.Transition
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
@@ -79,13 +85,12 @@ fun LibraryTopBar(
     onPickedOptions: () -> Unit, // what else can be done with them
     modifier: Modifier = Modifier,
 ) {
-    // the whole set of islands changes hands together, softly; a count changing does not
+    // the islands change hands one by one: the old fold away, then the new come up
     AnimatedContent(
         targetState = picked to series.takeIf { query == null },
         contentKey = { (picking, shelf) -> if (picking != null) 1 else if (shelf != null) 2 else 0 },
         transitionSpec = {
-            fadeIn(tween(220, delayMillis = 80)) + scaleIn(tween(300, delayMillis = 80), 0.94f) togetherWith
-                    fadeOut(tween(120)) + scaleOut(tween(160), 0.96f) using
+            EnterTransition.None togetherWith ExitTransition.KeepUntilTransitionsFinished using
                     SizeTransform(clip = false) // the islands' shadows stay whole
         },
         label = "bar",
@@ -93,6 +98,14 @@ fun LibraryTopBar(
             .fillMaxWidth()
             .statusBarsPadding(),
     ) { (picking, shelf) ->
+        // each from its own end of the bar, growing without a bounce
+        fun comes(end: Float) = Modifier.animateEnterExit(
+            enter = scaleIn(tween(280, ARRIVES), 0.5f, TransformOrigin(end, 0.5f)) +
+                    fadeIn(tween(180, ARRIVES)),
+            exit = scaleOut(tween(220), 0.3f, TransformOrigin(end, 0.5f)) + fadeOut(tween(200)),
+        )
+        val left = comes(0f)
+        val right = comes(1f)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -102,10 +115,10 @@ fun LibraryTopBar(
         ) {
             when {
                 picking != null -> {
-                    TitleIsland("$picking selected") {
+                    TitleIsland("$picking selected", modifier = left) {
                         BouncyToolbarButton(Ph.X, "Stop selecting", onStopPicking, compact = true)
                     }
-                    Island {
+                    Island(right) {
                         BouncyToolbarButton(Ph.ListChecks, "Select all", onSelectAll, compact = true)
                         if (picking > 0) {
                             BouncyToolbarButton(Ph.Bookmarks, "Set series", onSetSeries, compact = true)
@@ -116,16 +129,28 @@ fun LibraryTopBar(
                         }
                     }
                 }
-                shelf != null -> TitleIsland(shelf) {
+                shelf != null -> TitleIsland(shelf, modifier = left) {
                     BouncyToolbarButton(Ph.ArrowLeft, "Back", onCloseSeries, compact = true)
                 }
                 else -> LibraryIslands(
                     count, query, onQueryChange, onSearchFocus, onOptions,
+                    presence = transition,
+                    // comes up as the others do, and is folded to its icon before it goes
+                    name = Modifier.animateEnterExit(
+                        enter = scaleIn(tween(280, ARRIVES), 0.5f, TransformOrigin(0f, 0.5f)) +
+                                fadeIn(tween(180, ARRIVES)),
+                        exit = scaleOut(tween(120, 160), 0.3f, TransformOrigin(0f, 0.5f)) +
+                                fadeOut(tween(120, delayMillis = 160)),
+                    ),
+                    actions = right,
                 )
             }
         }
     }
 }
+
+// when the new islands start up, the old being all but gone
+private const val ARRIVES = 140
 
 // how long the search takes to open and to close
 private const val SEARCH_OPENS_IN = 320
@@ -134,6 +159,7 @@ private const val SEARCH_OPENS_IN = 320
  * The library's name and buttons. Searching draws the name in to its icon, and stretches the
  * search button's island into the field, at the same height.
  */
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 private fun RowScope.LibraryIslands(
     count: Int,
@@ -141,6 +167,9 @@ private fun RowScope.LibraryIslands(
     onQueryChange: (String?) -> Unit,
     onSearchFocus: (Boolean) -> Unit,
     onOptions: () -> Unit,
+    presence: Transition<EnterExitState>, // whether this set of islands is coming or going
+    name: Modifier,
+    actions: Modifier,
 ) {
     val searching = query != null
     // one curve for everything, so the widths always add up to what there is room for
@@ -153,7 +182,7 @@ private fun RowScope.LibraryIslands(
         else if (query.isEmpty()) focus.requestFocus()
     }
 
-    Island {
+    Island(name) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -165,18 +194,25 @@ private fun RowScope.LibraryIslands(
         ) {
             Icon(Ph.Books, contentDescription = if (searching) "Close search" else null)
         }
-        AnimatedVisibility(
-            visible = !searching,
-            enter = expandHorizontally(tween(SEARCH_OPENS_IN)) + fadeIn(tween(SEARCH_OPENS_IN)),
-            exit = shrinkHorizontally(tween(SEARCH_OPENS_IN)) + fadeOut(tween(SEARCH_OPENS_IN / 2)),
+        presence.AnimatedVisibility(
+            visible = { it == EnterExitState.Visible },
+            // opens once its island is up
+            enter = expandHorizontally(tween(280, ARRIVES + 160)),
+            exit = shrinkHorizontally(tween(220)) + fadeOut(tween(160)),
         ) {
-            Column(
-                Modifier
-                    .widthIn(max = 128.dp) // large text must leave the buttons their room
-                    .padding(end = 16.dp)
-                    .semantics(mergeDescendants = true) { heading() },
+            AnimatedVisibility(
+                visible = !searching,
+                enter = expandHorizontally(tween(SEARCH_OPENS_IN)) + fadeIn(tween(SEARCH_OPENS_IN)),
+                exit = shrinkHorizontally(tween(SEARCH_OPENS_IN)) + fadeOut(tween(SEARCH_OPENS_IN / 2)),
             ) {
-                Title("Library", if (count == 1) "1 book" else "$count books")
+                Column(
+                    Modifier
+                        .widthIn(max = 128.dp) // large text must leave the buttons their room
+                        .padding(end = 16.dp)
+                        .semantics(mergeDescendants = true) { heading() },
+                ) {
+                    Title("Library", if (count == 1) "1 book" else "$count books")
+                }
             }
         }
     }
@@ -187,7 +223,7 @@ private fun RowScope.LibraryIslands(
             .padding(start = 8.dp),
     ) {
         val widest = (maxWidth - 52.dp).coerceAtLeast(0.dp) // less the button and the rim
-        Island {
+        Island(actions) {
             // the same button throughout: it rides the island's edge as that stretches out
             BouncyToolbarButton(
                 Ph.MagnifyingGlass, "Search",
@@ -289,10 +325,11 @@ private fun Island(modifier: Modifier = Modifier, content: @Composable RowScope.
 private fun RowScope.TitleIsland(
     title: String,
     detail: String? = null,
+    modifier: Modifier = Modifier,
     before: @Composable () -> Unit,
 ) {
     // gives way to the buttons beside it when the name or the text is large
-    Island(Modifier.weight(1f, fill = false).padding(end = 8.dp)) {
+    Island(modifier.weight(1f, fill = false).padding(end = 8.dp)) {
         before()
         Column(Modifier.padding(end = 16.dp).semantics(mergeDescendants = true) { heading() }) {
             Title(title, detail)

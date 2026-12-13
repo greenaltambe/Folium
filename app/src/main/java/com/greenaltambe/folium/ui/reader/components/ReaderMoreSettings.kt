@@ -895,6 +895,7 @@ internal fun <T> MenuRow(
     name: (T) -> String,
     font: @Composable (T) -> FontFamily? = { null },
     icon: ((T) -> ImageVector)? = null, // beside each choice in the list
+    leading: ImageVector? = null, // at the start of the row itself
     onSelected: (T) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -914,6 +915,9 @@ internal fun <T> MenuRow(
                 }
             },
         ) {
+            if (leading != null) {
+                Icon(leading, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
             Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Text(
                 text = name(selected),

@@ -1,23 +1,22 @@
 package com.greenaltambe.folium.ui.library.components
 
+import com.greenaltambe.folium.ui.reader.components.cardInset
+import com.greenaltambe.folium.ui.reader.components.RowGroup
+import com.greenaltambe.folium.ui.reader.components.MenuRow
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.TextButton
 import com.greenaltambe.folium.ui.icons.Ph
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.ui.graphics.vector.ImageVector
 import com.greenaltambe.folium.ui.reader.components.BouncyChip
 import com.greenaltambe.folium.ui.reader.components.SheetTitle
 import androidx.compose.foundation.layout.Arrangement
@@ -131,61 +130,8 @@ internal fun NoBooks(
     }
 }
 
-// one of the choices in a sheet: the reader's own pill, filled when it is the one
-@Composable
-private fun Choice(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    detail: String? = null, // at the far end, quieter than the label
-    onClick: () -> Unit,
-) {
-    BouncyChip(
-        onClick = onClick,
-        selected = selected,
-        contentAlignment = Alignment.CenterStart,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(icon, contentDescription = null)
-            Text(label, style = MaterialTheme.typography.titleSmall)
-            if (detail != null) {
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = detail,
-                    style = MaterialTheme.typography.bodyMedium,
-                    // the pill's own text colour, faded: it changes when the pill fills
-                    color = LocalContentColor.current.copy(alpha = 0.75f),
-                )
-            }
-        }
-    }
-}
 
-@Composable
-private fun Choices(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
-        content = content,
-    )
-}
 
-@Composable
-private fun Heading(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 8.dp, top = 4.dp),
-    )
-}
 
 private val LibrarySort.icon
     get() = when (this) {
@@ -203,6 +149,19 @@ internal val ReadStatus.icon
         ReadStatus.UNREAD -> Ph.BookmarkSimple
         ReadStatus.FINISHED -> Ph.Check
         ReadStatus.SET_ASIDE -> Ph.PauseFill
+    }
+
+private val LibraryGroup.icon
+    get() = when (this) {
+        LibraryGroup.NONE -> Ph.SquaresFour
+        LibraryGroup.SERIES -> Ph.Bookmarks
+        LibraryGroup.AUTHOR -> Ph.User
+        LibraryGroup.STATUS -> Ph.ChartDonut
+        LibraryGroup.GENRE -> Ph.Palette
+        LibraryGroup.LANGUAGE -> Ph.Globe
+        LibraryGroup.PUBLISHER -> Ph.House
+        LibraryGroup.YEAR -> Ph.Clock
+        LibraryGroup.FOLDER -> Ph.Folder
     }
 
 /** How the books are set out: what stands together, and in what order. */
@@ -223,43 +182,55 @@ internal fun ArrangeSheet(
     ReaderSheet(
         visible = visible,
         onDismiss = onDismiss,
-        heightFraction = 0.85f,
+        heightFraction = 0.6f,
         header = { SheetTitle("View options") },
     ) {
-        Choices {
-            Heading("Layout")
-            SlidingTabs(
-                titles = listOf("Shelf", "List"),
-                selected = if (asList) 1 else 0,
-                onSelected = { onShowAsList(it == 1) },
-                icons = listOf(Ph.SquaresFour, Ph.Rows),
-            )
-            Heading("Group by")
-            // too many for tabs: chips that wrap
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                LibraryGroup.entries.filter { statusGroup || it != LibraryGroup.STATUS }.forEach {
-                    BouncyChip(
-                        onClick = { onGroup(it) },
-                        selected = it == group,
-                        minHeight = 48.dp,
-                        modifier = Modifier.semantics { selected = it == group },
-                    ) {
-                        Text(it.label)
-                    }
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+        ) {
+            RowGroup("Layout") {
+                Box(Modifier.cardInset()) {
+                    SlidingTabs(
+                        titles = listOf("Shelf", "List"),
+                        selected = if (asList) 1 else 0,
+                        onSelected = { onShowAsList(it == 1) },
+                        icons = listOf(Ph.SquaresFour, Ph.Rows),
+                    )
                 }
             }
-            Heading("Sort by")
-            // which way round, said in the words of what is sorted by
-            SlidingTabs(
-                titles = listOf(sort.forward, sort.backward),
-                selected = if (reversed) 1 else 0,
-                onSelected = { onReverse(it == 1) },
-            )
-            LibrarySort.entries.forEach {
-                Choice(it.label, it.icon, it == sort) { onSort(it) }
+            // each a line saying what is chosen, which opens the choices
+            RowGroup("Order") {
+                MenuRow(
+                    label = "Sort by",
+                    options = LibrarySort.entries,
+                    selected = sort,
+                    name = { it.label },
+                    icon = { it.icon },
+                    leading = sort.icon,
+                    onSelected = onSort,
+                )
+                // which way round, said in the words of what is sorted by
+                Box(Modifier.cardInset()) {
+                    SlidingTabs(
+                        titles = listOf(sort.forward, sort.backward),
+                        selected = if (reversed) 1 else 0,
+                        onSelected = { onReverse(it == 1) },
+                    )
+                }
+                MenuRow(
+                    label = "Group by",
+                    options = LibraryGroup.entries.filter {
+                        statusGroup || it != LibraryGroup.STATUS
+                    },
+                    selected = group,
+                    name = { it.label },
+                    icon = { it.icon },
+                    leading = group.icon,
+                    onSelected = onGroup,
+                )
             }
         }
     }
