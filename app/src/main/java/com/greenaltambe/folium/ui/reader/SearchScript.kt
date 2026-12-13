@@ -4,12 +4,13 @@ import org.json.JSONObject
 
 /**
  * A passage to scroll to once its chapter is on screen: either the [ordinal]th match of [query]
- * (the exact text that matched), or the highlight with [highlightId].
+ * (the exact text that matched), the highlight with [highlightId], or the [image]th picture.
  */
 data class SearchTarget(
     val query: String = "",
     val ordinal: Int = 0,
     val highlightId: Long? = null,
+    val image: Int? = null,
 )
 
 /**
@@ -60,6 +61,20 @@ fun buildScrollToHighlightScript(id: Long): String {
             if (!mark) return false;
             $PAGING_JS
             reveal(mark, 1 / 3);
+            return true;
+        })();
+    """.trimIndent()
+}
+
+/** Scrolls to a picture, counted from the chapter's start. Returns true if it was found. */
+fun buildScrollToImageScript(ordinal: Int): String {
+    return """
+        (function() {
+            const image = document.querySelectorAll('img, image')[$ordinal];
+            if (!image) return false;
+            $PAGING_JS
+            reveal(image, 0);
+            if (!paged) image.scrollIntoView();
             return true;
         })();
     """.trimIndent()

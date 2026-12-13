@@ -280,6 +280,12 @@ class ReaderScreenViewModel(
         goToChapter(result.chapterIndex, search = target)
     }
 
+    // jump to a picture from the list of them, keeping the place left
+    fun openImage(chapterIndex: Int, ordinal: Int, from: ReaderLocation) {
+        if (linkHistory.isEmpty()) linkHistory.add(from)
+        goToChapter(chapterIndex, search = SearchTarget(image = ordinal))
+    }
+
     // a drag along the seek bar; the place left is kept, so it can be returned to
     fun seek(to: ReaderLocation, from: ReaderLocation) {
         if (linkHistory.isEmpty()) linkHistory.add(from)
@@ -575,7 +581,7 @@ class ReaderScreenViewModel(
         }
     }
 
-    // saves the theme and puts it in the given slot; [showMode] switches the reader so it is visible
+    // saves the theme and puts it in the given slot; light or dark stays as it was
     fun saveTheme(
         id: String?, name: String, background: Int, text: Int, darkSlot: Boolean
     ) {

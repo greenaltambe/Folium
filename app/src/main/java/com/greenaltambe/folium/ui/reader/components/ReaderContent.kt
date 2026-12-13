@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.greenaltambe.folium.data.parser.BookImage
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.greenaltambe.folium.data.preferences.RulerTap
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
@@ -129,6 +132,7 @@ fun ReaderContent(
     onSearchSubmitted: () -> Unit,
     onClearSearchHistory: () -> Unit,
     onSearchResultSelected: (SearchResult, from: ReaderLocation) -> Unit,
+    onImageLocated: (chapterIndex: Int, ordinal: Int, from: ReaderLocation) -> Unit,
     initialProgress: Double,
     navigationId: Int,
     preferences: ReaderPreferences,
@@ -210,6 +214,11 @@ fun ReaderContent(
     var footnote by remember { mutableStateOf<Footnote?>(null) }
     var showFootnote by remember { mutableStateOf(false) } // the text is kept while it closes
     var imageUrl by remember { mutableStateOf<String?>(null) }
+    // the contents sheet: its tab, the pictures found, and the one being looked at from there
+    var tocTab by rememberSaveable { mutableIntStateOf(0) }
+    val imageScan = remember(bookSession) { ImageScan(bookSession) }
+    val imageGrid = rememberLazyGridState()
+    var listedImage by remember { mutableStateOf<BookImage?>(null) }
     var showImage by remember { mutableStateOf(false) } // the url is kept while it closes
     var draft by remember { mutableStateOf<ThemeDraft?>(null) } // the theme being edited, if any
     // back from the editor, appearance shows the mode whose theme was being made
@@ -671,6 +680,7 @@ fun ReaderContent(
                             },
                             onImageTapped = {
                                 imageUrl = it
+                                listedImage = null
                                 showImage = true
                             },
                             bridgeState = pageState,
@@ -783,7 +793,26 @@ fun ReaderContent(
                     onDismiss = { showToc = false },
                 ) {
                     LaunchedEffect(Unit) { onContentsOpened() }
-                    ReaderChapterList(
+                    SlidingTabs(
+                        titles = listOf("Chapters", "Images"),
+                        selected = tocTab,
+                        onSelected = { tocTab = it },
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    )
+                    if (tocTab == 1) {
+                        ReaderImageList(
+                            scan = imageScan,
+                            book = bookSession,
+                            chapterTitle = placeName,
+                            state = imageGrid,
+                        ) { image ->
+                            // the sheet sits above everything, so it makes way for the picture
+                            listedImage = image
+                            imageUrl = buildBookUrl(image.path)
+                            showToc = false
+                            showImage = true
+                        }
+                    } else ReaderChapterList(
                         book = bookSession.book,
                         positions = chapterPositions,
                         currentChapterIndex = chapterIndex,
@@ -1002,7 +1031,24 @@ fun ReaderContent(
                     url = imageUrl,
                     bookSession = bookSession,
                     background = shownPreferences.backgroundColor?.let { Color(it) } ?: Color.White,
-                    onDismiss = { showImage = false },
+                    onDismiss = {
+                        showImage = false
+                        // back to the pictures it was picked from
+                        if (listedImage != null) showToc = true
+                    },
+                    onShowInBook = listedImage?.let { image ->
+                        {
+                            showImage = false
+                            showChrome = false
+                            pageState.webView?.evaluateJavascript(buildReadProgressScript()) {
+                                val progress = it?.toDoubleOrNull() ?: 0.0
+                                onImageLocated(
+                                    image.chapterIndex, image.ordinal,
+                                    ReaderLocation(chapterIndex, progress),
+                                )
+                            }
+                        }
+                    },
                 )
 
                 ReaderNotePopup(

@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.material3.Text
+import androidx.compose.material3.FilledTonalButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -65,6 +68,7 @@ internal fun ReaderImageViewer(
     bookSession: BookSession,
     background: Color,
     onDismiss: () -> Unit,
+    onShowInBook: (() -> Unit)? = null, // for a picture opened from the list of them
 ) {
     if (visible) BackHandler(onBack = onDismiss)
 
@@ -131,6 +135,15 @@ internal fun ReaderImageViewer(
                         translationY = offset.y
                     },
             )
+            if (onShowInBook != null) {
+                FilledTonalButton(
+                    onClick = onShowInBook,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
+                        .padding(16.dp),
+                ) { Text("Show in book") }
+            }
             FilledTonalIconButton(
                 onClick = onDismiss,
                 shapes = IconButtonDefaults.shapes(),

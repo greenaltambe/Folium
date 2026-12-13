@@ -132,6 +132,9 @@ fun ReaderScreen(
                 onSearchSubmitted = { viewModel.rememberSearch() },
                 onClearSearchHistory = { viewModel.clearSearchHistory() },
                 onSearchResultSelected = { result, from -> viewModel.openSearchResult(result, from) },
+                onImageLocated = { chapter, ordinal, from ->
+                    viewModel.openImage(chapter, ordinal, from)
+                },
                 initialProgress = state.initialProgress,
                 navigationId = state.navigationId,
                 preferences = preferences,

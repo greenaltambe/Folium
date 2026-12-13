@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.reader.buildScrollToImageScript
 import com.greenaltambe.folium.data.dictionary.cleanWord
 import androidx.compose.runtime.mutableStateOf
 import com.greenaltambe.folium.ui.reader.buildScrollScreenScript
@@ -844,7 +845,7 @@ private fun applyScrollTarget(
     bridgeState.handledNavigationId = navigationId
 
     // always runs: with no query it just removes an old search highlight
-    val match = search?.takeIf { it.highlightId == null }
+    val match = search?.takeIf { it.highlightId == null && it.image == null }
     webView.evaluateJavascript(buildShowMatchScript(match)) { found ->
         // if the match cannot be located, at least start the chapter from the top
         if (match != null && found != "true") {
@@ -853,6 +854,13 @@ private fun applyScrollTarget(
     }
     search?.highlightId?.let { id ->
         webView.evaluateJavascript(buildScrollToHighlightScript(id)) { found ->
+            if (found != "true") {
+                webView.evaluateJavascript(buildRestoreProgressScript(progress), null)
+            }
+        }
+    }
+    search?.image?.let { ordinal ->
+        webView.evaluateJavascript(buildScrollToImageScript(ordinal)) { found ->
             if (found != "true") {
                 webView.evaluateJavascript(buildRestoreProgressScript(progress), null)
             }
