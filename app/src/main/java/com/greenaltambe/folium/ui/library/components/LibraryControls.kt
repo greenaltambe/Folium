@@ -155,6 +155,7 @@ private val LibraryGroup.icon
     get() = when (this) {
         LibraryGroup.NONE -> Ph.SquaresFour
         LibraryGroup.SERIES -> Ph.Bookmarks
+        LibraryGroup.COLLECTION -> Ph.BookmarksSimple
         LibraryGroup.AUTHOR -> Ph.User
         LibraryGroup.STATUS -> Ph.ChartDonut
         LibraryGroup.GENRE -> Ph.Palette

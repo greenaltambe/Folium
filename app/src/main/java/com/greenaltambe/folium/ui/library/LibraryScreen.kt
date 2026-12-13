@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.ui.library.components.CollectionSheet
+import com.greenaltambe.folium.data.db.FAVOURITES
 import com.greenaltambe.folium.ui.folders.rememberFolderPicker
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -98,7 +100,8 @@ fun LibraryScreen(
     val groups = if (viewModel.asGrid == true && group != LibraryGroup.SERIES) {
         layOut(inSeries, group, null)
     } else emptyList()
-    val small = smallGroups(groups)
+    // a collection of one is still a collection
+    val small = if (group == LibraryGroup.COLLECTION) emptySet() else smallGroups(groups)
     val opened = gather(groups, small).firstOrNull { it.key == openGroup }
     val here = when {
         openGroup == null -> inSeries
@@ -109,6 +112,10 @@ fun LibraryScreen(
     val openName = openGroup?.let {
         if (it == NO_SERIES) "Not in a series" else opened?.heading ?: "Books"
     }
+    // a group whose last book has left has no page to stay on
+    val emptied = openGroup != null && openGroup != NO_SERIES && opened == null &&
+            library.isNotEmpty()
+    LaunchedEffect(emptied) { if (emptied) viewModel.openGroup = null }
     val chosenBooks = only?.let { kind -> here.filter { it.status == kind } } ?: here
     val sections = gather(
         layOut(chosenBooks, if (openGroup != null) LibraryGroup.NONE else group, viewModel.openSeries),
@@ -141,6 +148,14 @@ fun LibraryScreen(
         next = null
     }
     var seriesMenu by remember { mutableStateOf<String?>(null) } // the series whose menu is open
+    var collecting by remember { mutableStateOf<List<String>?>(null) } // whose collections are being set
+    var collectNext by remember { mutableStateOf<List<String>?>(null) } // once the menu is away
+    LaunchedEffect(collectNext) {
+        val uris = collectNext ?: return@LaunchedEffect
+        delay(320)
+        collecting = uris
+        collectNext = null
+    }
     var sorting by remember { mutableStateOf(false) }
     var acting by remember { mutableStateOf(false) } // on the picked books
     var chosen by remember { mutableStateOf<String?>(null) } // the book whose menu is open
@@ -181,7 +196,7 @@ fun LibraryScreen(
     val addFolder = rememberFolderPicker(viewModel::addFolder)
     // offered once no sheet is in the way of seeing it
     val undoHost = remember { SnackbarHostState() }
-    val covered = acting || seriesMenu != null || editing != null || next != null || chosen != null
+    val covered = acting || collecting != null || collectNext != null || seriesMenu != null || editing != null || next != null || chosen != null
     LaunchedEffect(viewModel.change, covered) {
         val change = viewModel.change ?: return@LaunchedEffect
         if (covered) return@LaunchedEffect
@@ -411,6 +426,10 @@ fun LibraryScreen(
             },
             removeSeries = viewModel::removeSeries,
             resetSeries = viewModel::resetSeries,
+            collect = { books ->
+                acting = false
+                collectNext = books.map { it.book.uri }
+            },
             setAuthor = viewModel::setAuthor,
             startOver = { books -> books.forEach(viewModel::startOver) },
             remove = { books ->
@@ -442,6 +461,10 @@ fun LibraryScreen(
                 viewModel.resetSeries(books)
                 viewModel.openSeries = null
             },
+            collect = { books ->
+                seriesMenu = null
+                collectNext = books.map { it.book.uri }
+            },
             setAuthor = viewModel::setAuthor,
             startOver = { books -> books.forEach(viewModel::startOver) },
             remove = { books ->
@@ -461,6 +484,15 @@ fun LibraryScreen(
             pick = { books -> viewModel.selected = books.map { it.book.uri } },
         ),
         onDismiss = { seriesMenu = null },
+    )
+    CollectionSheet(
+        books = collecting?.mapNotNull { uri -> library.find { it.book.uri == uri } },
+        collections = viewModel.collections,
+        onSet = viewModel::setCollected,
+        onCreate = viewModel::createCollection,
+        onRename = viewModel::renameCollection,
+        onDelete = viewModel::deleteCollection,
+        onDismiss = { collecting = null },
     )
     SeriesSheet(
         books = editing?.mapNotNull { uri -> library.find { it.book.uri == uri } },
@@ -483,6 +515,11 @@ fun LibraryScreen(
             },
             removeSeries = { viewModel.removeSeries(listOf(it)) },
             resetSeries = { viewModel.resetSeries(listOf(it)) },
+            favourite = { book, inIt -> viewModel.setCollected(listOf(book), FAVOURITES, inIt) },
+            collect = {
+                collectNext = listOf(it)
+                chosen = null
+            },
             openSeries = {
                 viewModel.query = null
                 viewModel.openSeries = it

@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
+import com.greenaltambe.folium.data.db.FAVOURITES
 import com.greenaltambe.folium.ui.reader.components.ReaderImageViewer
 import com.greenaltambe.folium.ui.reader.components.cardInset
 import com.greenaltambe.folium.ui.reader.components.SheetTitle
@@ -76,6 +77,8 @@ internal class BookActions(
     val editSeries: (String) -> Unit,
     val removeSeries: (ShelvedBook) -> Unit,
     val resetSeries: (ShelvedBook) -> Unit,
+    val favourite: (ShelvedBook, Boolean) -> Unit,
+    val collect: (String) -> Unit, // the collections sheet
     val openSeries: (String) -> Unit,
     val byAuthor: (String) -> Unit,
     val pick: (String) -> Unit,
@@ -268,6 +271,15 @@ private fun Menu(
     }
 
     if (known) RowGroup("Organise") {
+        val favourite = shown.collections.any { it.id == FAVOURITES }
+        ActionRow(
+            if (favourite) "Remove from Favourites" else "Add to Favourites",
+            if (favourite) Ph.BookmarkSimpleFill else Ph.BookmarkSimple,
+        ) { actions.favourite(shown, !favourite) }
+        ActionRow(
+            "Collections", Ph.BookmarksSimple,
+            shown.collections.joinToString { it.name }.ifEmpty { null }, Ph.CaretRight,
+        ) { actions.collect(shown.book.uri) }
         ActionRow(
             if (shown.series == null) "Add to series" else "Change series or number",
             Ph.Bookmarks,

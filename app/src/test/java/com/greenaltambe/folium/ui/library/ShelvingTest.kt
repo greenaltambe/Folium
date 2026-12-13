@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.data.db.BookCollection
+import com.greenaltambe.folium.data.db.CollectionBook
+import com.greenaltambe.folium.data.db.FAVOURITES
 import com.greenaltambe.folium.data.parser.Creator
 import com.greenaltambe.folium.data.parser.OpfMeta
 import com.greenaltambe.folium.data.parser.authorsFrom
@@ -148,5 +151,18 @@ class ShelvingTest {
         assertEquals(listOf("Dot", "Others"), gathered.map { it.heading })
         assertEquals(3, gathered.last().entries.size)
         assertEquals(gathered.size, gathered.map { it.key }.distinct().size)
+    }
+
+    @Test
+    fun aBookStandsInEachOfItsCollections() {
+        val books = shelve(
+            listOf(book("a", "Ann", "h1"), book("b", "Bea", "h2")),
+            emptyList(), emptyList(),
+            listOf(BookCollection(1, "Later")),
+            listOf(CollectionBook(1, "h1"), CollectionBook(FAVOURITES, "h1")),
+        )
+        val groups = layOut(books, LibraryGroup.COLLECTION, null)
+        assertEquals(listOf("Favourites", "Later", "Not in a collection"), groups.map { it.heading })
+        assertEquals(listOf(1, 1, 1), groups.map { it.entries.size })
     }
 }

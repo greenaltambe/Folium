@@ -26,7 +26,7 @@ class AppContainer(context: Context) {
     private val database by lazy { FoliumDatabase.getFoliumDatabase(context) }
 
     val bookRepository: BookRepository by lazy {
-        DefaultBookRepository(database.bookDao(), database.bookStateDao())
+        DefaultBookRepository(database.bookDao(), database.bookStateDao(), database.collectionDao())
     }
 
     val bookmarkDao: BookmarkDao by lazy {

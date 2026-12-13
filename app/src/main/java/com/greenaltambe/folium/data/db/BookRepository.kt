@@ -34,6 +34,17 @@ interface BookRepository {
 
     /** Puts these back exactly as they are, to undo a change. */
     suspend fun restore(states: List<BookState>)
+
+    fun observeCollections(): Flow<List<BookCollection>>
+    fun observeMembers(): Flow<List<CollectionBook>>
+
+    /** Makes a collection of [hashes] under [name]. */
+    suspend fun createCollection(name: String, hashes: List<String>)
+    suspend fun renameCollection(id: Long, name: String)
+
+    /** Forgets the collection; its books stay in the library. */
+    suspend fun deleteCollection(id: Long)
+    suspend fun setCollected(id: Long, hashes: List<String>, inIt: Boolean)
 }
 
 /**
@@ -43,6 +54,7 @@ interface BookRepository {
 class DefaultBookRepository(
     private val bookDao: BookDao,
     private val states: BookStateDao,
+    private val collections: CollectionDao,
 ) : BookRepository {
     override fun observeBooks(): Flow<List<Book>> = bookDao.getAll()
     override suspend fun getBook(uri: String): Book? = bookDao.getBookByUri(uri)
@@ -111,4 +123,24 @@ class DefaultBookRepository(
     override suspend fun resetSeries(contentHash: String) = states.resetSeries(contentHash)
 
     override suspend fun restore(states: List<BookState>) = this.states.update(states)
+
+    override fun observeCollections(): Flow<List<BookCollection>> = collections.observeAll()
+    override fun observeMembers(): Flow<List<CollectionBook>> = collections.observeMembers()
+
+    override suspend fun createCollection(name: String, hashes: List<String>) {
+        val id = collections.insert(BookCollection(name = name))
+        setCollected(id, hashes, true)
+    }
+
+    override suspend fun renameCollection(id: Long, name: String) = collections.rename(id, name)
+
+    override suspend fun deleteCollection(id: Long) {
+        collections.empty(id)
+        collections.delete(id)
+    }
+
+    override suspend fun setCollected(id: Long, hashes: List<String>, inIt: Boolean) {
+        if (inIt) collections.add(hashes.map { CollectionBook(id, it) })
+        else collections.remove(id, hashes)
+    }
 }

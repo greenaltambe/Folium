@@ -4,6 +4,21 @@ import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
+// 10 -> 11: collections of the reader's own. Only new tables: nothing there is touched
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `BookCollection` " +
+                    "(`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL)"
+        )
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `CollectionBook` " +
+                    "(`collectionId` INTEGER NOT NULL, `bookHash` TEXT NOT NULL, " +
+                    "PRIMARY KEY(`collectionId`, `bookHash`))"
+        )
+    }
+}
+
 // 9 -> 10: what the reader can say of a book besides its status and series
 val MIGRATION_9_10 = object : Migration(9, 10) {
     override suspend fun migrate(connection: SQLiteConnection) {

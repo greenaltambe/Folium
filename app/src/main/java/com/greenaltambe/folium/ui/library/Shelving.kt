@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.data.db.FAVOURITES
+import com.greenaltambe.folium.data.db.CollectionBook
+import com.greenaltambe.folium.data.db.BookCollection
 import java.util.Locale
 import java.net.URLDecoder
 import com.greenaltambe.folium.data.db.Book
@@ -23,7 +26,7 @@ enum class LibrarySort(val label: String, val forward: String, val backward: Str
 }
 
 enum class LibraryGroup(val label: String) {
-    NONE("None"), SERIES("Series"), AUTHOR("Author"), STATUS("Status"), GENRE("Genre"), LANGUAGE("Language"),
+    NONE("None"), SERIES("Series"), COLLECTION("Collection"), AUTHOR("Author"), STATUS("Status"), GENRE("Genre"), LANGUAGE("Language"),
     PUBLISHER("Publisher"), YEAR("Year"), FOLDER("Folder")
 }
 
@@ -36,6 +39,7 @@ data class ShelvedBook(
     val addedAt: Long,
     val series: String? = null,
     val seriesIndex: Double? = null,
+    val collections: List<BookCollection> = emptyList(), // Favourites first, then by name
     val seriesByHand: Boolean = false, // the reader changed it, so there is a file's to go back to
 )
 
@@ -127,10 +131,14 @@ fun shelve(
     books: List<Book>,
     states: List<BookState>,
     progress: List<ReadingProgress>,
+    collections: List<BookCollection> = emptyList(),
+    members: List<CollectionBook> = emptyList(),
 ): List<ShelvedBook> {
     val stateOf = states.associateBy { it.bookHash }
     val progressOf = progress.associateBy { it.bookHash }
     val hidden = states.filter { it.hidden }.map { it.bookHash }.toSet()
+    val every = listOf(favourites) + collections.sortedWith(compareBy(NATURAL) { it.name })
+    val collected = members.groupBy({ it.bookHash }, { it.collectionId })
     val shelved = books.filterNot { it.contentHash in hidden }.map { original ->
         val state = stateOf[original.contentHash]
         // what was typed by hand wins
@@ -150,6 +158,8 @@ fun shelve(
             series = (state?.series ?: book.series)?.ifBlank { null },
             seriesIndex = if (state?.series != null) state.seriesIndex else book.seriesIndex,
             seriesByHand = state?.series != null,
+            collections = collected[book.contentHash].orEmpty().toSet()
+                .let { mine -> every.filter { it.id in mine } },
         )
     }
     val removed = states.filter { it.series == "" }.map { it.bookHash }.toSet()
@@ -233,6 +243,19 @@ fun layOut(books: List<ShelvedBook>, group: LibraryGroup, opened: String?): List
 
     return when (group) {
         LibraryGroup.NONE -> section(ones(books))
+        // a book stands in every collection it is in
+        LibraryGroup.COLLECTION -> {
+            val held = books.flatMap { book -> book.collections.map { it to book } }
+                .groupBy({ it.first }, { it.second })
+            val named = held.keys.sortedWith(
+                compareBy<BookCollection> { it.id != FAVOURITES }.thenBy(NATURAL) { it.name }
+            ).map { Section(it.name, ones(held.getValue(it)), "collection:${it.id}") }
+            val loose = books.filter { it.collections.isEmpty() }
+            if (loose.isEmpty()) named
+            else named + Section(
+                if (named.isEmpty()) null else "Not in a collection", ones(loose), "",
+            )
+        }
         LibraryGroup.STATUS -> books.groupBy { it.status }.toSortedMap()
             .map { (status, theirs) -> Section(status.label, ones(theirs)) }
         // a book stands in one place, so under the first genre it names
@@ -292,6 +315,8 @@ fun gather(sections: List<Section>, small: Set<String>): List<Section> {
     if (few.isEmpty()) return sections
     return rest + Section("Others", few.flatMap { it.entries }, OTHERS)
 }
+
+val favourites = BookCollection(FAVOURITES, "Favourites")
 
 // "Vol. 21", "Book 3", "#4", or a short number that ends the title
 private val MARKED = Regex("""(?i)(?:\bvol(?:ume)?\.?|\bbook|#)\s*(\d{1,3}(?:\.\d+)?)\b""")

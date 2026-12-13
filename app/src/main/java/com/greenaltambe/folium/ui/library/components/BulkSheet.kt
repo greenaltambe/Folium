@@ -53,6 +53,7 @@ internal class BulkActions(
     val editSeries: (List<ShelvedBook>) -> Unit,
     val removeSeries: (List<ShelvedBook>) -> Unit,
     val resetSeries: (List<ShelvedBook>) -> Unit,
+    val collect: (List<ShelvedBook>) -> Unit, // the collections sheet
     val setAuthor: (List<ShelvedBook>, String?) -> Unit,
     val startOver: (List<ShelvedBook>) -> Unit,
     val remove: (List<ShelvedBook>) -> Unit,
@@ -207,6 +208,9 @@ internal fun BulkSheet(
             }
 
             RowGroup("Organise") {
+                ActionRow("Add to collection", Ph.BookmarksSimple, trailing = Ph.CaretRight) {
+                    actions.collect(last)
+                }
                 if (lastSeries != null) {
                     ActionRow("Rename series", Ph.PencilSimple, trailing = Ph.CaretRight) {
                         naming = Naming.SERIES

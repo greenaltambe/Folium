@@ -76,6 +76,8 @@ class LibraryViewModel(
 
     var change by mutableStateOf<Change?>(null)
         private set
+    var collections by mutableStateOf(listOf(favourites)) // Favourites first
+        private set
     var scanning by mutableStateOf(false) // looking through the folders for books
         private set
     var hasFolders by mutableStateOf(false)
@@ -137,6 +139,11 @@ class LibraryViewModel(
         viewModelScope.launch {
             folders.observeDirectories().collect { hasFolders = it.isNotEmpty() }
         }
+        viewModelScope.launch {
+            bookRepository.observeCollections().collect { made ->
+                collections = listOf(favourites) + made.sortedBy { it.name.lowercase() }
+            }
+        }
         loadLibrary()
         readOlderBooks()
     }
@@ -166,6 +173,25 @@ class LibraryViewModel(
         val picked = selected ?: return
         // putting the last one back ends the picking
         selected = (if (uri in picked) picked - uri else picked + uri).ifEmpty { null }
+    }
+
+    fun setCollected(books: List<ShelvedBook>, collection: Long, inIt: Boolean) {
+        val hashes = books.mapNotNull { it.book.contentHash }
+        viewModelScope.launch { bookRepository.setCollected(collection, hashes, inIt) }
+    }
+
+    fun createCollection(name: String, books: List<ShelvedBook>) {
+        val hashes = books.mapNotNull { it.book.contentHash }
+        viewModelScope.launch { bookRepository.createCollection(name, hashes) }
+    }
+
+    fun renameCollection(id: Long, name: String) {
+        viewModelScope.launch { bookRepository.renameCollection(id, name) }
+    }
+
+    fun deleteCollection(id: Long) {
+        openGroup = null
+        viewModelScope.launch { bookRepository.deleteCollection(id) }
     }
 
     /** Looks through every folder again, for books added or gone. */
@@ -315,6 +341,8 @@ class LibraryViewModel(
                 bookRepository.observeBooks(),
                 bookRepository.observeStates(),
                 progressRepository.observeAll(),
+                bookRepository.observeCollections(),
+                bookRepository.observeMembers(),
                 ::shelve,
             ).collect {
                 _uiState = LibraryUiState.Success(it)
