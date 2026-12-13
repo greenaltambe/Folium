@@ -324,7 +324,7 @@ internal fun EpubWebView(
 
                 var waitingTurns = 0 // taps made while a page was still turning; back is negative
 
-                fun beginTurn(step: Int, quick: Boolean = false) = turner.begin(
+                fun beginTurn(step: Int, quick: Boolean = false, held: Boolean = false) = turner.begin(
                     view = this,
                     step = step,
                     style = latestPreferences.turnAnimation,
@@ -333,6 +333,7 @@ internal fun EpubWebView(
                     grab = grab,
                     move = ::movePage,
                     quick = quick,
+                    held = held,
                 )
 
                 // a turn made by a tap
@@ -593,6 +594,10 @@ internal fun EpubWebView(
                             turned = false
                             velocity?.recycle()
                             velocity = VelocityTracker.obtain().apply { addMovement(event) }
+                            // ahead of any drag, so the page can move the moment it starts
+                            if (paged && animates() && bridgeState.isPageLoaded) {
+                                turner.prepare(this)
+                            }
                         }
 
                         MotionEvent.ACTION_POINTER_DOWN -> {
@@ -688,7 +693,7 @@ internal fun EpubWebView(
                                 view.onTouchEvent(cancel)
                                 cancel.recycle()
                                 waitingTurns = 0 // the finger takes over
-                                if (animating) beginTurn(dragStep)
+                                if (animating) beginTurn(dragStep, held = true)
                             }
                             if (dragStep != 0) {
                                 val length = if (vertical) view.height else view.width
@@ -722,6 +727,9 @@ internal fun EpubWebView(
 
                         MotionEvent.ACTION_CANCEL -> endDrag(finish = false)
                     }
+                    if (event.actionMasked == MotionEvent.ACTION_UP ||
+                        event.actionMasked == MotionEvent.ACTION_CANCEL
+                    ) turner.forgetSpare()
                     false
                 }
 

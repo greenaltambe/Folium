@@ -32,6 +32,8 @@ import com.greenaltambe.folium.data.preferences.TurnAnimation
  * new page can be photographed while it is still covered.
  *
  * [begin] a turn, [drag] it, and [release] it to finish or to fall back. A tap does all but drag.
+ * A turn held by a finger follows it from the first moment, over blank paper until the other page
+ * is ready; [prepare] as the finger lands so that even the first picture need not be waited for.
  * [hurry] a turn along when the next one is already waiting; [onFinished] then starts that one.
  */
 internal class PageTurner {
@@ -49,12 +51,30 @@ internal class PageTurner {
     private var animator: ValueAnimator? = null
     private var hurried = false // another turn is waiting for this one
     private var quick = false // this one was waited for, so it is kept short
+    private var held = false // a finger has it, so it cannot wait to be ready
+    private var finishing = false // played to the end before the new page arrived
+    private var fallingBack = false // and here, played back to the start before it did
+    private var spare: Bitmap? = null // the screen, pictured ahead of a drag
+    private var spareToken = 0
     var onFinished: () -> Unit = {} // a turn played to its end
     private val handler = Handler(Looper.getMainLooper())
 
     /** True while a fallen back turn is putting the page back, when no new one may start. */
     val isReturning get() = returning
     val isBusy get() = step != 0
+
+    /** Pictures the screen in case the touch just begun turns into a drag. */
+    fun prepare(view: View) {
+        forgetSpare()
+        if (isBusy) return // the page is about to change
+        val current = spareToken
+        copyScreen(view) { if (current == spareToken) spare = it }
+    }
+
+    fun forgetSpare() {
+        spareToken++
+        spare = null
+    }
 
     fun begin(
         view: View,
@@ -65,8 +85,12 @@ internal class PageTurner {
         grab: Float,
         move: (step: Int) -> Unit,
         quick: Boolean = false,
+        held: Boolean = false,
     ) {
+        val ahead = spare.takeIf { held && !isBusy }
+        forgetSpare()
         finishNow()
+        this.held = held
         this.quick = quick
         this.step = step
         this.move = move
@@ -74,18 +98,21 @@ internal class PageTurner {
         // never leave a picture up if a page does not arrive
         handler.postDelayed({ if (current == token) close() }, 8_000)
 
-        copyScreen(view) { page ->
-            if (current != token) return@copyScreen
+        val show = show@{ page: Bitmap? ->
+            if (current != token) return@show
             val activity = view.context.activity()
             if (page == null || activity == null) {
                 // no picture, so just turn
                 val wanted = release != false
                 close()
                 if (wanted) move(step)
-                return@copyScreen
+                return@show
             }
             val turn = TurnView(activity, page, style, step > 0, vertical, paper, grab)
             overlay = turn
+            turn.followsAtOnce = held
+            turn.lean = lean
+            turn.progress = progress
             turn.attach(activity)
             // only move once the picture is really covering the page
             turn.afterFrames(2) {
@@ -94,7 +121,10 @@ internal class PageTurner {
                 moved = true
                 move(step)
             }
+            // a flick may be over already
+            if (held) release?.let(::settle)
         }
+        if (ahead != null) show(ahead) else copyScreen(view, show)
     }
 
     /** The WebView shows the page it was moved to (or, for a new chapter, has loaded it). */
@@ -111,6 +141,11 @@ internal class PageTurner {
                     waiting = false
                     if (returning) {
                         close()
+                    } else if (fallingBack) {
+                        goBack(turn)
+                    } else if (finishing) {
+                        close()
+                        onFinished()
                     } else if (turn.needsNewPage) {
                         copyScreen(webView) { page ->
                             if (current != token) return@copyScreen
@@ -130,6 +165,7 @@ internal class PageTurner {
     private fun start(turn: TurnView) {
         ready = true
         turn.ready = true
+        if (release != null && held) return // already playing out
         turn.lean = lean
         turn.progress = progress
         release?.let(::settle)
@@ -139,7 +175,7 @@ internal class PageTurner {
         if (release != null) return
         this.progress = progress
         this.lean = lean
-        overlay?.takeIf { ready }?.let {
+        overlay?.takeIf { ready || held && !returning }?.let {
             it.lean = lean
             it.progress = progress // draws
         }
@@ -148,7 +184,7 @@ internal class PageTurner {
     fun release(finish: Boolean) {
         if (step == 0 || release != null) return
         release = finish
-        if (ready) settle(finish)
+        if (ready || held) settle(finish)
     }
 
     fun hurry() {
@@ -178,20 +214,30 @@ internal class PageTurner {
             addUpdateListener { turn.progress = it.animatedValue as Float }
             doOnEnd {
                 if (animator != it) return@doOnEnd // cut short by another turn
-                if (finish) {
-                    close()
-                    onFinished()
-                } else {
-                    // the finger went back: so does the WebView, still under the old picture
-                    returning = true
-                    ready = false
-                    turn.ready = false
-                    waiting = true
-                    move(-step)
+                when {
+                    // closing now would show the old page again
+                    finish && (waiting || !moved) && held -> finishing = true
+                    finish -> {
+                        close()
+                        onFinished()
+                    }
+                    !moved -> close() // nothing has happened underneath
+                    waiting -> fallingBack = true // the page must arrive before it can go back
+                    else -> goBack(turn)
                 }
             }
             start()
         }
+    }
+
+    // the finger went back: so does the WebView, still under the old picture
+    private fun goBack(turn: TurnView) {
+        fallingBack = false
+        returning = true
+        ready = false
+        turn.ready = false
+        waiting = true
+        move(-step)
     }
 
     /** Drops the animation of a turn under way, leaving the WebView where the turn was headed. */
@@ -220,6 +266,9 @@ internal class PageTurner {
         waiting = false
         ready = false
         returning = false
+        held = false
+        finishing = false
+        fallingBack = false
     }
 }
 
@@ -233,6 +282,8 @@ private class TurnView(
     private val paper: Int,
     private val grab: Float,
 ) : View(context) {
+    var followsAtOnce = false // moves before the other page is there
+    private var blank: Bitmap? = null
     var newPage: Bitmap? = null
     var ready = false
         set(value) {
@@ -255,11 +306,17 @@ private class TurnView(
 
     override fun onDraw(canvas: Canvas) {
         if (!ready) {
-            canvas.drawBitmap(oldPage, 0f, 0f, paint)
-            return
+            if (!followsAtOnce) {
+                canvas.drawBitmap(oldPage, 0f, 0f, paint)
+                return
+            }
+            canvas.drawColor(paper) // what is under the page until the next one is there
         }
         val length = (if (vertical) height else width).toFloat()
-        val incoming = newPage
+        // going back with Cover or Curl, a blank page comes in until the real one can
+        val incoming = newPage ?: if (ready || forward || style == TurnAnimation.SLIDE) null
+        else blank ?: createBitmap(oldPage.width, oldPage.height)
+            .also { it.eraseColor(paper); blank = it }
         when (style) {
             TurnAnimation.CURL ->
                 if (forward) {
