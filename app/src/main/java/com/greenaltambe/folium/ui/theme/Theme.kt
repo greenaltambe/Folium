@@ -9,10 +9,13 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
+import com.greenaltambe.folium.FoliumApplication
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
-private val DarkColorScheme = darkColorScheme(
+private val MonochromeDark = darkColorScheme(
     primary = OffWhite,
     onPrimary = Color(0xFF1B1C1E),
     primaryContainer = Color(0xFF45464A),
@@ -43,7 +46,7 @@ private val DarkColorScheme = darkColorScheme(
     outlineVariant = Color(0xFF45464A),
 )
 
-private val LightColorScheme = lightColorScheme(
+private val MonochromeLight = lightColorScheme(
     primary = Charcoal,
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFDCDCDF),
@@ -74,6 +77,76 @@ private val LightColorScheme = lightColorScheme(
     outlineVariant = Color(0xFFC8C8CB),
 )
 
+private val BookDark = darkColorScheme(
+    primary = BookBlueLight,
+    onPrimary = Color(0xFF00363F),
+    primaryContainer = Color(0xFF0C5368),
+    onPrimaryContainer = Color(0xFFC6EEFA),
+    inversePrimary = BookBlue,
+    secondary = Color(0xFFB2CBD3),
+    onSecondary = Color(0xFF1D343B),
+    secondaryContainer = Color(0xFF344A52),
+    onSecondaryContainer = Color(0xFFCEE7EF),
+    tertiary = RibbonLight,
+    onTertiary = Color(0xFF5F1606),
+    tertiaryContainer = Color(0xFF7F2C18),
+    onTertiaryContainer = Color(0xFFFFDBD2),
+    background = Color(0xFF0F1416),
+    onBackground = Color(0xFFDFE4E6),
+    surface = Color(0xFF0F1416),
+    onSurface = Color(0xFFDFE4E6),
+    surfaceVariant = Color(0xFF40494C),
+    onSurfaceVariant = Color(0xFFC0C9CC),
+    surfaceContainerLowest = Color(0xFF0A0F11),
+    surfaceContainerLow = Color(0xFF171D1F),
+    surfaceContainer = Color(0xFF1B2123),
+    surfaceContainerHigh = Color(0xFF252B2E),
+    surfaceContainerHighest = Color(0xFF303639),
+    inverseSurface = Color(0xFFDFE4E6),
+    inverseOnSurface = Color(0xFF2C3133),
+    outline = Color(0xFF8A9396),
+    outlineVariant = Color(0xFF40494C),
+)
+
+private val BookLight = lightColorScheme(
+    primary = BookBlue,
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFBFEAF6),
+    onPrimaryContainer = Color(0xFF062F3B),
+    inversePrimary = BookBlueLight,
+    secondary = Color(0xFF4A626B),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD3E7ED),
+    onSecondaryContainer = Color(0xFF0F252D),
+    tertiary = Ribbon,
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFFFDBD2),
+    onTertiaryContainer = Color(0xFF3B0A01),
+    background = Color(0xFFF7FAFB),
+    onBackground = Color(0xFF171D1F),
+    surface = Color(0xFFF7FAFB),
+    onSurface = Color(0xFF171D1F),
+    surfaceVariant = Color(0xFFDCE5E8),
+    onSurfaceVariant = Color(0xFF40494C),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF1F6F7),
+    surfaceContainer = Color(0xFFEBF1F3),
+    surfaceContainerHigh = Color(0xFFE5ECEE),
+    surfaceContainerHighest = Color(0xFFDFE7E9),
+    inverseSurface = Color(0xFF2C3133),
+    inverseOnSurface = Color(0xFFECF2F3),
+    outline = Color(0xFF70797C),
+    outlineVariant = Color(0xFFC0C9CC),
+)
+
+// the choice made in the library's settings, followed wherever the theme is used
+@Composable
+private fun monochrome(): Boolean {
+    val app = LocalContext.current.applicationContext as? FoliumApplication ?: return false
+    val flow = remember(app) { app.container.readerPreferencesRepository.monochromeFlow }
+    return flow.collectAsState(initial = false).value
+}
+
 @Composable
 fun FoliumTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -81,14 +154,16 @@ fun FoliumTheme(
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val plain = monochrome()
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
 
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+        plain -> if (darkTheme) MonochromeDark else MonochromeLight
+        darkTheme -> BookDark
+        else -> BookLight
     }
 
     MaterialExpressiveTheme(

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.greenaltambe.folium.ui.library.components.AppColorsSetting
 import com.greenaltambe.folium.ui.library.components.DirectoryList
 import com.greenaltambe.folium.ui.library.components.LibrarySettingsTopBar
 import com.greenaltambe.folium.ui.library.components.PickFolderSetting
@@ -41,6 +42,10 @@ fun LibrarySettingsScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
+            AppColorsSetting()
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
             // The setting list item that shows the button to ask user to pick folder
             PickFolderSetting(
                 onFolderPickerClick = { selectedFolderName, selectedUriString ->
