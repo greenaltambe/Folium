@@ -95,7 +95,24 @@ class JournalViewModel(
     var reviewing by mutableStateOf(false) // the sitting is kept while its sheet closes
         private set
 
+    // the answer just given, so that a slip of the finger can be taken back
+    private class Given(val sitting: ReviewSession, val word: SavedWord, val at: Long?)
+    private var given by mutableStateOf<Given?>(null)
+    val canUndo: Boolean get() = given != null
+
+    fun undo() {
+        val last = given ?: return
+        given = null
+        session = last.sitting
+        val at = last.at ?: return // nothing was written
+        viewModelScope.launch {
+            wordDao.upsert(last.word)
+            reviewLog.delete(last.word.word, at)
+        }
+    }
+
     fun review(practice: Boolean) {
+        given = null
         session = reviewSession(words.value.orEmpty(), System.currentTimeMillis(), practice)
         reviewing = true
     }
@@ -109,8 +126,9 @@ class JournalViewModel(
         if (sitting.queue.firstOrNull() != word.word) return // a second tap on a card gone by
         val keep = sitting.counts
         session = sitting.answered(grade)
-        if (!keep) return
         val now = System.currentTimeMillis()
+        given = Given(sitting, word, now.takeIf { keep })
+        if (!keep) return
         viewModelScope.launch {
             wordDao.upsert(answered(word, grade, now))
             reviewLog.add(ReviewLog(word.word, now, grade.ordinal))

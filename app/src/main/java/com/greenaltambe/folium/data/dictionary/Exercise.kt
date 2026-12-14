@@ -66,6 +66,12 @@ fun exercise(word: SavedWord, others: List<SavedWord>, missed: Boolean, seed: In
     return Exercise.Choose((wrong + right).shuffled(random), right)
 }
 
+/**
+ * Whether books in [a] and [b], as language tags, share a language. One not known goes with any.
+ */
+fun sameLanguage(a: String, b: String): Boolean = a.isEmpty() || b.isEmpty() ||
+        a.substringBefore('-').equals(b.substringBefore('-'), ignoreCase = true)
+
 /** What a typed answer is worth: right, one letter out (in a word long enough), or wrong. */
 fun typedGrade(typed: String, word: String): Grade {
     val a = cleanWord(typed).lowercase()

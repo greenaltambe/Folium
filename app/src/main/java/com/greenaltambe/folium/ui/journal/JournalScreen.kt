@@ -550,6 +550,7 @@ fun JournalScreen(
         },
         onDismiss = journal::closeReview,
         onMore = { journal.review(practice = false) },
+        onUndo = if (journal.canUndo) journal::undo else null,
     )
 }
 

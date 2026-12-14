@@ -7,6 +7,8 @@ import com.greenaltambe.folium.data.dictionary.blanked
 import com.greenaltambe.folium.data.dictionary.exercise
 import com.greenaltambe.folium.data.dictionary.gist
 import com.greenaltambe.folium.data.dictionary.typedGrade
+import com.greenaltambe.folium.data.dictionary.sameLanguage
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,5 +74,12 @@ class ExerciseTest {
         assertEquals("unlimited — that cannot be used up", gist(word("inexhaustible", meaning = meaning)))
         assertEquals("In an odd way.", gist(word("oddly", meaning = "UK /ˈɒdli/, US /ˈɑːdli/\n1: In an odd way.")))
         assertEquals("", gist(word("soiree", meaning = "/ˌswɑːˈɹeɪ/")))
+    }
+
+    @Test
+    fun wrongMeaningsKeepToTheSameLanguage() {
+        assertTrue(sameLanguage("en-GB", "en"))
+        assertFalse(sameLanguage("fr", "en"))
+        assertTrue(sameLanguage("", "fr"))
     }
 }

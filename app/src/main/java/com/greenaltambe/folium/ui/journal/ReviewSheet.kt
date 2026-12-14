@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +60,7 @@ import com.greenaltambe.folium.data.dictionary.daysToNext
 import com.greenaltambe.folium.data.dictionary.due
 import com.greenaltambe.folium.data.dictionary.exercise
 import com.greenaltambe.folium.data.dictionary.isSound
+import com.greenaltambe.folium.data.dictionary.sameLanguage
 import com.greenaltambe.folium.data.dictionary.shortened
 import com.greenaltambe.folium.data.dictionary.stage
 import com.greenaltambe.folium.data.dictionary.typedGrade
@@ -73,12 +75,14 @@ import com.greenaltambe.folium.ui.reader.components.rememberSpeaker
 import com.greenaltambe.folium.ui.theme.ARRIVE
 import com.greenaltambe.folium.ui.theme.Glide
 import com.greenaltambe.folium.ui.theme.fadeThrough
+import java.io.Serializable
 
 // a card in front, or none once all are done
 private class Card(val word: SavedWord?, val turn: Int)
 
 // an exercise that marks itself, once answered: what was picked or typed, and what it is worth
-private class Marked(val turn: Int, val said: String, val grade: Grade)
+// kept when the phone is turned, hence Serializable
+private class Marked(val turn: Int, val said: String, val grade: Grade) : Serializable
 
 /**
  * Words to recall, one at a time: a card with the word and where it was met, which turns over to
@@ -94,20 +98,25 @@ internal fun ReviewSheet(
     onFind: (SavedWord) -> (() -> Unit)?, // opens the book at it, where that can be done
     onDismiss: () -> Unit,
     onMore: () -> Unit, // starts another sitting of what is still due
+    onUndo: (() -> Unit)?, // takes back the last answer, if there is one
 ) {
     val byWord = words.associateBy { it.word }
     // one deleted meanwhile is passed over
     val queue = sitting?.queue.orEmpty().mapNotNull { byWord[it] }
     val word = queue.firstOrNull()
     val turn = sitting?.turn ?: 0
-    var turned by remember(sitting?.id) { mutableStateOf<Int?>(null) } // the card that has been turned over
+    var turned by rememberSaveable(sitting?.id) { mutableStateOf<Int?>(null) } // the card that has been turned over
     val shown = turned == turn
-    var result by remember(sitting?.id) { mutableStateOf<Marked?>(null) }
-    var typed by remember(sitting?.id) { mutableStateOf("" to -1) } // and the card it was typed on
+    var result by rememberSaveable(sitting?.id) { mutableStateOf<Marked?>(null) }
+    var typed by rememberSaveable(sitting?.id) { mutableStateOf("" to -1) } // and the card it was typed on
 
     // the same for a card however often it is drawn
     fun ask(card: SavedWord, at: Int) = exercise(
-        card, words, sitting?.missed?.contains(card.word) == true, card.word.hashCode() + at + (sitting?.id ?: 0L).toInt(),
+        card,
+        // wrong meanings come from books in the same language
+        words.filter { sameLanguage(language(it), language(card)) },
+        sitting?.missed?.contains(card.word) == true,
+        card.word.hashCode() + at + (sitting?.id ?: 0L).toInt(),
     )
     val asked = remember(sitting?.id, turn, word?.word) { word?.let { ask(it, turn) } }
     val outcome = result?.takeIf { it.turn == turn }
@@ -133,6 +142,17 @@ internal fun ReviewSheet(
                 },
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.weight(1f),
+            )
+            if (onUndo != null) BouncyToolbarButton(
+                Ph.ArrowUUpLeft, "Undo last answer",
+                {
+                    // back to the card before, its meaning still showing
+                    result = null
+                    typed = "" to -1
+                    turned = turn - 1
+                    onUndo()
+                },
+                compact = true,
             )
             // the count stands by the close button, which keeps to the end
             if (word != null) Text(

@@ -25,6 +25,10 @@ interface ReviewLogDao {
     @Query("SELECT * FROM review_log")
     fun observeAll(): Flow<List<ReviewLog>>
 
+    // for an answer taken back
+    @Query("DELETE FROM review_log WHERE word = :word AND at = :at")
+    suspend fun delete(word: String, at: Long)
+
     // one already here stays as it is
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun add(entry: ReviewLog)
