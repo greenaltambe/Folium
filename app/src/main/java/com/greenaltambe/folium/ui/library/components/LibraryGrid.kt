@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.library.components
 
+import com.greenaltambe.folium.data.db.Book
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -343,7 +345,6 @@ internal fun BookCell(
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     val (stage, out) = heldStage(pressed)
-    val opening = LocalBookOpening.current
     var bounds by remember { mutableStateOf(Rect.Zero) }
     Column(
         modifier
@@ -373,26 +374,68 @@ internal fun BookCell(
                 )
             }
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                // before the book is moved
-                .onGloballyPositioned {
-                    bounds = Rect(it.positionInRoot(), it.size.toSize())
-                    opening.placed(book.uri, copy, bounds)
-                }
-                .graphicsLayer {
-                    // gone from its place while it is being opened
-                    alpha = if (opening.emptied(book.uri, copy)) 0f else 1f
-                    translationY = -6.dp.toPx() * out
-                    scaleX = 1f + 0.04f * out
-                    scaleY = 1f + 0.04f * out
-                    rotationY = -TURN * out
-                    cameraDistance = 14f * density
-                }
-                .dropShadow(FRONT, LIFT)
-        ) {
+        HeldCover(
+            book, mark, copy, press, out, onBounds = { bounds = it },
+            Modifier.fillMaxWidth().aspectRatio(2f / 3f),
+        ) { front ->
+            if (picked != null) {
+                val accent = MaterialTheme.colorScheme.primary
+                Box(
+                    front
+                        .background(accent.copy(alpha = 0.35f), FRONT)
+                        .border(3.dp, accent, FRONT)
+                )
+            }
+            // fades away as the book moves, which it would not move with
+            if (onMore != null) {
+                MoreButton(
+                    { onMore(book.uri) },
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .graphicsLayer { alpha = (1f - out * 4f).coerceAtLeast(0f) },
+                )
+            }
+        }
+        Caption(book.title, number ?: book.author.orEmpty())
+    }
+}
+
+/**
+ * A grid cover that draws out, turns and opens a little while held: [out] is how far, from 0 to 1.
+ * It reports where it stands through [onBounds], so that opening the book can start from there.
+ * [over] is laid on top, with [front] to make something swing with the cover.
+ */
+@Composable
+internal fun HeldCover(
+    book: Book,
+    mark: Float?,
+    copy: String,
+    press: MutableInteractionSource,
+    out: Float,
+    onBounds: (Rect) -> Unit,
+    modifier: Modifier = Modifier,
+    over: @Composable BoxScope.(front: Modifier) -> Unit = {},
+) {
+    val opening = LocalBookOpening.current
+    Box(
+        modifier
+            // before the book is moved
+            .onGloballyPositioned {
+                val bounds = Rect(it.positionInRoot(), it.size.toSize())
+                onBounds(bounds)
+                opening.placed(book.uri, copy, bounds)
+            }
+            .graphicsLayer {
+                // gone from its place while it is being opened
+                alpha = if (opening.emptied(book.uri, copy)) 0f else 1f
+                translationY = -6.dp.toPx() * out
+                scaleX = 1f + 0.04f * out
+                scaleY = 1f + 0.04f * out
+                rotationY = -TURN * out
+                cameraDistance = 14f * density
+            }
+            .dropShadow(FRONT, LIFT)
+    ) {
             // a grid cover has no spine: what shows as it opens is the first page, a little
             // within the cover's edges and rounded as it is
             if (out > 0f) Box(
@@ -418,25 +461,7 @@ internal fun BookCell(
             if (!LocalHoldMotion.current) {
                 Box(Modifier.fillMaxSize().clip(FRONT).indication(press, ripple()))
             }
-            if (picked != null) {
-                val accent = MaterialTheme.colorScheme.primary
-                Box(
-                    front
-                        .background(accent.copy(alpha = 0.35f), FRONT)
-                        .border(3.dp, accent, FRONT)
-                )
-            }
-            // fades away as the book moves, which it would not move with
-            if (onMore != null) {
-                MoreButton(
-                    { onMore(book.uri) },
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .graphicsLayer { alpha = (1f - out * 4f).coerceAtLeast(0f) },
-                )
-            }
-        }
-        Caption(book.title, number ?: book.author.orEmpty())
+            over(front)
     }
 }
 

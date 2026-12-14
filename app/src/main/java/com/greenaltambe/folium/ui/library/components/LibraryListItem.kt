@@ -1,5 +1,13 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.material3.ripple
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.ui.reader.components.BouncyToolbarButton
 import androidx.compose.foundation.combinedClickable
@@ -37,8 +45,19 @@ fun LibraryListItem(
     numbered: Boolean = false,
     onMore: ((String) -> Unit)? = null,
     flat: Boolean = false, // a bare row, for a list parted by lines
+    // where given, the cover can be held as in the grid, and is opened from where it stands
+    onTake: ((TakenBook) -> Unit)? = null,
 ) {
     val book = shelved.book
+    val mark = when (shelved.status) {
+        ReadStatus.READING -> (shelved.fraction ?: 0f).coerceAtMost(0.99f)
+        ReadStatus.FINISHED -> 1f
+        else -> null
+    }
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val (stage, out) = heldStage(pressed)
+    var bounds by remember { mutableStateOf(Rect.Zero) }
     Surface(
         shape = if (flat) RectangleShape else CARD,
         color = if (flat) Color.Transparent
@@ -52,19 +71,20 @@ fun LibraryListItem(
             modifier = Modifier
                 .clip(if (flat) RectangleShape else CARD)
                 .combinedClickable(
-                    onClick = { onClick(book.uri) },
+                    interactionSource = press,
+                    indication = ripple(), // over the whole row; the cover moves besides
+                    onClick = {
+                        if (onTake == null) onClick(book.uri)
+                        else onTake(TakenBook(book, bounds, stage.value, mark, "folders", spined = false))
+                    },
                     onLongClick = onHeld?.let { held -> { held(book.uri) } },
                     onLongClickLabel = onHeld?.let { "Select" },
                 )
                 .padding(horizontal = if (flat) 24.dp else 12.dp, vertical = 12.dp),
         ) {
-            Cover(
-                book, Modifier.size(width = 56.dp, height = 84.dp),
-                mark = when (shelved.status) {
-                    ReadStatus.READING -> (shelved.fraction ?: 0f).coerceAtMost(0.99f)
-                    ReadStatus.FINISHED -> 1f
-                    else -> null
-                },
+            HeldCover(
+                book, mark, "folders", press, out, onBounds = { bounds = it },
+                Modifier.size(width = 80.dp, height = 120.dp),
             )
             Column(Modifier.weight(1f)) {
                 if (numbered) shelved.seriesIndex?.let {

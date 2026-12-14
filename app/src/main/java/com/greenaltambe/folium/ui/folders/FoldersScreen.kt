@@ -399,6 +399,7 @@ fun FoldersScreen(
                 } else key(drawn.root, drawn.down) {
                     val state = rememberLazyListState()
                     ReportScroll(state, offTop)
+                    CompositionLocalProvider(LocalHoldMotion provides library.holdMotion) {
                     LazyColumn(
                         state = state,
                         // flat rows parted by thin lines, like the reader's list of chapters
@@ -419,12 +420,19 @@ fun FoldersScreen(
                                     onBookClick(uri)
                                 },
                                 flat = true,
+                                onTake = {
+                                    if (library.openMotion) opening.take(it) else {
+                                        opening.forget()
+                                        onBookClick(it.book.uri)
+                                    }
+                                },
                             )
                         }
                         if (drawn.root == null) item(key = "add") {
                             if (drawn.tiles.isNotEmpty()) Line()
                             AddFolderRow(addFolder)
                         }
+                    }
                     }
                 }
             }
@@ -615,19 +623,23 @@ private fun AddFolderTile(onClick: () -> Unit) {
 
 @Composable
 private fun AddFolderRow(onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(
+                interactionSource = press, indication = ripple(),
+                role = Role.Button, onClick = onClick,
+            )
             .padding(horizontal = 24.dp, vertical = 12.dp),
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(width = 56.dp, height = 84.dp)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
+                .size(width = 80.dp, height = 120.dp)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, FRONT),
         ) {
             Icon(Ph.FolderPlus, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
@@ -688,15 +700,26 @@ private fun FolderTile(tile: Tile) {
 // in the list, the preview is as wide as a cover, so names line up with the books'
 @Composable
 private fun FolderRow(tile: Tile) {
+    val press = remember { MutableInteractionSource() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = tile.open)
+            .clickable(
+                interactionSource = press, indication = ripple(),
+                role = Role.Button, onClick = tile.open,
+            )
             .padding(horizontal = 24.dp, vertical = 12.dp),
     ) {
-        Preview(tile, RoundedCornerShape(12.dp), Modifier.size(width = 56.dp, height = 84.dp))
+        Box(Modifier.size(width = 80.dp, height = 120.dp)) {
+            Preview(
+                tile, FRONT,
+                Modifier
+                    .fillMaxSize()
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, FRONT),
+            )
+        }
         Column(Modifier.weight(1f)) {
             Text(
                 text = tile.name,
