@@ -12,6 +12,8 @@ import com.greenaltambe.folium.data.db.Bookmark
 import com.greenaltambe.folium.data.db.BookmarkDao
 import com.greenaltambe.folium.data.db.Highlight
 import com.greenaltambe.folium.data.db.HighlightDao
+import com.greenaltambe.folium.data.db.SavedWord
+import com.greenaltambe.folium.data.db.WordDao
 import com.greenaltambe.folium.data.parser.EpubParser
 import com.greenaltambe.folium.data.preferences.HighlightColors
 import com.greenaltambe.folium.data.preferences.ReaderPreferencesRepository
@@ -26,6 +28,7 @@ class JournalViewModel(
     private val highlightDao: HighlightDao,
     preferences: ReaderPreferencesRepository,
     private val parser: EpubParser,
+    private val wordDao: WordDao,
 ) : ViewModel() {
     private fun <T> kept(flow: kotlinx.coroutines.flow.Flow<T>, first: T) =
         flow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), first)
@@ -33,6 +36,7 @@ class JournalViewModel(
     // null until read
     val bookmarks = kept<List<Bookmark>?>(bookmarkDao.observeAll(), null)
     val highlights = kept<List<Highlight>?>(highlightDao.observeAll(), null)
+    val words = kept<List<SavedWord>?>(wordDao.observeAll(), null)
     val colors = kept(preferences.highlightColorsFlow, HighlightColors.defaults)
 
     private val books = mutableStateMapOf<String, EpubParser.EpubBook>()
@@ -72,13 +76,21 @@ class JournalViewModel(
         viewModelScope.launch { highlightDao.insert(highlight) }
     }
 
+    fun delete(word: SavedWord) {
+        viewModelScope.launch { wordDao.delete(word.word) }
+    }
+
+    fun restore(word: SavedWord) {
+        viewModelScope.launch { wordDao.upsert(word) }
+    }
+
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as FoliumApplication).container
                 JournalViewModel(
                     container.bookmarkDao, container.highlightDao,
-                    container.readerPreferencesRepository, container.epubParser,
+                    container.readerPreferencesRepository, container.epubParser, container.wordDao,
                 )
             }
         }

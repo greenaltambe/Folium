@@ -39,6 +39,8 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
     val wrap by remember(preferences) { preferences.gridWrapFlow }.collectAsState(false)
     val opens by remember(preferences) { preferences.openMotionFlow }.collectAsState(false)
     val holds by remember(preferences) { preferences.holdMotionFlow }.collectAsState(false)
+    val words by remember(preferences) { preferences.saveWordsFlow }.collectAsState(true)
+    val timed by remember(preferences) { preferences.recordReadingFlow }.collectAsState(true)
     val scope = rememberCoroutineScope()
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -176,6 +178,32 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
                     onSelected = { scope.launch { preferences.setGroupPlates(it == 0) } },
                 )
             }
+        }
+        Text(
+            text = "Save looked-up words",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+        )
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            SlidingTabs(
+                titles = listOf("On", "Off"),
+                selected = if (words) 0 else 1,
+                onSelected = { scope.launch { preferences.setSaveWords(it == 0) } },
+            )
+        }
+        Text(
+            text = "Record reading time",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+        )
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            SlidingTabs(
+                titles = listOf("On", "Off"),
+                selected = if (timed) 0 else 1,
+                onSelected = { scope.launch { preferences.setRecordReading(it == 0) } },
+            )
         }
     }
 }

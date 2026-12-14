@@ -138,6 +138,8 @@ internal fun ReaderDictionaryPopup(
     language: String,
     onDismiss: () -> Unit,
     onSearchBook: (String) -> Unit,
+    // what a dictionary has for [word], with its place in the reader's order: the lower the better
+    onMeaning: (word: String, meaning: String, place: Int) -> Unit,
 ) {
     val repository = rememberDictionaries()
     val context = LocalContext.current
@@ -253,7 +255,7 @@ internal fun ReaderDictionaryPopup(
 
             val order by repository.order.collectAsStateWithLifecycle()
             val shown = installed.filter { it.id !in hidden }
-            sourcesInOrder(shown, online, order).forEach { entry ->
+            sourcesInOrder(shown, online, order).forEachIndexed { place, entry ->
                 key(current, entry.key) {
                     val source = entry.online
                     DictionaryCard(
@@ -264,6 +266,7 @@ internal fun ReaderDictionaryPopup(
                         open = source == null || source == OnlineSource.WIKTIONARY,
                         scale,
                         onWord = ::lookUpInstead,
+                        onFound = { if (current == word) onMeaning(word, it, place) },
                     ) {
                         if (source == null) repository.lookup(entry.key, current)
                         else {
@@ -318,6 +321,7 @@ private fun DictionaryCard(
     open: Boolean,
     scale: Float,
     onWord: (String) -> Unit,
+    onFound: (String) -> Unit,
     lookUp: suspend () -> List<Pair<String, String>>,
 ) {
     var expanded by remember { mutableStateOf(open) }
@@ -326,7 +330,9 @@ private fun DictionaryCard(
         if (!expanded || !visible || answer is Answer.Found) return@LaunchedEffect
         answer = Answer.Loading
         answer = try {
-            Answer.Found(lookUp().map { it.first to readable(it.second) })
+            Answer.Found(lookUp().map { it.first to readable(it.second) }).also { found ->
+                found.entries.firstOrNull()?.let { onFound(it.second.text.trim().take(400)) }
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: IllegalStateException) {

@@ -1,0 +1,29 @@
+package com.greenaltambe.folium.data.db
+
+import androidx.room3.Dao
+import androidx.room3.Entity
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
+import androidx.room3.Query
+import kotlinx.serialization.Serializable
+
+/** One stretch of reading a book. */
+@Serializable
+@Entity(tableName = "reading_sessions", primaryKeys = ["bookHash", "startedAt"])
+data class ReadingSession(
+    val bookHash: String,
+    val startedAt: Long,
+    val millis: Long, // how long it was read for
+    val fromFraction: Double? = null, // how far through the book, when that was known
+    val toFraction: Double? = null,
+)
+
+@Dao
+interface ReadingSessionDao {
+    @Query("SELECT * FROM reading_sessions ORDER BY startedAt")
+    suspend fun getAll(): List<ReadingSession>
+
+    // one already here stays as it is
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun add(session: ReadingSession)
+}

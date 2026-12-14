@@ -74,6 +74,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greenaltambe.folium.data.db.Book
 import com.greenaltambe.folium.data.db.Bookmark
 import com.greenaltambe.folium.data.db.Highlight
+import com.greenaltambe.folium.data.db.SavedWord
 import com.greenaltambe.folium.data.parser.normalizeForSearch
 import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.ui.library.ShelvedBook
@@ -93,13 +94,15 @@ import kotlinx.coroutines.launch
 
 /** A bookmark or a highlight, as the list sees either. */
 private class Saved(
-    val key: Long,
+    val key: Any,
     val bookHash: String,
     val chapter: Int,
     val createdAt: Long,
     val words: String,
     val note: String? = null,
     val color: Int? = null, // of a highlight
+    val meaning: String? = null, // of a word
+    val what: String,
     val route: (uri: String) -> FoliumAppScreen.Reader,
     val delete: () -> Unit,
     val restore: () -> Unit,
@@ -109,6 +112,7 @@ private enum class Kind(val label: String, val icon: ImageVector) {
     BOOKMARKS("Bookmarks", Ph.BookmarkSimple),
     HIGHLIGHTS("Highlights", Ph.Highlighter),
     NOTES("Notes", Ph.ListBullets),
+    WORDS("Words", Ph.TextAa),
 }
 
 private class BookEntries(val book: Book, val entries: List<Saved>)
@@ -124,6 +128,7 @@ fun JournalScreen(
     val bookmarks by journal.bookmarks.collectAsStateWithLifecycle()
     val highlights by journal.highlights.collectAsStateWithLifecycle()
     val colors by journal.colors.collectAsStateWithLifecycle()
+    val words by journal.words.collectAsStateWithLifecycle()
     var kind by rememberSaveable { mutableStateOf(Kind.BOOKMARKS) }
     var search by rememberSaveable { mutableStateOf<String?>(null) } // null while not searching
     val query = search.orEmpty()
@@ -132,7 +137,9 @@ fun JournalScreen(
 
     val marks = bookmarks?.map { it.saved(journal) }
     val passages = highlights?.map { it.saved(journal) }
+    val looked = words?.map { it.saved(journal) }
     val saved = when (kind) {
+        Kind.WORDS -> looked
         Kind.BOOKMARKS -> marks
         Kind.HIGHLIGHTS -> passages
         Kind.NOTES -> passages?.filter { it.note != null }
@@ -145,7 +152,10 @@ fun JournalScreen(
     val shown = here.filter { entry ->
         val book = byHash.getValue(entry.bookHash)
         wanted.isEmpty() ||
-                listOf(entry.words, entry.note.orEmpty(), book.title, book.author.orEmpty())
+                listOf(
+                    entry.words, entry.note.orEmpty(), entry.meaning.orEmpty(),
+                    book.title, book.author.orEmpty(),
+                )
                     .any { normalizeForSearch(it).contains(wanted, ignoreCase = true) }
     }
     // the book last marked comes first; within one, places stand in reading order
@@ -253,6 +263,7 @@ fun JournalScreen(
                                             count = when (it) {
                                                 Kind.BOOKMARKS -> marks.orEmpty()
                                                 Kind.HIGHLIGHTS -> passages.orEmpty()
+                                        Kind.WORDS -> looked.orEmpty()
                                                 Kind.NOTES -> passages.orEmpty()
                                                     .filter { entry -> entry.note != null }
                                             }.count { entry -> entry.bookHash in byHash },
@@ -284,6 +295,10 @@ fun JournalScreen(
                         Kind.HIGHLIGHTS -> SavedEmpty(
                             Ph.Highlighter, "No highlights yet", "Long-press some text while reading",
                         )
+                        Kind.WORDS -> SavedEmpty(
+                            Ph.TextAa, "No words yet",
+                            "Select a word while reading and tap Define",
+                        )
                         Kind.NOTES -> SavedEmpty(
                             Ph.Highlighter, "No notes yet", "Tap a highlight to add one",
                         )
@@ -306,7 +321,7 @@ fun JournalScreen(
                             BookHeading(book, Modifier.animateItem())
                         }
                         items(group.entries, key = { "$kind-${it.key}" }) { entry ->
-                            val what = if (entry.color == null) "Bookmark" else "Highlight"
+                            val what = entry.what
                             SavedRow(
                                 place = journal.chapterName(book.uri, entry.chapter),
                                 createdAt = entry.createdAt,
@@ -318,7 +333,15 @@ fun JournalScreen(
                                 val serif = MaterialTheme.typography.bodyLarge
                                     .copy(fontFamily = FontFamily.Serif)
                                 val color = entry.color
-                                if (color == null) Text(
+                                if (entry.meaning != null) {
+                                    Text(entry.words, style = MaterialTheme.typography.titleMedium)
+                                    if (entry.meaning.isNotEmpty()) Text(
+                                        entry.meaning,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                } else if (color == null) Text(
                                     entry.words.ifEmpty { "Saved place" },
                                     style = serif, maxLines = 3, overflow = TextOverflow.Ellipsis,
                                 ) else Text(
@@ -406,6 +429,15 @@ private fun count(many: Int, what: String) = if (many == 1) "1 $what" else "$man
 
 private fun Bookmark.saved(journal: JournalViewModel) = Saved(
     key = id, bookHash = bookHash, chapter = chapterIndex, createdAt = createdAt, words = snippet,
+    what = "Bookmark",
+    route = { FoliumAppScreen.Reader(it, chapterIndex, chapterProgress) },
+    delete = { journal.delete(this) },
+    restore = { journal.restore(this) },
+)
+
+private fun SavedWord.saved(journal: JournalViewModel) = Saved(
+    key = word, bookHash = bookHash, chapter = chapterIndex, createdAt = lookedAt, words = word,
+    note = sentence.ifEmpty { null }, meaning = meaning, what = "Word",
     route = { FoliumAppScreen.Reader(it, chapterIndex, chapterProgress) },
     delete = { journal.delete(this) },
     restore = { journal.restore(this) },
@@ -413,7 +445,7 @@ private fun Bookmark.saved(journal: JournalViewModel) = Saved(
 
 private fun Highlight.saved(journal: JournalViewModel) = Saved(
     key = id, bookHash = bookHash, chapter = chapterIndex, createdAt = createdAt, words = text,
-    note = note, color = color,
+    note = note, color = color, what = "Highlight",
     route = { FoliumAppScreen.Reader(it, chapterIndex, highlight = id) },
     delete = { journal.delete(this) },
     restore = { journal.restore(this) },

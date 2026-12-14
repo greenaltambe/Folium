@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.reader.buildWordContextScript
 import com.greenaltambe.folium.ui.reader.buildScrollToImageScript
 import com.greenaltambe.folium.data.dictionary.cleanWord
 import androidx.compose.runtime.mutableStateOf
@@ -135,7 +136,7 @@ internal fun EpubWebView(
     onHighlightSelection: (start: Int, end: Int, text: String, lower: Boolean) -> Unit = { _, _, _, _ -> },
     onHighlightTapped: (id: Long, lower: Boolean) -> Unit = { _, _ -> },
     onImageTapped: (url: String) -> Unit = {},
-    onWordPicked: (word: String) -> Unit = {},
+    onWordPicked: (word: String, sentence: String) -> Unit = { _, _ -> },
     defineOnLongPress: Boolean = false,
     brightnessSwipe: Boolean = false, // along the left edge of the screen
     onBrightnessSwipe: (by: Float) -> Unit = {}, // as a share of the page's height, up is more
@@ -524,11 +525,14 @@ internal fun EpubWebView(
                     }
                 }
                 onDefine = {
-                    evaluateJavascript("window.getSelection().toString()") { result ->
-                        val selected = runCatching { JSONArray("[$result]").getString(0) }
-                            .getOrDefault("")
-                        val word = cleanWord(selected)
-                        if (word.isNotEmpty()) latestOnWordPicked(word)
+                    evaluateJavascript(buildWordContextScript()) { result ->
+                        runCatching {
+                            val json = JSONObject(result)
+                            val word = cleanWord(json.getString("word"))
+                            if (word.isNotEmpty()) {
+                                latestOnWordPicked(word, json.getString("sentence"))
+                            }
+                        }
                     }
                 }
                 onWebSearch = {
@@ -647,9 +651,14 @@ internal fun EpubWebView(
                         latestDefineOnLongPress && !selectedBefore
                     ) {
                         view.postDelayed({
-                            if (isSelecting) withSelectedText {
-                                val word = cleanWord(it)
-                                if (word.isNotEmpty() && ' ' !in word) latestOnWordPicked(word)
+                            if (isSelecting) evaluateJavascript(buildWordContextScript()) {
+                                runCatching {
+                                    val json = JSONObject(it)
+                                    val word = cleanWord(json.getString("word"))
+                                    if (word.isNotEmpty() && ' ' !in word) {
+                                        latestOnWordPicked(word, json.getString("sentence"))
+                                    }
+                                }
                             }
                         }, 80)
                     }

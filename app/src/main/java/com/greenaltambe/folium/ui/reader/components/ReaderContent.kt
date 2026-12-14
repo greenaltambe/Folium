@@ -1,5 +1,12 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.data.dictionary.contextOf
+import com.greenaltambe.folium.data.dictionary.keptAs
+import com.greenaltambe.folium.ui.reader.buildWordContextScript
+import com.greenaltambe.folium.data.db.SavedWord
+import com.greenaltambe.folium.data.ReadingClock
+import androidx.lifecycle.compose.LifecycleStartEffect
+import android.os.SystemClock
 import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.ui.library.components.LocalBookOpening
 import androidx.compose.animation.AnimatedContent
@@ -387,6 +394,22 @@ fun ReaderContent(
 
                 // the bookmarks within half a screen of where the page is now
                 var position by remember(chapterIndex) { mutableStateOf<PagePosition?>(null) }
+                val record = remember(context) {
+                    (context.applicationContext as FoliumApplication).container.readingRecord
+                }
+                // a word looked up, with where it was met: it goes in the journal only once a
+                // dictionary has found it
+                var sought by remember { mutableStateOf<SavedWord?>(null) }
+                var soughtPlace by remember { mutableIntStateOf(Int.MAX_VALUE) } // of its meaning
+                fun keepWord(word: String, sentence: String) {
+                    soughtPlace = Int.MAX_VALUE
+                    val now = System.currentTimeMillis()
+                    sought = SavedWord(
+                        keptAs(word), bookSession.contentHash, chapterIndex,
+                        position?.progress?.toDouble() ?: 0.0, contextOf(word, sentence),
+                        createdAt = now, lookedAt = now,
+                    )
+                }
                 val bookmarksHere = position?.let { here ->
                     bookmarks.filter {
                         it.chapterIndex == chapterIndex &&
@@ -485,6 +508,19 @@ fun ReaderContent(
                 val pace = remember { ReadingPace(context) }
                 LaunchedEffect(bookFraction, bookLength) {
                     if (bookFraction != null && bookLength > 0) pace.at(bookFraction * bookLength)
+                }
+                // the reading is timed by the movement through the book, while it is on screen
+                val clock = remember(bookSession) {
+                    ReadingClock(bookSession.contentHash, record::read)
+                }
+                fun tick() = clock.moved(
+                    SystemClock.elapsedRealtime(), System.currentTimeMillis(),
+                    bookFraction?.toDouble(),
+                )
+                LaunchedEffect(clock, position, bookFraction) { if (position != null) tick() }
+                LifecycleStartEffect(clock) {
+                    tick()
+                    onStopOrDispose { clock.stop(SystemClock.elapsedRealtime()) }
                 }
                 val chapterEnd = spine.getOrNull(chapterIndex + 1)
                     ?.let { chapterPositions[it.href to null] } ?: 1f
@@ -704,8 +740,9 @@ fun ReaderContent(
                                 dial = null
                                 swiped?.let { onReadingChanged(reading.copy(brightness = it)) }
                             },
-                            onWordPicked = {
-                                definedWord = it
+                            onWordPicked = { word, sentence ->
+                                keepWord(word, sentence)
+                                definedWord = word
                                 showDictionary = true
                                 showSettings = false
                                 showMore = false
@@ -1099,6 +1136,13 @@ fun ReaderContent(
                         onSearchQueryChange(it)
                         showSearch = true
                     },
+                    // the dictionary highest in the order has the last word, however slow
+                    onMeaning = { word, meaning, place ->
+                        sought?.takeIf { it.word == keptAs(word) && place < soughtPlace }?.let {
+                            record.lookedUp(it.copy(meaning = meaning))
+                            soughtPlace = place
+                        }
+                    },
                 )
 
                 ReaderSendSheet(
@@ -1168,8 +1212,18 @@ fun ReaderContent(
                         showHighlight = false
                         val word = cleanWord(it.text)
                         if (word.isNotEmpty()) {
-                            definedWord = word
-                            showDictionary = true
+                            fun define(sentence: String) {
+                                keepWord(word, sentence)
+                                definedWord = word
+                                showDictionary = true
+                            }
+                            val script = buildWordContextScript(it.start, it.end)
+                            pageState.webView?.evaluateJavascript(script) { result ->
+                                define(
+                                    runCatching { JSONObject(result).getString("sentence") }
+                                        .getOrDefault(""),
+                                )
+                            } ?: define("")
                         }
                     },
                     onSend = {

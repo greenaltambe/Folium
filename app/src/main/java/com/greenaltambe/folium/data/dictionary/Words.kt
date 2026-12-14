@@ -57,3 +57,16 @@ internal fun formsOf(word: String): List<String> {
     }
     return forms.distinct()
 }
+
+private val SPACES = Regex("\\s+")
+
+/**
+ * How a looked-up [text] is kept: a word or a short phrase in small letters, so that it is one
+ * entry wherever it was met; anything longer as it was written.
+ */
+fun keptAs(text: String): String =
+    if (text.split(SPACES).size > 3) text else text.lowercase()
+
+/** The [sentence] something was met in, or "" when [text] is all there is to it. */
+fun contextOf(text: String, sentence: String): String =
+    if (cleanWord(sentence).equals(text, ignoreCase = true)) "" else sentence

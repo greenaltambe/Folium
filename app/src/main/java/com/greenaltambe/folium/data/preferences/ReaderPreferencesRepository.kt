@@ -38,6 +38,8 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val TURN_ANIMATION = stringPreferencesKey("turn_animation")
         val TURN_MILLIS = intPreferencesKey("turn_millis")
         val APP_MONOCHROME = booleanPreferencesKey("app_monochrome")
+        val SAVE_WORDS = booleanPreferencesKey("save_words")
+        val RECORD_READING = booleanPreferencesKey("record_reading")
         val SHELF_STYLE = stringPreferencesKey("shelf_style")
         val STATUS_PILLS = booleanPreferencesKey("status_pills")
         val COUNT_PLATES = booleanPreferencesKey("count_plates")
@@ -131,6 +133,18 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
 
     suspend fun setMonochrome(monochrome: Boolean) =
         updatePreferences(APP_MONOCHROME, monochrome)
+
+    val saveWordsFlow: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[SAVE_WORDS] ?: true }
+
+    suspend fun setSaveWords(save: Boolean) = updatePreferences(SAVE_WORDS, save)
+
+    val recordReadingFlow: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[RECORD_READING] ?: true }
+
+    suspend fun setRecordReading(record: Boolean) = updatePreferences(RECORD_READING, record)
 
     val shelfStyleFlow: Flow<ShelfStyle> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }

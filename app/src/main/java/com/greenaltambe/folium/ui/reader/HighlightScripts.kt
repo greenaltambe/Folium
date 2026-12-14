@@ -93,3 +93,39 @@ fun buildHighlightAtScript(x: Float, y: Float): String {
         })();
     """.trimIndent()
 }
+
+/**
+ * Returns {word, sentence} for the passage from [start] to [end] of the chapter's text, or for
+ * the selected text when those are null. The sentence is "" when the passage cannot be placed.
+ */
+fun buildWordContextScript(start: Int? = null, end: Int? = null): String {
+    return """
+        (function() {
+            $PAGE_TEXT_JS
+            const page = pageText();
+            const text = page.text;
+            const selection = window.getSelection();
+            let start = ${start ?: -1};
+            let end = ${end ?: -1};
+            let word = start < 0 ? selection.toString() : text.slice(start, end);
+            if (start < 0 && selection.rangeCount && !selection.isCollapsed) {
+                const range = selection.getRangeAt(0);
+                page.from.forEach(([node, offset], i) => {
+                    if (node && range.isPointInRange(node, offset) && range.isPointInRange(node, offset + 1)) {
+                        if (start < 0) start = i;
+                        end = i + 1;
+                    }
+                });
+            }
+            if (start < 0) return { word: word, sentence: '' };
+            // out to the stops either side, and no further than a few lines
+            const stop = /[.!?…]/;
+            let a = start;
+            while (a > 0 && start - a < 200 && !stop.test(text[a - 1])) a--;
+            let b = end;
+            while (b < text.length && b - end < 200 && !stop.test(text[b - 1])) b++;
+            while (b < text.length && /["')\]]/.test(text[b])) b++;
+            return { word: word, sentence: text.slice(a, b).replace(/^["')\]\s]+/, '').trim() };
+        })();
+    """.trimIndent()
+}

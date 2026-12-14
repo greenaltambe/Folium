@@ -18,6 +18,10 @@ import com.greenaltambe.folium.data.db.Highlight
 import com.greenaltambe.folium.data.db.HighlightDao
 import com.greenaltambe.folium.data.db.ReadingProgress
 import com.greenaltambe.folium.data.db.ReadingProgressDao
+import com.greenaltambe.folium.data.db.ReadingSession
+import com.greenaltambe.folium.data.db.ReadingSessionDao
+import com.greenaltambe.folium.data.db.SavedWord
+import com.greenaltambe.folium.data.db.WordDao
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -48,6 +52,8 @@ data class Backup(
     val settings: List<SavedSetting> = emptyList(),
     val dictionarySettings: List<SavedSetting> = emptyList(),
     val themes: List<CustomReaderTheme> = emptyList(),
+    val words: List<SavedWord> = emptyList(),
+    val sessions: List<ReadingSession> = emptyList(),
 )
 
 /** A collection by name, as its number means nothing elsewhere. */
@@ -108,6 +114,16 @@ fun merged(mine: BookState?, theirs: BookState): BookState = if (mine == null) t
     hidden = mine.hidden || theirs.hidden,
 )
 
+/** The later lookup wins, keeping the first date, and a meaning where only one has it. */
+fun merged(mine: SavedWord?, theirs: SavedWord): SavedWord {
+    if (mine == null) return theirs
+    val (newer, older) = if (theirs.lookedAt > mine.lookedAt) theirs to mine else mine to theirs
+    return newer.copy(
+        meaning = newer.meaning.ifEmpty { older.meaning },
+        createdAt = minOf(mine.createdAt, theirs.createdAt),
+    )
+}
+
 /** The places read more recently in the backup than here. */
 fun later(mine: List<ReadingProgress>, theirs: List<ReadingProgress>): List<ReadingProgress> {
     val read = mine.associate { it.bookHash to it.updatedAt }
@@ -137,6 +153,8 @@ class LibraryBackup(
     private val preferences: ReaderPreferencesRepository,
     private val dictionaries: DictionaryRepository,
     private val fonts: FontRepository,
+    private val words: WordDao,
+    private val sessions: ReadingSessionDao,
 ) {
     suspend fun export(out: OutputStream) {
         val members = collections.observeMembers().first().groupBy({ it.collectionId }, { it.bookHash })
@@ -154,6 +172,8 @@ class LibraryBackup(
                 settings = preferences.savedSettings(),
                 dictionarySettings = dictionaries.savedSettings(),
                 themes = themes.observeAll().first(),
+                words = words.getAll(),
+                sessions = sessions.getAll(),
             ),
             fonts.files(),
             out,
@@ -174,6 +194,9 @@ class LibraryBackup(
         later(progress.observeAll().first(), backup.progress).forEach { progress.upsert(it) }
         newBookmarks(bookmarks.getAll(), backup.bookmarks).forEach { bookmarks.insert(it) }
         newHighlights(highlights.getAll(), backup.highlights).forEach { highlights.insert(it) }
+
+        backup.words.forEach { words.upsert(merged(words.get(it.word), it)) }
+        backup.sessions.forEach { sessions.add(it) }
 
         collections.add(backup.favourites.map { CollectionBook(FAVOURITES, it) })
         val held = collections.observeAll().first().associate { it.name.lowercase() to it.id }

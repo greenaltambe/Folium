@@ -130,3 +130,36 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         )
     }
 }
+
+// 11 -> 12: adds the words looked up and the reading sessions
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `words` (
+                `word` TEXT NOT NULL,
+                `bookHash` TEXT NOT NULL,
+                `chapterIndex` INTEGER NOT NULL,
+                `chapterProgress` REAL NOT NULL,
+                `sentence` TEXT NOT NULL,
+                `meaning` TEXT NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `lookedAt` INTEGER NOT NULL,
+                PRIMARY KEY(`word`)
+            )
+            """.trimIndent()
+        )
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `reading_sessions` (
+                `bookHash` TEXT NOT NULL,
+                `startedAt` INTEGER NOT NULL,
+                `millis` INTEGER NOT NULL,
+                `fromFraction` REAL,
+                `toFraction` REAL,
+                PRIMARY KEY(`bookHash`, `startedAt`)
+            )
+            """.trimIndent()
+        )
+    }
+}
