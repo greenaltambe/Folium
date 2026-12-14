@@ -63,16 +63,16 @@ private fun steps(word: SavedWord) =
     if (stage(word) == Stage.NEW) 0 else word.box.coerceIn(1, STEPS)
 
 private fun comes(word: SavedWord, now: Long) = when (val days = daysToNext(listOf(word), now)) {
-    null -> "due now"
-    1 -> "tomorrow"
-    else -> "in $days days"
+    null -> "Due now"
+    1 -> "Next: tomorrow"
+    else -> "Next: in $days days"
 }
 
 @Composable
 private fun edge() = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
 
 @Composable
-internal fun WordsHeadline(due: Int, onReview: () -> Unit) {
+internal fun WordsHeadline(due: Int, learning: Boolean, onReview: () -> Unit) {
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxWidth().padding(start = SIDE, top = 16.dp, end = SIDE),
@@ -87,7 +87,8 @@ internal fun WordsHeadline(due: Int, onReview: () -> Unit) {
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() },
         )
-        BouncyChip(
+        // with only translations saved there is nothing to go over
+        if (learning) BouncyChip(
             onClick = onReview,
             selected = due > 0,
             restColor = MaterialTheme.colorScheme.surface,

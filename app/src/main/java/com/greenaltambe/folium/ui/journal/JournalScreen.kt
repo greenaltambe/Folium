@@ -253,7 +253,9 @@ fun JournalScreen(
                         ) {
                             // the library's own islands, so that searching moves as it does there
                             SearchIslands(
-                                Ph.BookmarksSimple, "Journal", count(groups.size, "book"),
+                                Ph.BookmarksSimple, "Journal", // words are counted as words, the rest by their books
+                                if (kind != Kind.WORDS) count(groups.size, "book")
+                                else count(here.count { !isPassage(it.words) }, "word"),
                                 "Words, title or author",
                                 query = search,
                                 onQueryChange = { search = it },
@@ -288,7 +290,10 @@ fun JournalScreen(
                                         Kind.WORDS -> looked.orEmpty()
                                                 Kind.NOTES -> passages.orEmpty()
                                                     .filter { entry -> entry.note != null }
-                                            }.count { entry -> it == Kind.WORDS || entry.bookHash in byHash },
+                                            }.count { entry ->
+                                                if (it == Kind.WORDS) !isPassage(entry.words)
+                                                else entry.bookHash in byHash
+                                            },
                                             selected = kind == it,
                                             onClick = { kind = it },
                                         )
@@ -341,7 +346,7 @@ fun JournalScreen(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         if (overWords) item(key = "headline") {
-                            WordsHeadline(waiting.size) {
+                            WordsHeadline(waiting.size, all.isNotEmpty()) {
                                 journal.review(practice = waiting.isEmpty())
                             }
                         }
@@ -370,15 +375,22 @@ fun JournalScreen(
                         }
                         if (listed.isEmpty()) item(key = "none") { NoWordsHere() }
                         // the last looked up first, whichever book it was in
-                        val (kept, gone) = listed.sortedByDescending { it.createdAt }
-                            .partition { it.bookHash in byHash }
+                        // translated passages are not learnt, and so stand apart at the end
+                        val (passages, single) = listed.sortedByDescending { it.createdAt }
+                            .partition { isPassage(it.words) }
+                        val (kept, gone) = single.partition { it.bookHash in byHash }
                         // keys are marked, as a saved word may be "week" or "none"
-                        items(kept + gone, key = { "word-${it.key}" }) { entry ->
+                        items(kept + gone + passages, key = { "word-${it.key}" }) { entry ->
                             val book = byHash[entry.bookHash]
+                            val heading = when {
+                                entry === passages.firstOrNull() -> "Translations"
+                                entry === gone.firstOrNull() -> "Not in your library"
+                                else -> null
+                            }
                             Column(Modifier.animateItem()) {
-                                if (entry === gone.firstOrNull()) Box(
+                                if (heading != null) Box(
                                     Modifier.padding(start = 16.dp, top = 16.dp, bottom = 12.dp)
-                                ) { SectionTitle("Not in your library") }
+                                ) { SectionTitle(heading) }
                                 WordRow(
                                     word = entry.word?.takeIf { !isPassage(it.word) },
                                     text = entry.words,
