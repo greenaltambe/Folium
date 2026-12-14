@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.discover
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import com.greenaltambe.folium.ui.navigation.PillMenu
 import com.greenaltambe.folium.ui.navigation.PillChoice
 import androidx.compose.runtime.setValue
@@ -106,6 +108,7 @@ fun DiscoverScreen(
     val library = discover.library
     val root = discover.root
     var adding by remember { mutableStateOf(false) }
+    var about by remember { mutableStateOf(false) } // asked for again, from the menu
     // each list, and the front page, keeps its own place
     val front = rememberLazyListState()
     val state = open?.scroll ?: root?.scroll ?: front
@@ -115,6 +118,9 @@ fun DiscoverScreen(
     val preferences = (LocalContext.current.applicationContext as FoliumApplication)
         .container.readerPreferencesRepository
     val holdMotion by remember(preferences) { preferences.holdMotionFlow }.collectAsState(false)
+
+    val site = library?.takeIf { it.web }
+    val browser = remember(site?.url) { Browser() }
 
     Scaffold(
         bottomBar = navigationBar,
@@ -149,9 +155,19 @@ fun DiscoverScreen(
                             name = Modifier,
                             actions = Modifier,
                             onSubmit = discover::search,
-                            searchable = library == null || root?.listing?.search != null,
+                            searchable = site == null &&
+                                    (library == null || root?.listing?.search != null),
+                            links = if (site == null) null else ({
+                                BouncyToolbarButton(
+                                    Ph.ArrowLeft, "Back a page", browser::back, compact = true,
+                                )
+                                BouncyToolbarButton(
+                                    Ph.ArrowsClockwise, "Load again", browser::reload,
+                                    compact = true,
+                                )
+                            }),
                             menu = { shown, dismiss ->
-                                PillMenu(shown, (-50).dp, dismiss, choices(discover) { adding = true })
+                                PillMenu(shown, (-50).dp, dismiss, choices(discover, onAbout = { about = true }) { adding = true })
                             },
                         )
                     }
@@ -159,7 +175,8 @@ fun DiscoverScreen(
             }
         },
     ) { padding ->
-        CompositionLocalProvider(LocalHoldMotion provides holdMotion) {
+        if (site != null) Website(discover, site, browser, padding)
+        else CompositionLocalProvider(LocalHoldMotion provides holdMotion) {
             LazyColumn(
                 state = state,
                 contentPadding = PaddingValues(
@@ -179,19 +196,30 @@ fun DiscoverScreen(
 
     BookSheet(discover, onRead)
     AddLibrarySheet(discover, adding) { adding = false }
+    // taken as read until the preference says otherwise, so it does not flash up
+    val seen by remember(preferences) { preferences.discoverSeenFlow }.collectAsState(true)
+    val scope = rememberCoroutineScope()
+    AboutDiscoverSheet(about || !seen) {
+        about = false
+        if (!seen) scope.launch { preferences.setDiscoverSeen() }
+    }
 }
 
 private val SIDE = Modifier.padding(horizontal = 16.dp)
 
 // the libraries, a way to add one, and to take away the one in view
-private fun choices(discover: DiscoverViewModel, onAdd: () -> Unit): List<PillChoice> {
+private fun choices(
+    discover: DiscoverViewModel, onAbout: () -> Unit, onAdd: () -> Unit,
+): List<PillChoice> {
     val at = discover.library
     return buildList {
         add(PillChoice("Project Gutenberg", Ph.Globe, at == null) { discover.use(null) })
         discover.libraries.forEach { library ->
-            add(PillChoice(library.name, Ph.Books, library == at) { discover.use(library) })
+            val icon = if (library.web) Ph.ArrowSquareOut else Ph.Books
+            add(PillChoice(library.name, icon, library == at) { discover.use(library) })
         }
         add(PillChoice("Add a library", Ph.Plus) { onAdd() })
+        add(PillChoice("About Discover", Ph.Info) { onAbout() })
         if (at != null) add(PillChoice("Remove this library", Ph.Trash) { discover.remove(at) })
     }
 }

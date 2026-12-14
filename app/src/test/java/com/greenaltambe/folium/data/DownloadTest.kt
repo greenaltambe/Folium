@@ -6,6 +6,7 @@ import com.greenaltambe.folium.data.download.searchAddress
 import com.greenaltambe.folium.data.download.catalogueAddress
 import com.greenaltambe.folium.data.download.coverOf
 import com.greenaltambe.folium.data.download.isBook
+import com.greenaltambe.folium.data.download.isEpub
 import com.greenaltambe.folium.data.download.epubOf
 import com.greenaltambe.folium.data.download.existingName
 import com.greenaltambe.folium.data.download.fileName
@@ -121,5 +122,12 @@ class DownloadTest {
         assertEquals("https://example.org/opds", catalogueAddress(" example.org/opds "))
         assertNull(catalogueAddress("http://example.org"))
         assertNull(catalogueAddress("two words"))
+    }
+
+    @Test
+    fun aWebsiteCanHandOverOnlyAnEpub() {
+        assertTrue(isEpub("Emma.EPUB", "application/octet-stream"))
+        assertTrue(isEpub("download", "application/epub+zip"))
+        assertFalse(isEpub("Emma.pdf", "application/pdf"))
     }
 }

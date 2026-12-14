@@ -19,13 +19,19 @@ private const val AGENT = "Folium/1.0 (+https://github.com/greenaltambe/Folium)"
 
 /** Reads catalogues and fetches what they offer. */
 object Catalogue {
-    private suspend fun <T> read(url: String, use: suspend (InputStream, HttpURLConnection) -> T): T =
+    private suspend fun <T> read(
+        url: String,
+        // asked afresh at each address moved to, so that a site's cookies stay with that site
+        headers: (String) -> Map<String, String> = { emptyMap() },
+        use: suspend (InputStream, HttpURLConnection) -> T,
+    ): T =
         withContext(Dispatchers.IO) {
             var address = URL(url)
             // followed by hand, as a move from http to https is not followed otherwise
             repeat(5) {
                 val connection = address.openConnection() as HttpURLConnection
                 connection.setRequestProperty("User-Agent", AGENT)
+                headers(address.toString()).forEach(connection::setRequestProperty)
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 30_000
                 try {
@@ -82,8 +88,13 @@ object Catalogue {
     }
 
     /** Fetches [url] into [file], reporting how far along it is, 0 to 1, where that is known. */
-    suspend fun download(url: String, file: File, progress: (Float) -> Unit) =
-        read(url) { stream, connection ->
+    suspend fun download(
+        url: String,
+        file: File,
+        headers: (String) -> Map<String, String> = { emptyMap() },
+        progress: (Float) -> Unit,
+    ) =
+        read(url, headers) { stream, connection ->
             val whole = connection.contentLength.toLong()
             var done = 0L
             withContext(Dispatchers.IO) {

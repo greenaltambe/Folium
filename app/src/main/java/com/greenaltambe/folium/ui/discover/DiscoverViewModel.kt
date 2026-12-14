@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.discover
 
+import com.greenaltambe.folium.data.parser.BookMetadataParser
+import com.greenaltambe.folium.data.download.Download
+import android.os.Bundle
 import java.net.URI
 import kotlinx.coroutines.flow.combine
 import com.greenaltambe.folium.data.download.searchAddress
@@ -66,8 +69,13 @@ class Opened(val name: String, val listing: Listing) {
     val scroll = LazyListState()
 }
 
-/** A catalogue the reader has added. */
-data class Library(val url: String, val name: String)
+/** A catalogue or website the reader has added. */
+data class Library(val url: String, val name: String, val web: Boolean = false)
+
+/** A book on its way from a website, and how far it has got. */
+class Fetching(val name: String) {
+    var progress by mutableStateOf(0f)
+}
 
 /** One list on screen, filled a page at a time. */
 class Listing(val url: String) {
@@ -79,7 +87,13 @@ class Listing(val url: String) {
 }
 
 /** A book being looked at, and how fetching it stands. [key] is the line it was opened from. */
-class Chosen(val book: Entry, val key: String) {
+class Chosen(
+    val book: Entry,
+    val key: String,
+    val file: File? = null, // already on the phone, as one fetched from a website is
+    val picture: String? = null, // its own cover, read out of that file
+    val series: String? = null,
+) {
     val authors = authorsFrom(book.authors.map { Creator(it, null) })
     val author: String? = authors.firstOrNull()
     var destination by mutableStateOf<Destination?>(null) // null until a books folder is picked
@@ -99,6 +113,7 @@ class DiscoverViewModel(
     private val saver: BookSaver,
     private val books: BookRepository,
     private val preferences: ReaderPreferencesRepository,
+    private val parser: BookMetadataParser,
 ) : ViewModel() {
     val popular = Listing("$GUTENBERG?sort_order=downloads")
     val latest = Listing("$GUTENBERG?sort_order=release_date")
@@ -112,7 +127,16 @@ class DiscoverViewModel(
     // each added catalogue's first list, keeping its place while another is looked at
     private val roots = mutableMapOf<String, Opened>()
     val root: Opened?
-        get() = library?.let { at -> roots.getOrPut(at.url) { Opened(at.name, Listing(at.url)) } }
+        get() = library?.takeIf { !it.web }
+            ?.let { at -> roots.getOrPut(at.url) { Opened(at.name, Listing(at.url)) } }
+
+    // where each website was left, with the way back through it
+    val pages = mutableMapOf<String, Bundle>()
+    var taking by mutableStateOf<Fetching?>(null) // a book coming from a website
+        private set
+    private var takingJob: Job? = null
+
+    private fun stored(all: List<Library>) = all.map { Triple(it.url, it.name, it.web) }
 
     var adding by mutableStateOf(false) // an address is being tried
         private set
@@ -123,10 +147,17 @@ class DiscoverViewModel(
     }
 
     /** Tries [typed] as a catalogue's address and, if it answers as one, keeps and shows it. */
-    fun add(typed: String, done: () -> Unit) {
+    fun add(typed: String, web: Boolean, done: () -> Unit) {
         val url = catalogueAddress(typed)
         if (url == null) {
             addError = "Type a web address. Only secure ones (https) work."
+            return
+        }
+        if (web) {
+            val name = URI(url).host.orEmpty().removePrefix("www.")
+            keep(Library(url, name, web = true))
+            addError = null
+            done()
             return
         }
         if (adding) return
@@ -138,10 +169,7 @@ class DiscoverViewModel(
                 check(feed.entries.isNotEmpty())
                 val name = feed.title.ifBlank { URI(url).host.orEmpty() }
                     .replace('\t', ' ').take(60)
-                preferences.setLibraries(
-                    libraries.filter { it.url != url }.map { it.url to it.name } + (url to name)
-                )
-                preferences.setLibraryShown(url)
+                keep(Library(url, name))
                 done()
             } catch (e: CancellationException) {
                 throw e
@@ -160,13 +188,19 @@ class DiscoverViewModel(
         }
     }
 
+    private fun keep(added: Library) {
+        viewModelScope.launch {
+            preferences.setLibraries(stored(libraries.filter { it.url != added.url } + added))
+            preferences.setLibraryShown(added.url)
+        }
+    }
+
     fun remove(gone: Library) {
         roots.remove(gone.url)
+        pages.remove(gone.url)
         viewModelScope.launch {
             preferences.setLibraryShown("")
-            preferences.setLibraries(
-                libraries.filter { it.url != gone.url }.map { it.url to it.name }
-            )
+            preferences.setLibraries(stored(libraries.filter { it.url != gone.url }))
         }
     }
 
@@ -318,11 +352,61 @@ class DiscoverViewModel(
     }
 
     fun close() {
+        // a fetched file not being saved is not kept
+        chosen?.let { if (it.progress == null) it.file?.delete() }
         chosen = null
     }
 
-    private fun choose(book: Entry, key: String) {
-        val next = Chosen(book, key)
+    /**
+     * Fetches what a website has handed over. [headers] are what the browser would have sent,
+     * which some sites want before they give a file up.
+     */
+    fun take(url: String, name: String, headers: (String) -> Map<String, String>) {
+        takingJob?.cancel()
+        val now = Fetching(name)
+        taking = now
+        takingJob = viewModelScope.launch {
+            val temp = File.createTempFile("web", ".epub", context.cacheDir)
+            var kept = false
+            try {
+                Catalogue.download(url, temp, headers) { now.progress = it }
+                val read = parser.parse(Uri.fromFile(temp).toString())
+                val title = read.title.ifEmpty { name.removeSuffix(".epub") }
+                val entry = Entry(
+                    title = title,
+                    authors = read.authors,
+                    detail = "",
+                    summary = "",
+                    cover = null,
+                    more = null,
+                    downloads = listOf(Download(url, "application/epub+zip", temp.length())),
+                    language = read.details.language.orEmpty(),
+                )
+                choose(entry, url, temp, read.cover, read.details.series?.name)
+                kept = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("Discover", "Could not take $url", e)
+                Toast.makeText(context, "Couldn't get that book.", Toast.LENGTH_LONG).show()
+            } finally {
+                if (!kept) temp.delete()
+                if (taking === now) taking = null
+            }
+        }
+    }
+
+    fun stopTaking() {
+        takingJob?.cancel()
+        taking = null
+    }
+
+    private fun choose(
+        book: Entry, key: String, file: File? = null, picture: String? = null,
+        series: String? = null,
+    ) {
+        chosen?.let { if (it.progress == null) it.file?.delete() }
+        val next = Chosen(book, key, file, picture, series)
         chosen = next
         viewModelScope.launch {
             place(next, preferences.downloadFolderFlow.first())
@@ -350,7 +434,7 @@ class DiscoverViewModel(
         val there = saver.foldersIn(root)
         chosen.folders = there.map { it.name }
         val folder = if (preferences.downloadOneFolderFlow.first()) ""
-        else suggestFolder(there, chosen.author, series = null)
+        else suggestFolder(there, chosen.author, chosen.series)
         chosen.destination = Destination(root, name, folder)
     }
 
@@ -382,9 +466,11 @@ class DiscoverViewModel(
         book.error = null
         running[book.key] = book
         book.job = viewModelScope.launch {
-            val temp = File.createTempFile("book", ".epub", context.cacheDir)
+            val temp = book.file ?: File.createTempFile("book", ".epub", context.cacheDir)
             try {
-                Catalogue.download(file.url, temp) { book.progress = it * 0.95f }
+                if (book.file == null) {
+                    Catalogue.download(file.url, temp) { book.progress = it * 0.95f }
+                }
                 // an error page is not a book
                 if (!temp.inputStream().use { it.read() == 'P'.code && it.read() == 'K'.code }) {
                     error("The download was not a book.")
@@ -412,7 +498,8 @@ class DiscoverViewModel(
                 android.util.Log.w("Discover", "Could not save ${file.url}", e)
                 book.error = "Couldn't download this. Check your connection and the folder."
             } finally {
-                temp.delete()
+                // one from a website is kept for another try, should this one have failed
+                if (book.file == null || book.done) temp.delete()
                 // unless cancelled and started again, when these are the new one's
                 if (book.job === coroutineContext[Job]) {
                     book.progress = null
@@ -436,7 +523,7 @@ class DiscoverViewModel(
     init {
         viewModelScope.launch {
             combine(preferences.librariesFlow, preferences.libraryShownFlow) { all, shown ->
-                all.map { Library(it.first, it.second) } to shown
+                all.map { Library(it.first, it.second, it.third) } to shown
             }.collect { (all, shown) ->
                 libraries = all
                 val at = all.find { it.url == shown }
@@ -456,7 +543,7 @@ class DiscoverViewModel(
                 val app = this[APPLICATION_KEY] as FoliumApplication
                 DiscoverViewModel(
                     app, app.container.bookSaver, app.container.bookRepository,
-                    app.container.readerPreferencesRepository,
+                    app.container.readerPreferencesRepository, app.container.epubMetadataParser,
                 )
             }
         }

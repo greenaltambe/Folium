@@ -191,3 +191,7 @@ fun catalogueAddress(typed: String): String? {
     val whole = if ("://" in text) text else "https://$text"
     return whole.takeIf { it.startsWith("https://", ignoreCase = true) && '.' in it }
 }
+
+/** Whether what a website hands over is a book that can be kept: an EPUB, by its kind or name. */
+fun isEpub(name: String, type: String?): Boolean =
+    name.endsWith(".epub", ignoreCase = true) || type.orEmpty().startsWith("application/epub")

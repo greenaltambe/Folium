@@ -139,7 +139,7 @@ internal fun BookSheet(discover: DiscoverViewModel, onRead: (String) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Box(Modifier.size(width = 112.dp, height = 168.dp).dropShadow(FRONT, LIFT)) {
                     Cover(
-                        book.title, chosen.author, remoteCover(coverOf(book)),
+                        book.title, chosen.author, chosen.picture ?: remoteCover(coverOf(book)),
                         Modifier.fillMaxSize(), shape = FRONT,
                     )
                 }
@@ -233,7 +233,7 @@ internal fun BookSheet(discover: DiscoverViewModel, onRead: (String) -> Unit) {
                         progress != null -> "Saving…"
                         waiting -> "Looking at your folders…"
                         destination == null -> "Choose your books folder"
-                        else -> "Download"
+                        else -> if (chosen.file != null) "Save" else "Download"
                     },
                     textAlign = TextAlign.Center,
                 )

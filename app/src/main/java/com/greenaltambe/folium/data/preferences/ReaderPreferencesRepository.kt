@@ -47,6 +47,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val LIBRARY_FOLDERS = booleanPreferencesKey("library_folders") // the view last used
         val LIBRARIES = stringPreferencesKey("libraries") // added catalogues, one to a line
         val LIBRARY_SHOWN = stringPreferencesKey("library_shown") // its address; "" for Gutenberg
+        val DISCOVER_SEEN = booleanPreferencesKey("discover_seen")
         val SHELF_STYLE = stringPreferencesKey("shelf_style")
         val STATUS_PILLS = booleanPreferencesKey("status_pills")
         val COUNT_PLATES = booleanPreferencesKey("count_plates")
@@ -187,18 +188,22 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
 
     suspend fun setLibraryFolders(folders: Boolean) = updatePreferences(LIBRARY_FOLDERS, folders)
 
-    /** Added catalogues, as address and name. */
-    val librariesFlow: Flow<List<Pair<String, String>>> = dataStore.data
+    /** Added libraries: address, name, and whether it is a website rather than a catalogue. */
+    val librariesFlow: Flow<List<Triple<String, String, Boolean>>> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
         .map { saved ->
             saved[LIBRARIES].orEmpty().lines().mapNotNull { line ->
-                line.split('\t', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] }
+                val parts = line.split('\t')
+                if (parts.size < 2) null
+                else Triple(parts[0], parts[1], parts.getOrNull(2) == "web")
             }
         }
 
-    suspend fun setLibraries(libraries: List<Pair<String, String>>) {
+    suspend fun setLibraries(libraries: List<Triple<String, String, Boolean>>) {
         dataStore.edit { saved ->
-            saved[LIBRARIES] = libraries.joinToString("\n") { "${it.first}\t${it.second}" }
+            saved[LIBRARIES] = libraries.joinToString("\n") { (url, name, web) ->
+                "$url\t$name" + if (web) "\tweb" else ""
+            }
         }
     }
 
@@ -209,6 +214,13 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
     suspend fun setLibraryShown(url: String) {
         dataStore.edit { it[LIBRARY_SHOWN] = url }
     }
+
+    /** Whether Discover's introduction has been read. */
+    val discoverSeenFlow: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[DISCOVER_SEEN] ?: false }
+
+    suspend fun setDiscoverSeen() = updatePreferences(DISCOVER_SEEN, true)
 
     val shelfStyleFlow: Flow<ShelfStyle> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }

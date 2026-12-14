@@ -217,7 +217,7 @@ internal fun RowScope.SearchIslands(
     // the menu the whole pill opens, where it has one; drawn [open] or not
     menu: (@Composable (open: Boolean, onDismiss: () -> Unit) -> Unit)? = null,
     searchable: Boolean = true,
-    links: @Composable () -> Unit = {}, // to other pages, at the far end
+    links: (@Composable () -> Unit)? = null, // further buttons, at the far end
 ) {
     val searching = query != null
     // one curve for everything, so the widths always add up to what there is room for
@@ -288,7 +288,7 @@ internal fun RowScope.SearchIslands(
             .padding(start = 8.dp),
     ) {
         val widest = (maxWidth - 52.dp).coerceAtLeast(0.dp) // less the button and the rim
-        if (searchable || onOptions != null) Island(actions) {
+        if (searchable || onOptions != null || links != null) Island(actions) {
             // the same button throughout: it rides the island's edge as that stretches out
             if (searchable) BouncyToolbarButton(
                 Ph.MagnifyingGlass, "Search",
@@ -322,7 +322,7 @@ internal fun RowScope.SearchIslands(
                     if (onOptions != null) BouncyToolbarButton(
                         Ph.SlidersHorizontal, "View options", onOptions, compact = true,
                     )
-                    links()
+                    links?.invoke()
                 }
             }
         }

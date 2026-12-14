@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.discover
 
+import com.greenaltambe.folium.ui.reader.components.SlidingTabs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,7 +32,8 @@ import com.greenaltambe.folium.ui.reader.components.SheetTitle
 @Composable
 internal fun AddLibrarySheet(discover: DiscoverViewModel, open: Boolean, onDismiss: () -> Unit) {
     var address by remember(open) { mutableStateOf("") }
-    fun add() = discover.add(address, onDismiss)
+    var web by remember(open) { mutableStateOf(false) }
+    fun add() = discover.add(address, web, onDismiss)
     fun leave() {
         discover.addError = null
         onDismiss()
@@ -50,8 +52,18 @@ internal fun AddLibrarySheet(discover: DiscoverViewModel, open: Boolean, onDismi
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
         ) {
+            SlidingTabs(
+                titles = listOf("Catalogue", "Website"),
+                selected = if (web) 1 else 0,
+                onSelected = {
+                    web = it == 1
+                    discover.addError = null
+                },
+            )
             Text(
-                "Give the address of an OPDS catalogue. Many online libraries and home " +
+                if (web) "Browse a site here. EPUB books you download from it can be saved " +
+                        "to your folders. Only add sites you trust."
+                else "Give the address of an OPDS catalogue. Many online libraries and home " +
                         "servers, such as Calibre's, have one.",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(horizontal = 8.dp),
