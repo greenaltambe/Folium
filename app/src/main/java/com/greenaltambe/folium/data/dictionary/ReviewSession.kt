@@ -16,6 +16,7 @@ data class ReviewSession(
     val turn: Int = 0, // counts the cards shown, as one can follow itself
     val first: Map<String, Grade> = emptyMap(), // the first answer for each word
     val boxes: Map<String, Int> = emptyMap(), // where each stood at the start
+    val id: Long = 0, // tells one sitting from the next
 ) {
     val total: Int get() = (first.keys + queue).size
 
@@ -43,6 +44,6 @@ fun reviewSession(words: List<SavedWord>, now: Long, practice: Boolean = false):
     else due(words, now)
     val sitting = chosen.take(MOST)
     return ReviewSession(
-        sitting.map { it.word }, practice, boxes = sitting.associate { it.word to it.box },
+        sitting.map { it.word }, practice, boxes = sitting.associate { it.word to it.box }, id = now,
     )
 }

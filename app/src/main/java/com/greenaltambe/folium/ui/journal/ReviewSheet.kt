@@ -3,31 +3,32 @@ package com.greenaltambe.folium.ui.journal
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,27 +36,38 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenaltambe.folium.data.db.SavedWord
+import com.greenaltambe.folium.data.dictionary.Exercise
 import com.greenaltambe.folium.data.dictionary.Grade
 import com.greenaltambe.folium.data.dictionary.ReviewSession
 import com.greenaltambe.folium.data.dictionary.daysToNext
+import com.greenaltambe.folium.data.dictionary.exercise
+import com.greenaltambe.folium.data.dictionary.isSound
 import com.greenaltambe.folium.data.dictionary.shortened
 import com.greenaltambe.folium.data.dictionary.stage
+import com.greenaltambe.folium.data.dictionary.typedGrade
 import com.greenaltambe.folium.data.dictionary.wait
 import com.greenaltambe.folium.ui.icons.Ph
+import com.greenaltambe.folium.ui.reader.components.ActionRow
+import com.greenaltambe.folium.ui.reader.components.BouncyChip
+import com.greenaltambe.folium.ui.reader.components.BouncyToolbarButton
 import com.greenaltambe.folium.ui.reader.components.ReaderSheet
+import com.greenaltambe.folium.ui.reader.components.RowGroup
 import com.greenaltambe.folium.ui.reader.components.rememberSpeaker
 import com.greenaltambe.folium.ui.theme.ARRIVE
 import com.greenaltambe.folium.ui.theme.Glide
@@ -63,6 +75,9 @@ import com.greenaltambe.folium.ui.theme.fadeThrough
 
 // a card in front, or none once all are done
 private class Card(val word: SavedWord?, val turn: Int)
+
+// an exercise that marks itself, once answered: what was picked or typed, and what it is worth
+private class Marked(val turn: Int, val said: String, val grade: Grade)
 
 /**
  * Words to recall, one at a time: a card with the word and where it was met, which turns over to
@@ -83,12 +98,29 @@ internal fun ReviewSheet(
     val queue = sitting?.queue.orEmpty().mapNotNull { byWord[it] }
     val word = queue.firstOrNull()
     val turn = sitting?.turn ?: 0
-    var turned by remember { mutableStateOf<Int?>(null) } // the card that has been turned over
+    var turned by remember(sitting?.id) { mutableStateOf<Int?>(null) } // the card that has been turned over
     val shown = turned == turn
+    var result by remember(sitting?.id) { mutableStateOf<Marked?>(null) }
+    var typed by remember(sitting?.id) { mutableStateOf("" to -1) } // and the card it was typed on
+
+    // the same for a card however often it is drawn
+    fun ask(card: SavedWord, at: Int) = exercise(
+        card, words, sitting?.missed?.contains(card.word) == true, card.word.hashCode() + at + (sitting?.id ?: 0L).toInt(),
+    )
+    val asked = remember(sitting?.id, turn, word?.word) { word?.let { ask(it, turn) } }
+    val outcome = result?.takeIf { it.turn == turn }
+    // one already marked counts, though the sheet is closed before going on
+    fun close() {
+        if (word != null && outcome != null) {
+            onAnswer(word, outcome.grade)
+            result = null
+        }
+        onDismiss()
+    }
 
     ReaderSheet(
         visible = visible,
-        onDismiss = onDismiss,
+        onDismiss = ::close,
         heightFraction = 0.92f,
         header = {
             Text(
@@ -124,43 +156,104 @@ internal fun ReviewSheet(
             modifier = Modifier.weight(1f),
         ) { card ->
             val here = card.word
-            if (here == null) Summary(sitting, byWord, words)
-            else Flashcard(
-                here, language(here), turned == card.turn,
-                onTurn = { turned = card.turn }, onFind = onFind(here),
-            )
+            if (here == null) {
+                Summary(sitting, byWord, words)
+                return@AnimatedContent
+            }
+            val kind = remember(sitting.id, card.turn) { ask(here, card.turn) }
+            val marked = result?.takeIf { it.turn == card.turn }
+            when (kind) {
+                Exercise.Recall -> Flashcard(
+                    here, language(here), turned == card.turn,
+                    onTurn = { turned = card.turn }, onFind = onFind(here),
+                )
+                is Exercise.Choose -> ChoiceCard(
+                    here, language(here), kind, marked, onFind(here),
+                    onPick = {
+                        val grade = if (it == kind.right) Grade.KNEW else Grade.FORGOT
+                        result = Marked(card.turn, it, grade)
+                    },
+                )
+                is Exercise.Fill -> FillCard(
+                    here, language(here), kind, marked, onFind(here),
+                    typed = typed.first.takeIf { typed.second == card.turn }.orEmpty(),
+                    onType = { typed = it to card.turn },
+                    onCheck = {
+                        if (it.isNotBlank()) result = Marked(card.turn, it, typedGrade(it, here.word))
+                    },
+                )
+            }
         }
 
         // the answers stay at the foot, under the thumb
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().padding(24.dp),
+            modifier = Modifier.fillMaxWidth().imePadding().padding(24.dp),
         ) {
-            val tall = Modifier.weight(1f).heightIn(min = 56.dp)
-            if (word == null) Button(onClick = onDismiss, modifier = tall) { Text("Close") }
-            else if (!shown) Button(onClick = { turned = turn }, modifier = tall) {
-                Text("Show meaning")
+            val wide = Modifier.weight(1f)
+            if (word == null) Choice(::close, wide, main = true) { Text("Close") }
+            else if (asked != Exercise.Recall && outcome != null) {
+                val then = if (outcome.grade == Grade.FORGOT) "again soon"
+                else if (sitting.practice || word.word in sitting.missed) null
+                else inDays(wait(word, outcome.grade))
+                Choice({ onAnswer(word, outcome.grade) }, wide, main = true) {
+                    Answer("Continue", then)
+                }
+            } else if (asked != Exercise.Recall) {
+                Choice({ result = Marked(turn, "", Grade.FORGOT) }, wide) { Text("I don't know") }
+                if (asked is Exercise.Fill) {
+                    val said = typed.first.takeIf { typed.second == turn }.orEmpty()
+                    Choice(
+                        {
+                            if (said.isNotBlank()) {
+                                result = Marked(turn, said, typedGrade(said, word.word))
+                            }
+                        },
+                        if (said.isBlank()) wide.semantics { disabled() } else wide,
+                        main = said.isNotBlank(),
+                    ) {
+                        Text(
+                            "Check",
+                            color = if (said.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant
+                            else Color.Unspecified,
+                        )
+                    }
+                }
+            } else if (!shown) {
+                Choice({ turned = turn }, wide, main = true) { Text("Show meaning") }
             } else {
                 // when it would come again, where this answer is the one that says
                 val settled = sitting.practice || word.word in sitting.missed
                 fun after(grade: Grade) = if (settled) null else inDays(wait(word, grade))
-                val narrow = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                OutlinedButton(
-                    onClick = { onAnswer(word, Grade.FORGOT) }, modifier = tall,
-                    contentPadding = narrow,
-                ) { Answer("Forgot", "again soon") }
-                FilledTonalButton(
-                    onClick = { onAnswer(word, Grade.HARD) }, modifier = tall,
-                    contentPadding = narrow,
-                ) { Answer("Hard", after(Grade.HARD)) }
-                Button(
-                    onClick = { onAnswer(word, Grade.KNEW) }, modifier = tall,
-                    contentPadding = narrow,
-                ) { Answer("Knew it", after(Grade.KNEW)) }
+                Choice({ onAnswer(word, Grade.FORGOT) }, wide) { Answer("Forgot", "again soon") }
+                Choice({ onAnswer(word, Grade.HARD) }, wide) { Answer("Hard", after(Grade.HARD)) }
+                Choice({ onAnswer(word, Grade.KNEW) }, wide, main = true) {
+                    Answer("Knew it", after(Grade.KNEW))
+                }
             }
         }
     }
 }
+
+// one of the answers, as the app's own pills; the main one filled
+@Composable
+private fun Choice(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    main: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    BouncyChip(
+        onClick = onClick, modifier = modifier, selected = main,
+        horizontalPadding = 8.dp, content = content,
+        restColor = MaterialTheme.colorScheme.surface,
+        border = if (main) null else edge(),
+    )
+}
+
+// the edge of what can be pressed or typed in, clear against the card and the sheet
+@Composable
+private fun edge() = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
 
 private fun inDays(days: Int) = if (days == 1) "tomorrow" else "in $days days"
 
@@ -178,8 +271,8 @@ private fun Flashcard(
     )
     val back = angle > 90f // edge on, the faces change over
     Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp)
@@ -202,17 +295,7 @@ private fun Flashcard(
                 .verticalScroll(scroll)
                 .padding(24.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stage(word).label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = { speak(word.word) }) {
-                    Icon(Ph.SpeakerHigh, contentDescription = "Say the word")
-                }
-            }
+            Top(stage(word).label) { speak(word.word) }
             Text(
                 word.word,
                 style = if (back) MaterialTheme.typography.headlineMedium
@@ -223,7 +306,7 @@ private fun Flashcard(
             if (back) {
                 Meaning(word.meaning)
                 if (word.sentence.isNotEmpty()) Sentence(word)
-                if (onFind != null) TextButton(onClick = onFind) { Text("Show in book") }
+                if (onFind != null) InBook(onFind)
             } else {
                 if (word.sentence.isNotEmpty()) Sentence(word)
                 Text(
@@ -232,6 +315,183 @@ private fun Flashcard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+// a card's face for the exercises that do not turn over
+@Composable
+private fun Face(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun Top(stage: String, onSpeak: (() -> Unit)?) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 48.dp)) {
+        Text(
+            stage,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        if (onSpeak != null) {
+            BouncyToolbarButton(Ph.SpeakerHigh, "Say the word", onSpeak, compact = true)
+        }
+    }
+}
+
+// green for right and red for wrong, always beside a mark or words as well
+private class Tone(val fill: Color, val edge: Color)
+
+@Composable
+private fun tone(right: Boolean): Tone {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    return when {
+        right && dark -> Tone(Color(0xFF14532D), Color(0xFF6DD58C))
+        right -> Tone(Color(0xFFC4EED0), Color(0xFF146C2E))
+        dark -> Tone(Color(0xFF7A1C17), Color(0xFFF2B8B5))
+        else -> Tone(Color(0xFFF9DEDC), Color(0xFFB3261E))
+    }
+}
+
+// right or wrong, said with a mark and in words
+@Composable
+private fun Verdict(grade: Grade, said: String) {
+    val tone = tone(grade != Grade.FORGOT)
+    Surface(
+        shape = CircleShape,
+        color = tone.fill,
+        border = BorderStroke(1.dp, tone.edge),
+        modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+            Icon(
+                if (grade == Grade.FORGOT) Ph.X else Ph.Check, contentDescription = null,
+                tint = tone.edge,
+            )
+            Text(said, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+@Composable
+private fun ChoiceCard(
+    word: SavedWord,
+    language: String,
+    ask: Exercise.Choose,
+    marked: Marked?,
+    onFind: (() -> Unit)?,
+    onPick: (String) -> Unit,
+) {
+    val speak = rememberSpeaker(language)
+    Face {
+        Top(stage(word).label) { speak(word.word) }
+        Text(
+            word.word,
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        if (word.sentence.isNotEmpty()) Sentence(word)
+        if (marked != null) Verdict(
+            marked.grade, if (marked.grade == Grade.KNEW) "Right" else "Not that one",
+        )
+        ask.options.forEach { option ->
+            val right = marked != null && option == ask.right
+            val wrong = marked != null && option == marked.said && !right
+            val tone = if (right || wrong) tone(right) else null
+            BouncyChip(
+                onClick = { if (marked == null) onPick(option) },
+                restColor = tone?.fill ?: MaterialTheme.colorScheme.surface,
+                border = tone?.let { BorderStroke(2.dp, it.edge) } ?: edge(),
+                contentAlignment = Alignment.CenterStart,
+                horizontalPadding = 16.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(vertical = 12.dp),
+                ) {
+                    Text(option, Modifier.weight(1f))
+                    if (right) Icon(Ph.Check, contentDescription = "The meaning", tint = tone!!.edge)
+                    if (wrong) Icon(Ph.X, contentDescription = "Your pick", tint = tone!!.edge)
+                }
+            }
+        }
+        if (marked != null && onFind != null) InBook(onFind)
+    }
+}
+
+@Composable
+private fun FillCard(
+    word: SavedWord,
+    language: String,
+    ask: Exercise.Fill,
+    marked: Marked?,
+    onFind: (() -> Unit)?,
+    typed: String,
+    onType: (String) -> Unit,
+    onCheck: (String) -> Unit,
+) {
+    val speak = rememberSpeaker(language)
+    Face {
+        // saying it before it is answered would give it away
+        Top(stage(word).label, marked?.let { { speak(word.word) } })
+        Text("Which word is missing?", style = MaterialTheme.typography.titleMedium)
+        if (marked == null) Text(
+            ask.sentence,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = FontFamily.Serif, lineHeight = 26.sp,
+            ),
+        ) else Sentence(word)
+        if (ask.hint.isNotEmpty()) Text(
+            "It means: ${ask.hint}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (marked == null) OutlinedTextField(
+            value = typed,
+            onValueChange = onType,
+            singleLine = true,
+            placeholder = { Text("Type the word") },
+            shape = CircleShape,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            ),
+            keyboardOptions = KeyboardOptions(
+                autoCorrectEnabled = false, imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { onCheck(typed) }),
+            modifier = Modifier.fillMaxWidth(),
+        ) else {
+            Verdict(
+                marked.grade,
+                when (marked.grade) {
+                    Grade.KNEW -> "Right"
+                    Grade.HARD -> "Nearly: one letter out"
+                    Grade.FORGOT -> "It was “${word.word}”"
+                },
+            )
+            if (marked.said.isNotEmpty() && marked.grade != Grade.KNEW) {
+                Text("You wrote “${marked.said}”.")
+            }
+            if (onFind != null) InBook(onFind)
         }
     }
 }
@@ -264,12 +524,14 @@ private fun Meaning(meaning: String) {
         modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     ) {
         whole.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEachIndexed { at, line ->
+            // the sound of it, and examples, are set quietly
+            val sound = isSound(line)
             val example = line.first() in "\"“‘'"
             Text(
                 line,
-                style = if (example) MaterialTheme.typography.bodyMedium
+                style = if (example || sound) MaterialTheme.typography.bodyMedium
                 else MaterialTheme.typography.bodyLarge,
-                color = if (example) MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (example || sound) MaterialTheme.colorScheme.onSurfaceVariant
                 else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(
                     start = if (example) 16.dp else 0.dp,
@@ -326,8 +588,8 @@ private fun Summary(sitting: ReviewSession, byWord: Map<String, SavedWord>, word
 @Composable
 private fun RowScope.Count(label: String, many: Int) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {
             contentDescription = "$label $many"
         },
@@ -344,15 +606,18 @@ private fun RowScope.Count(label: String, many: Int) {
 
 @Composable
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.semantics { heading() },
+    RowGroup(title) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            content = content,
         )
-        content()
     }
+}
+
+@Composable
+private fun InBook(onClick: () -> Unit) {
+    ActionRow("Show in book", Ph.BookOpen, trailing = Ph.CaretRight, onClick = onClick)
 }
 
 // the answer, and under it what becomes of the word

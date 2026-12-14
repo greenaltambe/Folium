@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.animateColorAsState
@@ -38,6 +39,7 @@ internal fun BouncyChip(
     minHeight: Dp = 56.dp,
     // when not selected; Unspecified for the usual grey, which suits a chip on a sheet
     restColor: Color = Color.Unspecified,
+    border: BorderStroke? = null, // where the fill alone would not show its edge
     content: @Composable () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -76,6 +78,7 @@ internal fun BouncyChip(
         // the spring can overshoot, and a negative corner size would crash
         shape = RoundedCornerShape(corner.coerceAtLeast(0.dp)),
         color = container,
+        border = border,
         contentColor = contentColor,
         modifier = modifier
             .heightIn(min = minHeight) // grows for long chapter titles

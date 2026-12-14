@@ -1,115 +1,120 @@
 package com.greenaltambe.folium.ui.reader.components
 
-import com.greenaltambe.folium.data.dictionary.shortened
-import com.greenaltambe.folium.ui.icons.Ph
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.activity.compose.BackHandler
-import com.greenaltambe.folium.data.dictionary.cleanWord
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.material3.Switch
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.gestures.detectTapGestures
-import android.net.ConnectivityManager
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.ui.draw.clip
-import kotlin.math.roundToInt
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.LocalIndication
-import com.greenaltambe.folium.data.dictionary.Dictionary
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.material3.AlertDialog
-import com.greenaltambe.folium.data.dictionary.freeDictCatalogue
-import com.greenaltambe.folium.data.dictionary.englishDictionary
-import com.greenaltambe.folium.data.dictionary.DownloadableDictionary
-import com.greenaltambe.folium.data.dictionary.Download
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedTextField
-import android.net.Uri
-import android.speech.tts.TextToSpeech
-import java.util.Locale
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.material3.Surface
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.clickable
-import androidx.compose.animation.animateContentSize
 import android.app.SearchManager
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.net.ConnectivityManager
+import android.net.Uri
+import android.speech.tts.TextToSpeech
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.greenaltambe.folium.FoliumApplication
+import com.greenaltambe.folium.data.dictionary.Dictionary
 import com.greenaltambe.folium.data.dictionary.DictionaryRepository
+import com.greenaltambe.folium.data.dictionary.Download
+import com.greenaltambe.folium.data.dictionary.DownloadableDictionary
 import com.greenaltambe.folium.data.dictionary.OnlineSource
+import com.greenaltambe.folium.data.dictionary.cleanWord
+import com.greenaltambe.folium.data.dictionary.englishDictionary
+import com.greenaltambe.folium.data.dictionary.freeDictCatalogue
 import com.greenaltambe.folium.data.dictionary.lookupOnline
+import com.greenaltambe.folium.data.dictionary.shortened
+import com.greenaltambe.folium.ui.icons.Ph
+import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -520,14 +525,56 @@ internal fun rememberSpeaker(language: String): (String) -> Unit {
     var ready by remember { mutableStateOf(false) }
     val speech = remember { TextToSpeech(context) { ready = it == TextToSpeech.SUCCESS } }
     DisposableEffect(speech) { onDispose { speech.shutdown() } }
+    val scope = rememberCoroutineScope()
+    val saying = remember { arrayOfNulls<Job>(1) }
     return { word ->
         if (!ready) {
             Toast.makeText(context, "No voice is ready", Toast.LENGTH_SHORT).show()
         } else {
             speech.useBookLanguage(language)
-            speech.speak(word, TextToSpeech.QUEUE_FLUSH, null, "word")
+            saying[0]?.cancel()
+            speech.stop()
+            saying[0] = scope.launch {
+                // the sound output takes a moment to wake, which would cut off the start of
+                // the word, so silence is played first and goes on under it
+                val quiet = silence()
+                try {
+                    quiet.play()
+                    delay(WAKE)
+                    speech.speak(word, TextToSpeech.QUEUE_FLUSH, null, "word")
+                    delay(SILENCE - WAKE)
+                } finally {
+                    quiet.release()
+                }
+            }
         }
     }
+}
+
+private const val WAKE = 500L // ms of silence ahead of a word
+private const val SILENCE = 1500L // ms it lasts in all
+private const val RATE = 22050
+
+private fun silence(): AudioTrack {
+    val samples = ShortArray((RATE * SILENCE / 1000).toInt())
+    return AudioTrack.Builder()
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+        )
+        .setAudioFormat(
+            AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(RATE)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+        )
+        .setTransferMode(AudioTrack.MODE_STATIC)
+        .setBufferSizeInBytes(samples.size * 2)
+        .build()
+        .apply { write(samples, 0, samples.size) }
 }
 
 // a dictionary that is in use: an installed one, or an online one switched on
