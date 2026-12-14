@@ -385,8 +385,8 @@ fun LibraryScreen(
             AnimatedVisibility(
                 visible = pills && !scrolledAway,
                 // slides away up under the bar
-                enter = slideInVertically(tween(240)) { -it } + fadeIn(tween(240)),
-                exit = slideOutVertically(tween(240)) { -it } + fadeOut(tween(160)),
+                enter = slideInVertically(tween(180)) { -it } + fadeIn(tween(180)),
+                exit = slideOutVertically(tween(150)) { -it } + fadeOut(tween(100)),
                 modifier = Modifier.padding(top = bar),
             ) {
                 StatusPills(here, viewModel.only, onOnly = { viewModel.only = it })

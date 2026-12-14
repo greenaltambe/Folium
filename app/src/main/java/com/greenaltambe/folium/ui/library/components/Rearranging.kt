@@ -1,7 +1,7 @@
 package com.greenaltambe.folium.ui.library.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,10 +30,10 @@ fun <T> rearranging(arrangement: Any, items: T): Rearranging<T> {
     SideEffect { if (settled) last = items }
     LaunchedEffect(arrangement) {
         if (current != arrangement) {
-            shown.animateTo(0f, tween(110))
+            shown.animateTo(0f, tween(70))
             current = arrangement
         }
-        shown.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+        shown.animateTo(1f, tween(180, easing = LinearOutSlowInEasing))
     }
     return Rearranging(if (settled) items else last) { shown.value }
 }
@@ -41,5 +41,5 @@ fun <T> rearranging(arrangement: Any, items: T): Rearranging<T> {
 // fading, and rising a little as it arrives
 fun Modifier.arriving(shown: () -> Float): Modifier = graphicsLayer {
     alpha = shown()
-    translationY = (1f - shown()) * 10.dp.toPx()
+    translationY = (1f - shown()) * 4.dp.toPx()
 }

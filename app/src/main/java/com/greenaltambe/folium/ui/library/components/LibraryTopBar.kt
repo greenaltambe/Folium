@@ -46,6 +46,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -147,10 +149,9 @@ fun LibraryTopBar(
                     presence = transition,
                     // comes up as the others do, and is folded to its icon before it goes
                     name = Modifier.animateEnterExit(
-                        enter = scaleIn(tween(280, ARRIVES), 0.5f, TransformOrigin(0f, 0.5f)) +
-                                fadeIn(tween(180, ARRIVES)),
-                        exit = scaleOut(tween(120, 160), 0.3f, TransformOrigin(0f, 0.5f)) +
-                                fadeOut(tween(120, delayMillis = 160)),
+                        enter = islandIn(0f),
+                        // waits for the name to fold down to its icon
+                        exit = islandOut(0f, after = 80),
                     ),
                     actions = right,
                 )
@@ -161,16 +162,25 @@ fun LibraryTopBar(
 
 // each island comes from its own end of the bar, growing without a bounce
 internal fun AnimatedVisibilityScope.islandComes(end: Float) = Modifier.animateEnterExit(
-    enter = scaleIn(tween(280, ARRIVES), 0.5f, TransformOrigin(end, 0.5f)) +
-            fadeIn(tween(180, ARRIVES)),
-    exit = scaleOut(tween(220), 0.3f, TransformOrigin(end, 0.5f)) + fadeOut(tween(200)),
+    enter = islandIn(end),
+    exit = islandOut(end),
 )
 
+// short and slight: these are seen many times over, so they only need to say what changed.
+// Coming is a little slower than going, and settles; going gets quickly out of the way
+private fun islandIn(end: Float) =
+    scaleIn(tween(180, ARRIVES, LinearOutSlowInEasing), 0.85f, TransformOrigin(end, 0.5f)) +
+            fadeIn(tween(140, ARRIVES))
+
+private fun islandOut(end: Float, after: Int = 0) =
+    scaleOut(tween(90, after, FastOutLinearInEasing), 0.85f, TransformOrigin(end, 0.5f)) +
+            fadeOut(tween(90, after))
+
 // when the new islands start up, the old being all but gone
-private const val ARRIVES = 140
+private const val ARRIVES = 60
 
 // how long the search takes to open and to close
-private const val SEARCH_OPENS_IN = 320
+private const val SEARCH_OPENS_IN = 240
 
 /**
  * The library's name and buttons. Searching draws the name in to its icon, and stretches the
@@ -217,8 +227,8 @@ private fun RowScope.LibraryIslands(
         presence.AnimatedVisibility(
             visible = { it == EnterExitState.Visible },
             // opens once its island is up
-            enter = expandHorizontally(tween(280, ARRIVES + 160)),
-            exit = shrinkHorizontally(tween(220)) + fadeOut(tween(160)),
+            enter = expandHorizontally(tween(180, ARRIVES + 60)),
+            exit = shrinkHorizontally(tween(120)) + fadeOut(tween(90)),
         ) {
             AnimatedVisibility(
                 visible = !searching,
