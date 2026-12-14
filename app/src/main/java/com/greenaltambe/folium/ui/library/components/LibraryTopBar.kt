@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.Transition
@@ -145,8 +146,9 @@ fun LibraryTopBar(
                         )
                     }
                 }
-                else -> LibraryIslands(
-                    count, query, onQueryChange, onSearchFocus, onOptions,
+                else -> SearchIslands(
+                    Ph.Books, "Library", if (count == 1) "1 book" else "$count books",
+                    "Title, author or series", query, onQueryChange, onSearchFocus, onOptions,
                     presence = transition,
                     // comes up as the others do, and is folded to its icon before it goes
                     name = Modifier.animateEnterExit(
@@ -189,12 +191,15 @@ private const val SEARCH_OPENS_IN = 240
  */
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
-private fun RowScope.LibraryIslands(
-    count: Int,
+internal fun RowScope.SearchIslands(
+    icon: ImageVector,
+    title: String,
+    detail: String,
+    hint: String,
     query: String?,
     onQueryChange: (String?) -> Unit,
     onSearchFocus: (Boolean) -> Unit,
-    onOptions: () -> Unit,
+    onOptions: (() -> Unit)?, // null where there is nothing to arrange
     presence: Transition<EnterExitState>, // whether this set of islands is coming or going
     name: Modifier,
     actions: Modifier,
@@ -223,7 +228,7 @@ private fun RowScope.LibraryIslands(
                     onQueryChange(null)
                 },
         ) {
-            Icon(Ph.Books, contentDescription = if (searching) "Close search" else null)
+            Icon(icon, contentDescription = if (searching) "Close search" else null)
         }
         presence.AnimatedVisibility(
             visible = { it == EnterExitState.Visible },
@@ -242,7 +247,7 @@ private fun RowScope.LibraryIslands(
                         .padding(end = 16.dp)
                         .semantics(mergeDescendants = true) { heading() },
                 ) {
-                    Title("Library", if (count == 1) "1 book" else "$count books")
+                    Title(title, detail)
                 }
             }
         }
@@ -266,6 +271,7 @@ private fun RowScope.LibraryIslands(
                     query = query.orEmpty(),
                     onQueryChange = onQueryChange,
                     closing = !searching,
+                    hint = hint,
                     modifier = Modifier
                         // laid out at its full width and cut off, so nothing in it is squeezed
                         .width(widest * open)
@@ -283,7 +289,9 @@ private fun RowScope.LibraryIslands(
             ) {
                 // the reader's buttons, so every bar in the app responds alike
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    BouncyToolbarButton(Ph.SlidersHorizontal, "View options", onOptions, compact = true)
+                    if (onOptions != null) BouncyToolbarButton(
+                        Ph.SlidersHorizontal, "View options", onOptions, compact = true,
+                    )
                 }
             }
         }
@@ -292,12 +300,12 @@ private fun RowScope.LibraryIslands(
 
 // what is typed, bare: the island is its box. The cross empties it, then closes the search
 @Composable
-internal fun SearchInput(
+private fun SearchInput(
     query: String,
     onQueryChange: (String?) -> Unit,
     closing: Boolean,
     modifier: Modifier = Modifier,
-    hint: String = "Title, author or series",
+    hint: String,
 ) {
     // the hint and the cross are gone before the field has moved far enough to cut them
     val shown by animateFloatAsState(if (closing) 0f else 1f, tween(90), label = "shown")

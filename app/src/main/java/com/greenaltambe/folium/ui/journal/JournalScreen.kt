@@ -1,46 +1,37 @@
 package com.greenaltambe.folium.ui.journal
 
-import com.greenaltambe.folium.ui.library.components.PILLS_HEIGHT
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.foundation.layout.height
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.core.tween
 import android.view.accessibility.AccessibilityManager
-import com.greenaltambe.folium.ui.reader.components.BouncyToolbarButton
-import com.greenaltambe.folium.ui.library.components.SearchInput
-import com.greenaltambe.folium.ui.library.components.Island
-import com.greenaltambe.folium.ui.library.components.CountPill
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -60,7 +51,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -70,21 +68,27 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greenaltambe.folium.data.db.Book
 import com.greenaltambe.folium.data.db.Bookmark
 import com.greenaltambe.folium.data.db.Highlight
+import com.greenaltambe.folium.data.parser.normalizeForSearch
 import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.ui.library.ShelvedBook
+import com.greenaltambe.folium.ui.library.Suggestion
+import com.greenaltambe.folium.ui.library.components.CountPill
 import com.greenaltambe.folium.ui.library.components.Cover
 import com.greenaltambe.folium.ui.library.components.LocalScrolled
+import com.greenaltambe.folium.ui.library.components.PILLS_HEIGHT
 import com.greenaltambe.folium.ui.library.components.ReportScroll
-import com.greenaltambe.folium.ui.library.components.TitleIsland
+import com.greenaltambe.folium.ui.library.components.SearchIslands
+import com.greenaltambe.folium.ui.library.components.SearchSuggestions
+import com.greenaltambe.folium.ui.library.suggest
 import com.greenaltambe.folium.ui.navigation.FoliumAppScreen
 import com.greenaltambe.folium.ui.reader.components.SavedEmpty
 import com.greenaltambe.folium.ui.reader.components.SavedRow
-import com.greenaltambe.folium.data.parser.normalizeForSearch
 import kotlinx.coroutines.launch
 
 /** A bookmark or a highlight, as the list sees either. */
@@ -149,6 +153,14 @@ fun JournalScreen(
         .map { (hash, entries) -> BookEntries(byHash.getValue(hash), entries) }
         .sortedByDescending { group -> group.entries.maxOf { it.createdAt } }
 
+    // books and authors among those with something in this list
+    val marked = here.map { it.bookHash }.toSet()
+    val suggestions = suggest(books.orEmpty().filter { it.book.contentHash in marked }, query)
+        .filterNot { it is Suggestion.OfSeries } // not looked for here
+    var typing by remember { mutableStateOf(false) } // in the search field
+    val offering = search != null && typing && suggestions.isNotEmpty()
+    val focusManager = LocalFocusManager.current
+
     fun remove(entry: Saved, what: String) {
         entry.delete()
         scope.launch {
@@ -207,37 +219,23 @@ fun JournalScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                         ) {
-                            if (search == null) {
-                                TitleIsland("Journal", detail = count(groups.size, "book")) {
-                                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                        Icon(Ph.BookmarksSimple, contentDescription = null)
-                                    }
-                                }
-                                Island {
-                                    BouncyToolbarButton(
-                                        Ph.MagnifyingGlass, "Search", { search = "" },
-                                        compact = true,
-                                    )
-                                }
-                            } else Island(Modifier.fillMaxWidth()) {
-                                BouncyToolbarButton(
-                                    Ph.ArrowLeft, "Close search", { search = null }, compact = true,
-                                )
-                                val focus = remember { FocusRequester() }
-                                LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
-                                SearchInput(
-                                    query = query,
-                                    onQueryChange = { search = it },
-                                    closing = false,
-                                    hint = "Words, title or author",
-                                    modifier = Modifier.weight(1f).focusRequester(focus),
-                                )
-                            }
+                            // the library's own islands, so that searching moves as it does there
+                            SearchIslands(
+                                Ph.BookmarksSimple, "Journal", count(groups.size, "book"),
+                                "Words, title or author",
+                                query = search,
+                                onQueryChange = { search = it },
+                                onSearchFocus = { typing = it },
+                                onOptions = null,
+                                presence = updateTransition(EnterExitState.Visible, "islands"),
+                                name = Modifier,
+                                actions = Modifier,
+                            )
                         }
                         // their room stays while they are away, so the list never jumps
                         Box(Modifier.fillMaxWidth().height(PILLS_HEIGHT)) {
                             androidx.compose.animation.AnimatedVisibility(
-                                visible = !scrolledAway,
+                                visible = !scrolledAway && !offering,
                                 enter = slideInVertically(tween(180)) { -it } + fadeIn(tween(180)),
                                 exit = slideOutVertically(tween(150)) { -it } + fadeOut(tween(100)),
                             ) {
@@ -344,6 +342,30 @@ fun JournalScreen(
                         }
                     }
                 }
+            }
+            // kept while the island folds away, when there is nothing to suggest any more
+            var offered by remember { mutableStateOf(suggestions) }
+            if (suggestions.isNotEmpty()) offered = suggestions
+            // unfolds from under the field, over where the pills were, as the library's do
+            androidx.compose.animation.AnimatedVisibility(
+                visible = offering,
+                enter = expandVertically(tween(280), expandFrom = Alignment.Top) +
+                        fadeIn(tween(280)),
+                exit = shrinkVertically(tween(240), shrinkTowards = Alignment.Top) +
+                        fadeOut(tween(200)),
+                modifier = Modifier
+                    .padding(start = 12.dp, top = top - PILLS_HEIGHT, end = 12.dp, bottom = bottom)
+                    .imePadding(),
+            ) {
+                // picking one narrows the list to it
+                SearchSuggestions(offered, query, onPick = { picked ->
+                    focusManager.clearFocus()
+                    search = when (picked) {
+                        is Suggestion.OfBook -> picked.shelved.book.title
+                        is Suggestion.OfAuthor -> picked.name
+                        is Suggestion.OfSeries -> picked.name
+                    }
+                })
             }
         }
     }
