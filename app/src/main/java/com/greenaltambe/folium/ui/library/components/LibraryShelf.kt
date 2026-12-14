@@ -202,8 +202,10 @@ fun LibraryShelf(
         // a heading goes over the first shelf of its section
         val shelves = remember(sections, across) {
             sections.flatMap { section ->
-                // a book may stand in several collections: each of its places has a name
-                val copy = section.key.takeIf { it.startsWith("collection:") }.orEmpty()
+                // a book may stand in several collections or genres: each of its places has a name
+                val copy = section.key.takeIf {
+                    it.startsWith("collection:") || it.startsWith("genre:")
+                }.orEmpty()
                 section.entries.chunked(across).mapIndexed { at, row ->
                     Triple(section.heading.takeIf { at == 0 }, row, copy)
                 }

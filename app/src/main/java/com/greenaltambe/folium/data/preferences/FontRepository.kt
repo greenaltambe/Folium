@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.DataInputStream
 import java.io.File
+import java.io.InputStream
 
 private const val MAX_BYTES = 30L * 1024 * 1024
 private val extensions = setOf("ttf", "otf")
@@ -45,6 +46,17 @@ class FontRepository(private val context: Context) {
         failed
     }
 
+    /** The files of the fonts added. */
+    fun files(): List<File> =
+        directory.listFiles { file -> file.extension.lowercase() in extensions }.orEmpty().toList()
+
+    /** Adds a font file from a backup; one of that name already here is left as it is. */
+    suspend fun restore(name: String, input: InputStream) = withContext(Dispatchers.IO) {
+        directory.mkdirs()
+        if (!File(directory, name).exists()) add(name, input)
+        refresh()
+    }
+
     suspend fun delete(font: ReaderFont) = withContext(Dispatchers.IO) {
         font.faces.forEach { File(directory, it.path).delete() }
         refresh()
@@ -55,6 +67,11 @@ class FontRepository(private val context: Context) {
             .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
             ?: return false
+        return context.contentResolver.openInputStream(uri)?.use { add(name, it) } ?: false
+    }
+
+    // [input] is read but left open: it may be one file among several
+    private fun add(name: String, input: InputStream): Boolean {
         val extension = name.substringAfterLast('.', "").lowercase()
         if (extension !in extensions) return false
         val base = name.substringBeforeLast('.').replace(Regex("[^\\p{L}\\p{N} _,\\[\\]-]"), " ").trim()
@@ -63,19 +80,17 @@ class FontRepository(private val context: Context) {
         // copied under a temporary name, so a bad file never shows up in the list
         val temporary = File(directory, "import.tmp")
         try {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                temporary.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        total += read
-                        if (total > MAX_BYTES) return false
-                        output.write(buffer, 0, read)
-                    }
+            temporary.outputStream().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > MAX_BYTES) return false
+                    output.write(buffer, 0, read)
                 }
-            } ?: return false
+            }
             if (!isFont(temporary)) return false
             return temporary.renameTo(File(directory, "$base.$extension"))
         } finally {

@@ -98,7 +98,7 @@ private fun languageName(tag: String?): String? {
 
 // the folder part of a file's address, such as "primary:Books/Fantasy". Some providers number
 // their files instead, which says nothing of where they are
-private fun folderOf(uri: String): String? {
+internal fun folderOf(uri: String): String? {
     val id = URLDecoder.decode(uri.substringAfterLast("/document/", ""), "UTF-8")
     return when {
         '/' in id -> id.substringBeforeLast('/')
@@ -108,8 +108,14 @@ private fun folderOf(uri: String): String? {
     }
 }
 
-private fun folderName(path: String) = path.trimEnd(':').substringAfterLast('/').substringAfterLast(':')
+internal fun folderName(path: String) = path.trimEnd(':').substringAfterLast('/').substringAfterLast(':')
     .let { if (it == "primary") "Phone storage" else it }
+
+// "Whaling -- Fiction" is a catalogue's way of saying whaling
+private fun genresOf(book: Book) =
+    book.genres?.lineSequence()?.map { it.substringBefore("--") }?.toList().orEmpty()
+
+private const val GENRE_KEY = "genre:"
 
 /** Entries under one heading, or under none. */
 data class Section(
@@ -232,14 +238,23 @@ fun layOut(books: List<ShelvedBook>, group: LibraryGroup, opened: String?): List
         return section(ones(volumes.sortedWith(byVolume)))
     }
     // a shelf for each name, in the order of the names, those with none last
-    fun shelves(name: (ShelvedBook) -> String?) = books
-        .groupBy { name(it)?.trim()?.ifEmpty { null }?.let(::looseName) }
+    // a book with several names stands on the shelf of each
+    fun shelvesOfEach(prefix: String, names: (ShelvedBook) -> List<String>) = books
+        .flatMap { book ->
+            val own = names(book).map { it.trim() }.filter { it.isNotEmpty() }
+                .distinctBy(::looseName)
+            if (own.isEmpty()) listOf(null to book) else own.map { it to book }
+        }
+        .groupBy { (name, _) -> name?.let(::looseName) }
         .map { (key, theirs) ->
-            val heading = if (key == null) null else usualSpelling(theirs.map { name(it)!! })
-            Triple(key.orEmpty(), heading, theirs)
+            val heading = if (key == null) null else usualSpelling(theirs.map { it.first!! })
+            Triple(key.orEmpty(), heading, theirs.map { it.second })
         }
         .sortedWith(compareBy(nullsLast(NATURAL)) { it.second })
-        .map { (key, heading, theirs) -> Section(heading ?: "Unknown", ones(theirs), key) }
+        .map { (key, heading, theirs) ->
+            Section(heading ?: "Unknown", ones(theirs), prefix + key)
+        }
+    fun shelves(name: (ShelvedBook) -> String?) = shelvesOfEach("") { listOfNotNull(name(it)) }
 
     return when (group) {
         LibraryGroup.NONE -> section(ones(books))
@@ -258,9 +273,7 @@ fun layOut(books: List<ShelvedBook>, group: LibraryGroup, opened: String?): List
         }
         LibraryGroup.STATUS -> books.groupBy { it.status }.toSortedMap()
             .map { (status, theirs) -> Section(status.label, ones(theirs)) }
-        // a book stands in one place, so under the first genre it names
-        LibraryGroup.GENRE -> // "Whaling -- Fiction" is a catalogue's way of saying whaling
-        shelves { it.book.genres?.lineSequence()?.firstOrNull()?.substringBefore("--") }
+        LibraryGroup.GENRE -> shelvesOfEach(GENRE_KEY) { genresOf(it.book) }
         LibraryGroup.LANGUAGE -> shelves { languageName(it.book.language) }
         LibraryGroup.PUBLISHER -> shelves { it.book.publisher }
         // the newest first
@@ -313,7 +326,7 @@ fun smallGroups(sections: List<Section>): Set<String> =
 fun gather(sections: List<Section>, small: Set<String>): List<Section> {
     val (few, rest) = sections.partition { it.key in small }
     if (few.isEmpty()) return sections
-    return rest + Section("Others", few.flatMap { it.entries }, OTHERS)
+    return rest + Section("Others", few.flatMap { it.entries }.distinctBy { it.key }, OTHERS)
 }
 
 val favourites = BookCollection(FAVOURITES, "Favourites")
@@ -372,7 +385,7 @@ private fun order(sort: LibrarySort, reversed: Boolean): Comparator<ShelvedBook>
     }.then(byTitle)
 }
 
-/** The books whose title, author and series answer [query], in [sort] order. */
+/** The books whose title, author, series, genres or publisher answer [query], in [sort] order. */
 fun arrange(
     books: List<ShelvedBook>,
     query: String,
@@ -380,7 +393,9 @@ fun arrange(
     reversed: Boolean = false,
 ): List<ShelvedBook> {
     return books.filter {
-        val about = listOfNotNull(it.book.title, it.book.author, it.series).joinToString(" ")
+        val about = listOfNotNull(
+            it.book.title, it.book.author, it.series, it.book.genres, it.book.publisher,
+        ).joinToString(" ")
         matchRank(about, query) != null
     }.sortedWith(order(sort, reversed))
 }

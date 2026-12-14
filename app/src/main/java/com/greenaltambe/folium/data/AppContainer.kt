@@ -27,13 +27,20 @@ class AppContainer(context: Context) {
     private val database by lazy { FoliumDatabase.getFoliumDatabase(context) }
 
     val bookRepository: BookRepository by lazy {
-        DefaultBookRepository(database.bookDao(), database.bookStateDao(), database.collectionDao())
+        DefaultBookRepository(database.bookDao(), database.bookStateDao(), database.collectionDao()) {
+            isThere(context, it)
+        }
+    }
+
+    val libraryFiles: LibraryFiles by lazy {
+        LibraryFiles(context, bookRepository, scanDirectoryRepository)
     }
 
     val libraryBackup: LibraryBackup by lazy {
         LibraryBackup(
             database.bookStateDao(), database.readingProgressDao(), database.bookmarkDao(),
-            database.highlightDao(), database.collectionDao(),
+            database.highlightDao(), database.collectionDao(), database.customReaderThemeDao(),
+            readerPreferencesRepository, dictionaryRepository, fontRepository,
         )
     }
 

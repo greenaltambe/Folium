@@ -14,6 +14,8 @@ import kotlinx.coroutines.CancellationException
 import java.net.URL
 import java.net.HttpURLConnection
 import android.content.Context
+import com.greenaltambe.folium.data.preferences.SavedSetting
+import com.greenaltambe.folium.data.preferences.savedSetting
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.edit
@@ -165,13 +167,38 @@ class DictionaryRepository(private val context: Context) {
         _online.value = switchedOn()
     }
 
+    /** The settings of the dictionaries, for a backup. The user's own key is left out of it. */
+    fun savedSettings(): List<SavedSetting> = settings.all
+        .filterKeys { it != "merriam_key" }
+        .mapNotNull { (name, value) -> savedSetting(name, value) }
+
+    fun restoreSettings(saved: List<SavedSetting>) {
+        settings.edit {
+            saved.filter { it.name != "merriam_key" }.forEach { (name, type, value) ->
+                when (type) {
+                    "boolean" -> putBoolean(name, value.toBoolean())
+                    "float" -> value.toFloatOrNull()?.let { putFloat(name, it) }
+                    "string" -> putString(name, value)
+                }
+            }
+        }
+        _online.value = switchedOn()
+        _order.value = savedOrder()
+        _hidden.value = savedHidden()
+        _defineOnLongPress.value = settings.getBoolean("define_on_long_press", false)
+    }
+
+    private fun savedOrder() =
+        settings.getString("order", "").orEmpty().split("\n").filter { it.isNotEmpty() }
+
+    private fun savedHidden() =
+        settings.getString("hidden", "").orEmpty().split("\n").filter { it.isNotEmpty() }.toSet()
+
     private fun switchedOn() =
         OnlineSource.entries.filter { settings.getBoolean(it.name, it.onAtFirst) }
 
     // ids of installed ones and names of online ones, in the order chosen; others follow
-    private val _order = MutableStateFlow(
-        settings.getString("order", "").orEmpty().split("\n").filter { it.isNotEmpty() }
-    )
+    private val _order = MutableStateFlow(savedOrder())
     val order: StateFlow<List<String>> = _order.asStateFlow()
 
     /** Keeps [shown], the dictionaries as they are listed now, in that order. */
@@ -183,9 +210,7 @@ class DictionaryRepository(private val context: Context) {
     }
 
     // installed ones kept but not shown
-    private val _hidden = MutableStateFlow(
-        settings.getString("hidden", "").orEmpty().split("\n").filter { it.isNotEmpty() }.toSet()
-    )
+    private val _hidden = MutableStateFlow(savedHidden())
     val hidden: StateFlow<Set<String>> = _hidden.asStateFlow()
 
     fun setShown(id: String, shown: Boolean) {

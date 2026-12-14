@@ -6,10 +6,13 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
@@ -241,6 +244,27 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
     }
 
     suspend fun clearSearchHistory() = updatePreferences(SEARCH_HISTORY, null)
+
+    /** Every setting there is, for a backup; what was searched for is not one. */
+    suspend fun savedSettings(): List<SavedSetting> = dataStore.data.first().asMap()
+        .filterKeys { it.name != SEARCH_HISTORY.name }
+        .mapNotNull { (key, value) -> savedSetting(key.name, value) }
+
+    /** Puts a backup's settings over these; the ones it says nothing of stay. */
+    suspend fun restoreSettings(settings: List<SavedSetting>) {
+        dataStore.edit { preferences ->
+            settings.filter { it.name != SEARCH_HISTORY.name }.forEach { (name, type, value) ->
+                when (type) {
+                    "boolean" -> preferences[booleanPreferencesKey(name)] = value.toBoolean()
+                    "int" -> value.toIntOrNull()?.let { preferences[intPreferencesKey(name)] = it }
+                    "long" -> value.toLongOrNull()?.let { preferences[longPreferencesKey(name)] = it }
+                    "float" -> value.toFloatOrNull()?.let { preferences[floatPreferencesKey(name)] = it }
+                    "double" -> value.toDoubleOrNull()?.let { preferences[doublePreferencesKey(name)] = it }
+                    "string" -> preferences[stringPreferencesKey(name)] = value
+                }
+            }
+        }
+    }
 
     // Updates a preference; a null value removes the key so the epub's own style is preserved
     private suspend fun <T> updatePreferences(

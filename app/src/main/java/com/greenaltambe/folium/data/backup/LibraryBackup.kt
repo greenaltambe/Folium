@@ -7,6 +7,12 @@ import com.greenaltambe.folium.data.db.Bookmark
 import com.greenaltambe.folium.data.db.BookmarkDao
 import com.greenaltambe.folium.data.db.CollectionBook
 import com.greenaltambe.folium.data.db.CollectionDao
+import com.greenaltambe.folium.data.db.CustomReaderTheme
+import com.greenaltambe.folium.data.db.CustomReaderThemeDao
+import com.greenaltambe.folium.data.dictionary.DictionaryRepository
+import com.greenaltambe.folium.data.preferences.FontRepository
+import com.greenaltambe.folium.data.preferences.ReaderPreferencesRepository
+import com.greenaltambe.folium.data.preferences.SavedSetting
 import com.greenaltambe.folium.data.db.FAVOURITES
 import com.greenaltambe.folium.data.db.Highlight
 import com.greenaltambe.folium.data.db.HighlightDao
@@ -15,8 +21,16 @@ import com.greenaltambe.folium.data.db.ReadingProgressDao
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
-private const val VERSION = 1
+private const val VERSION = 2
+private const val LIBRARY = "library.json"
+private const val FONTS = "fonts/"
 
 /**
  * What the reader has done with the library, apart from the books themselves. Everything is kept
@@ -31,6 +45,9 @@ data class Backup(
     val highlights: List<Highlight> = emptyList(),
     val favourites: List<String> = emptyList(),
     val collections: List<SavedCollection> = emptyList(),
+    val settings: List<SavedSetting> = emptyList(),
+    val dictionarySettings: List<SavedSetting> = emptyList(),
+    val themes: List<CustomReaderTheme> = emptyList(),
 )
 
 /** A collection by name, as its number means nothing elsewhere. */
@@ -44,6 +61,40 @@ fun encode(backup: Backup): String = json.encodeToString(Backup.serializer(), ba
 /** Throws when [text] is not a backup this version can read. */
 fun decode(text: String): Backup = json.decodeFromString(Backup.serializer(), text)
     .also { require(it.folium in 1..VERSION) { "Made by a newer Folium" } }
+
+/** Writes [backup] and the [fonts] as one zip file. */
+fun pack(backup: Backup, fonts: List<File>, out: OutputStream) {
+    ZipOutputStream(out).use { zip ->
+        zip.putNextEntry(ZipEntry(LIBRARY))
+        zip.write(encode(backup).toByteArray())
+        fonts.forEach { font ->
+            zip.putNextEntry(ZipEntry(FONTS + font.name))
+            font.inputStream().use { it.copyTo(zip) }
+        }
+    }
+}
+
+/**
+ * Reads what [pack] wrote, or the bare text of an older backup. Each font goes to [font], but
+ * only once the rest has been read and found good.
+ */
+suspend fun unpack(input: InputStream, font: suspend (String, InputStream) -> Unit): Backup {
+    val buffered = input.buffered()
+    buffered.mark(2)
+    val zipped = buffered.read() == 'P'.code && buffered.read() == 'K'.code
+    buffered.reset()
+    if (!zipped) return decode(buffered.readBytes().decodeToString())
+
+    val zip = ZipInputStream(buffered)
+    // the library is written first
+    require(zip.nextEntry?.name == LIBRARY) { "Not a Folium backup" }
+    val backup = decode(zip.readBytes().decodeToString())
+    while (true) {
+        val entry = zip.nextEntry ?: break
+        if (entry.name.startsWith(FONTS)) font(entry.name.substringAfterLast('/'), zip)
+    }
+    return backup
+}
 
 /** What the backup says wins; where it says nothing, what is here stays. */
 fun merged(mine: BookState?, theirs: BookState): BookState = if (mine == null) theirs else BookState(
@@ -82,10 +133,14 @@ class LibraryBackup(
     private val bookmarks: BookmarkDao,
     private val highlights: HighlightDao,
     private val collections: CollectionDao,
+    private val themes: CustomReaderThemeDao,
+    private val preferences: ReaderPreferencesRepository,
+    private val dictionaries: DictionaryRepository,
+    private val fonts: FontRepository,
 ) {
-    suspend fun export(): String {
+    suspend fun export(out: OutputStream) {
         val members = collections.observeMembers().first().groupBy({ it.collectionId }, { it.bookHash })
-        return encode(
+        pack(
             Backup(
                 folium = VERSION,
                 books = states.observeAll().first(),
@@ -96,16 +151,24 @@ class LibraryBackup(
                 collections = collections.observeAll().first().map {
                     SavedCollection(it.name, members[it.id].orEmpty())
                 },
-            )
+                settings = preferences.savedSettings(),
+                dictionarySettings = dictionaries.savedSettings(),
+                themes = themes.observeAll().first(),
+            ),
+            fonts.files(),
+            out,
         )
     }
 
     /**
-     * Adds [text]'s backup to what is here; nothing is taken away. The whole of it is read
-     * before anything is written. Returns how many books it spoke of.
+     * Adds [input]'s backup to what is here; nothing is taken away, though its settings take
+     * the place of these. Returns how many books it spoke of.
      */
-    suspend fun import(text: String): Int {
-        val backup = decode(text)
+    suspend fun import(input: InputStream): Int {
+        val backup = unpack(input, fonts::restore)
+        backup.themes.forEach { themes.upsert(it) }
+        preferences.restoreSettings(backup.settings)
+        dictionaries.restoreSettings(backup.dictionarySettings)
         val mine = states.observeAll().first().associateBy { it.bookHash }
         states.upsert(backup.books.map { merged(mine[it.bookHash], it) })
         later(progress.observeAll().first(), backup.progress).forEach { progress.upsert(it) }

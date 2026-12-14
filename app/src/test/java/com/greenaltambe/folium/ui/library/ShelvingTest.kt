@@ -97,7 +97,12 @@ class ShelvingTest {
             emptyList(), emptyList(),
         )
         fun headings(group: LibraryGroup) = layOut(books, group, null).map { it.heading }
-        assertEquals(listOf("Fantasy", "Unknown"), headings(LibraryGroup.GENRE))
+        // a book stands under each of its genres
+        assertEquals(listOf("Epic", "Fantasy", "Unknown"), headings(LibraryGroup.GENRE))
+        // gathered together, it is there once
+        val genres = layOut(books, LibraryGroup.GENRE, null)
+        val gathered = gather(genres, smallGroups(genres)).single()
+        assertEquals(listOf("A", "B"), gathered.entries.map { it.books.single().book.title }.sorted())
         assertEquals(listOf("2020", "1990"), headings(LibraryGroup.YEAR))
         assertEquals(listOf("Books", "Fantasy"), headings(LibraryGroup.FOLDER))
     }

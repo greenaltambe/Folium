@@ -2,12 +2,17 @@ package com.greenaltambe.folium.data.db
 
 import com.greenaltambe.folium.data.parser.FileDetails
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import java.io.File
 
 interface BookRepository {
     fun observeBooks(): Flow<List<Book>>
     suspend fun getBook(uri: String): Book?
     suspend fun syncDirectory(directoryUri: String, foundBooks: List<Book>)
     suspend fun booksIn(directoryUri: String): List<Book>
+
+    /** Takes these out of the list, with their covers. What was read and said of them stays. */
+    suspend fun forget(books: List<Book>)
     suspend fun setHash(uri: String, contentHash: String)
     fun observeStates(): Flow<List<BookState>>
     suspend fun setStatus(contentHash: String, status: String?)
@@ -48,6 +53,28 @@ interface BookRepository {
 }
 
 /**
+ * The rows a scan of [directoryUri] has made out of date. A book whose file has gone stays
+ * listed, to be found again or removed by hand, unless the same file is somewhere else: then it
+ * has only moved. One that was never hashed could not be known again, so it goes.
+ */
+fun superseded(
+    all: List<Book>,
+    directoryUri: String,
+    found: List<Book>,
+    isThere: (String) -> Boolean,
+): List<Book> {
+    val uris = found.map { it.uri }.toSet()
+    val hashes = found.mapNotNull { it.contentHash }.toSet()
+    return all.filter { book ->
+        val hash = book.contentHash
+        book.uri !in uris && (book.directoryUri == directoryUri || hash in hashes) &&
+                !isThere(book.uri) &&
+                (hash == null || hash in hashes ||
+                        all.any { it.contentHash == hash && it.uri != book.uri && isThere(it.uri) })
+    }
+}
+
+/**
  * Repository implementation for the [Book] class.
  * @param bookDao the DAO for [Book] via Dependency Injection
  */
@@ -55,21 +82,23 @@ class DefaultBookRepository(
     private val bookDao: BookDao,
     private val states: BookStateDao,
     private val collections: CollectionDao,
+    private val isThere: (String) -> Boolean, // whether the file at a uri still is
 ) : BookRepository {
     override fun observeBooks(): Flow<List<Book>> = bookDao.getAll()
     override suspend fun getBook(uri: String): Book? = bookDao.getBookByUri(uri)
     override suspend fun syncDirectory(directoryUri: String, foundBooks: List<Book>) {
-        val savedUris = bookDao.getUrisForDirectory(directoryUri) // books currently in db
-        val foundUris = foundBooks.map { it.uri }.toSet() // books found in directory
-
         // save new books
         foundBooks.forEach { book ->
             bookDao.upsert(book)
             book.contentHash?.let { states.add(it, System.currentTimeMillis()) }
         }
 
-        // bulk delete old books
-        bookDao.deleteByUris(savedUris.filterNot { it in foundUris })
+        forget(superseded(bookDao.getAll().first(), directoryUri, foundBooks, isThere))
+    }
+
+    override suspend fun forget(books: List<Book>) {
+        books.forEach { book -> book.coverPath?.let { File(it).delete() } }
+        bookDao.deleteByUris(books.map { it.uri })
     }
 
     override suspend fun booksIn(directoryUri: String): List<Book> =

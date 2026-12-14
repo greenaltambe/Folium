@@ -198,7 +198,15 @@ fun Navigator(navController: NavHostController) {
             backStackEntry ->
             val readerRoute = backStackEntry.toRoute<FoliumAppScreen.Reader>() // Obtain the current route
             DisposableEffect(Unit) { onDispose { opening.readerLeft() } }
-            ReaderScreen(readerRoute.bookId, modifier = Modifier.fillMaxSize(),)
+            ReaderScreen(
+                readerRoute.bookId,
+                modifier = Modifier.fillMaxSize(),
+                onRelinked = {
+                    navController.popBackStack()
+                    openBook(it)
+                },
+                onClose = { navController.popBackStack() },
+            )
         }
 
         page<FoliumAppScreen.Folders> {

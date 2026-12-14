@@ -59,22 +59,20 @@ fun BackupSetting(modifier: Modifier = Modifier) {
     }
 
     val save = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
+        ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         run("Could not save the file") {
-            val text = backup.export()
             checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))
-                .use { it.write(text.toByteArray()) }
+                .use { backup.export(it) }
             "Saved"
         }
     }
     val load = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         run("Could not read that file. Is it a Folium backup?") {
-            val text = checkNotNull(context.contentResolver.openInputStream(uri))
-                .use { it.readBytes().decodeToString() }
-            val books = backup.import(text)
+            val books = checkNotNull(context.contentResolver.openInputStream(uri))
+                .use { backup.import(it) }
             if (books == 1) "Imported 1 book's data" else "Imported data for $books books"
         }
     }
@@ -85,13 +83,13 @@ fun BackupSetting(modifier: Modifier = Modifier) {
     ) {
         RowGroup("Backup") {
             ActionRow(
-                "Export library data", Ph.ArrowSquareOut,
-                "Status, series, collections, places and highlights. Not the books",
+                "Export data", Ph.ArrowSquareOut,
+                "Reading, organising, settings, themes and fonts. Not books or dictionaries",
                 enabled = !busy,
-            ) { save.launch("folium-${LocalDate.now()}.json") }
+            ) { save.launch("folium-${LocalDate.now()}.zip") }
             ActionRow(
-                "Import library data", Ph.DownloadSimple,
-                "Adds to what is here. Nothing is removed", enabled = !busy,
+                "Import data", Ph.DownloadSimple,
+                "Nothing is removed. Settings are replaced", enabled = !busy,
             ) { load.launch(arrayOf("*/*")) }
         }
         said?.let {

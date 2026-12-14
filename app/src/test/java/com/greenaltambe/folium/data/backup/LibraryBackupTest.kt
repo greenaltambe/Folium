@@ -6,6 +6,10 @@ import com.greenaltambe.folium.data.db.Highlight
 import com.greenaltambe.folium.data.db.ReadingProgress
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.greenaltambe.folium.data.preferences.SavedSetting
+import kotlinx.coroutines.runBlocking
+import java.io.ByteArrayOutputStream
+import java.io.File
 
 class LibraryBackupTest {
     @Test
@@ -20,6 +24,23 @@ class LibraryBackupTest {
             collections = listOf(SavedCollection("Later", listOf("h"))),
         )
         assertEquals(backup, decode(encode(backup)))
+    }
+
+    @Test
+    fun fontsTravelWithTheLibraryAndOlderFilesStillOpen() = runBlocking {
+        val font = File.createTempFile("Face", ".ttf").apply { writeText("shapes"); deleteOnExit() }
+        val backup = Backup(folium = 2, settings = listOf(SavedSetting("paged", "boolean", "true")))
+        val zip = ByteArrayOutputStream().also { pack(backup, listOf(font), it) }.toByteArray()
+
+        val fonts = mutableListOf<Pair<String, String>>()
+        val read = unpack(zip.inputStream()) { name, input ->
+            fonts += name to input.readBytes().decodeToString()
+        }
+        assertEquals(backup, read)
+        assertEquals(listOf(font.name to "shapes"), fonts)
+
+        val older = Backup(folium = 1, favourites = listOf("h"))
+        assertEquals(older, unpack(encode(older).byteInputStream()) { _, _ -> })
     }
 
     @Test(expected = Exception::class)

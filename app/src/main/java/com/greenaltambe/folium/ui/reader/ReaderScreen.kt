@@ -1,5 +1,16 @@
 package com.greenaltambe.folium.ui.reader
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.produceState
+import com.greenaltambe.folium.FoliumApplication
+import com.greenaltambe.folium.data.db.Book
+import com.greenaltambe.folium.data.isThere
+import com.greenaltambe.folium.ui.library.components.LocalBookOpening
+import com.greenaltambe.folium.ui.library.components.MissingBookPage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import android.widget.Toast
 import android.util.Log
@@ -29,6 +40,8 @@ import com.greenaltambe.folium.ui.reader.components.ReaderContent
 fun ReaderScreen(
     bookId: String,
     modifier: Modifier = Modifier,
+    onRelinked: (String) -> Unit = {}, // the book was found somewhere else
+    onClose: () -> Unit = {},
     viewModel: ReaderScreenViewModel = viewModel(factory = ReaderScreenViewModel.Factory)
 ) {
     // the back button goes through the system back handling, so progress is saved first
@@ -67,15 +80,33 @@ fun ReaderScreen(
         }
 
         is ReaderScreenUiState.Error -> {
-            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Failed to open book")
-                    Button(
-                        onClick = {
-                            viewModel.parseBook(bookId)
-                        }) {
-                        Text("Retry")
+            val opening = LocalBookOpening.current
+            // there is no page to wait for, and no open book to carry back to the shelf
+            LaunchedEffect(Unit) {
+                opening.pageShown()
+                opening.forget()
+            }
+            val context = LocalContext.current.applicationContext
+            // the book, when its file has gone; looked up before anything is said
+            val gone by produceState<Result<Book?>?>(null, bookId) {
+                value = runCatching {
+                    withContext(Dispatchers.IO) {
+                        (context as FoliumApplication).container.bookRepository.getBook(bookId)
+                            ?.takeUnless { isThere(context, bookId) }
                     }
+                }
+            }
+            val missing = gone?.getOrNull()
+            if (missing != null) {
+                MissingBookPage(missing, onRelinked, onClose, modifier)
+            } else if (gone != null) Surface(modifier.fillMaxSize()) {
+                Column(
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("Failed to open book")
+                    Button(onClick = { viewModel.parseBook(bookId) }) { Text("Retry") }
+                    TextButton(onClose) { Text("Back to library") }
                 }
             }
         }

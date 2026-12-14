@@ -49,6 +49,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greenaltambe.folium.data.db.ScanDirectory
+import com.greenaltambe.folium.data.scanner.isLinkedFile
 import com.greenaltambe.folium.ui.library.LibrarySettingsUiState
 import com.greenaltambe.folium.ui.library.LibrarySettingsViewModel
 import com.greenaltambe.folium.ui.library.LibraryUiState
@@ -161,7 +162,9 @@ fun FoldersScreen(
                     }
                 }
                 if (contents == null) {
+                    // single files linked by hand are not folders to walk through
                     val roots = picked?.scanDirectoryList.orEmpty()
+                        .filterNot { isLinkedFile(it.uri) }
                     if (picked != null && roots.isEmpty()) {
                         item { Note("No folders yet. Add one with the button at the top.") }
                     }

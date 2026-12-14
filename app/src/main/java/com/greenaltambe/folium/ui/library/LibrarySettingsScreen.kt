@@ -1,6 +1,8 @@
 package com.greenaltambe.folium.ui.library
 
 import com.greenaltambe.folium.ui.library.components.BackupSetting
+import com.greenaltambe.folium.ui.library.components.DuplicatesSetting
+import com.greenaltambe.folium.ui.library.components.MissingBooksSetting
 import com.greenaltambe.folium.ui.library.components.RemovedBooksSetting
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +44,8 @@ fun LibrarySettingsScreen(
                 .padding(bottom = paddingValues.calculateBottomPadding())
         ) {
             AppColorsSetting()
+            MissingBooksSetting()
+            DuplicatesSetting()
             RemovedBooksSetting()
             BackupSetting()
         }
