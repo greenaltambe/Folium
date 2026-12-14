@@ -48,6 +48,7 @@ internal fun WordSheet(
     onReset: (SavedWord) -> Unit,
     onDelete: (SavedWord) -> Unit,
     onDismiss: () -> Unit,
+    onLookUp: () -> Unit,
 ) {
     // kept while the sheet slides away
     var last by remember { mutableStateOf(word) }
@@ -139,6 +140,10 @@ internal fun WordSheet(
                         onClick = { onReset(shown) },
                     )
                 }
+                ActionRow(
+                    "Look up again", Ph.MagnifyingGlass, detail = "Choose another meaning",
+                    onClick = onLookUp,
+                )
                 ActionRow("Delete word", Ph.Trash, onClick = { onDelete(shown) })
             }
         }

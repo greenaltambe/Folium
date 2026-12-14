@@ -18,6 +18,9 @@ sealed interface FoliumAppScreen {
         val chapter: Int = -1,
         val progress: Double = 0.0,
         val highlight: Long = -1,
+        // a word to mark there, and the sentence it was met in
+        val find: String = "",
+        val sentence: String = "",
     ) : FoliumAppScreen
 
     @Serializable

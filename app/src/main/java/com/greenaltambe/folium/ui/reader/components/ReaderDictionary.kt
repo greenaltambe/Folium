@@ -143,9 +143,10 @@ internal fun ReaderDictionaryPopup(
     word: String,
     language: String,
     onDismiss: () -> Unit,
-    onSearchBook: (String) -> Unit,
+    onSearchBook: ((String) -> Unit)? = null, // null outside a book
     // what a dictionary has for [word], with its place in the reader's order: the lower the better
-    onMeaning: (word: String, meaning: String, place: Int) -> Unit,
+    onMeaning: (word: String, meaning: String, place: Int) -> Unit = { _, _, _ -> },
+    onKeep: ((meaning: String) -> Unit)? = null, // offers each meaning, to be saved
 ) {
     val repository = rememberDictionaries()
     val context = LocalContext.current
@@ -273,6 +274,7 @@ internal fun ReaderDictionaryPopup(
                         scale,
                         onWord = ::lookUpInstead,
                         onFound = { if (current == word) onMeaning(word, it, place) },
+                        onKeep = onKeep,
                     ) {
                         if (source == null) repository.lookup(entry.key, current)
                         else {
@@ -298,7 +300,9 @@ internal fun ReaderDictionaryPopup(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            LinkRow("Search in this book", Ph.MagnifyingGlass) { onSearchBook(current) }
+            if (onSearchBook != null) {
+                LinkRow("Search in this book", Ph.MagnifyingGlass) { onSearchBook(current) }
+            }
             fun open(intent: Intent) {
                 runCatching { context.startActivity(intent) }.onFailure {
                     Toast.makeText(context, "No app can open this", Toast.LENGTH_SHORT).show()
@@ -328,6 +332,7 @@ private fun DictionaryCard(
     scale: Float,
     onWord: (String) -> Unit,
     onFound: (String) -> Unit,
+    onKeep: ((String) -> Unit)?,
     lookUp: suspend () -> List<Pair<String, String>>,
 ) {
     var expanded by remember { mutableStateOf(open) }
@@ -420,6 +425,10 @@ private fun DictionaryCard(
                                                 style = body,
                                                 fontSize = body.fontSize * scale,
                                                 lineHeight = body.fontSize * scale * 1.5f,
+                                            )
+                                            if (onKeep != null) ActionRow(
+                                                "Use this meaning", Ph.Check,
+                                                onClick = { onKeep(shortened(meaning.text.trim())) },
                                             )
                                         }
                                     }

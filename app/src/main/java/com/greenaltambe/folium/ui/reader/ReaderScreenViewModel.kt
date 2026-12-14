@@ -511,7 +511,9 @@ class ReaderScreenViewModel(
                         file = book,
                         currentChapterIndex = spot.chapter.coerceIn(0, lastIndex),
                         initialProgress = spot.progress.coerceIn(0.0, 1.0),
-                        pendingSearch = highlight?.let { SearchTarget(highlightId = it) },
+                        pendingSearch = highlight?.let { SearchTarget(highlightId = it) }
+                            ?: spot.find.takeIf { it.isNotEmpty() }
+                                ?.let { SearchTarget(it, sentence = spot.sentence) },
                     )
                 } else if (saved != null && lastIndex >= 0) {
                     ReaderScreenUiState.Success(

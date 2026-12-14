@@ -147,6 +147,10 @@ class JournalViewModel(
         viewModelScope.launch { wordDao.upsert(restarted(word, System.currentTimeMillis())) }
     }
 
+    fun setMeaning(word: SavedWord, meaning: String) {
+        viewModelScope.launch { wordDao.upsert(word.copy(meaning = meaning)) }
+    }
+
     fun restore(word: SavedWord) {
         viewModelScope.launch { wordDao.upsert(word) }
     }

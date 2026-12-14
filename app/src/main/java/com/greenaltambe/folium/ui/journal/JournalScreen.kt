@@ -95,6 +95,7 @@ import com.greenaltambe.folium.ui.library.components.SearchIslands
 import com.greenaltambe.folium.ui.library.components.SearchSuggestions
 import com.greenaltambe.folium.ui.library.suggest
 import com.greenaltambe.folium.ui.navigation.FoliumAppScreen
+import com.greenaltambe.folium.ui.reader.components.ReaderDictionaryPopup
 import com.greenaltambe.folium.ui.reader.components.SavedEmpty
 import com.greenaltambe.folium.ui.reader.components.SavedRow
 import kotlinx.coroutines.launch
@@ -140,6 +141,7 @@ fun JournalScreen(
     val log by journal.log.collectAsStateWithLifecycle()
     val reviewed = log.map { it.at }
     var opened by rememberSaveable { mutableStateOf<String?>(null) } // the word looked into
+    var lookingUp by rememberSaveable { mutableStateOf(false) } // that word, again
     var openedDay by rememberSaveable { mutableStateOf<Long?>(null) } // of the week
     var picked by rememberSaveable { mutableStateOf<Stage?>(null) } // of the words
     var kind by rememberSaveable { mutableStateOf(Kind.BOOKMARKS) }
@@ -510,8 +512,9 @@ fun JournalScreen(
         onDismiss = { openedDay = null },
     )
 
+    // makes way for the dictionaries while the word is looked up again
     WordSheet(
-        word = word,
+        word = word.takeIf { !lookingUp },
         language = book?.language.orEmpty(),
         bookTitle = book?.title ?: "Not in your library",
         log = log,
@@ -527,7 +530,19 @@ fun JournalScreen(
             opened = null
             if (entry != null) remove(entry, entry.what)
         },
-        onDismiss = { opened = null },
+        onDismiss = { if (!lookingUp) opened = null },
+        onLookUp = { lookingUp = true },
+    )
+
+    if (word != null) ReaderDictionaryPopup(
+        visible = lookingUp,
+        word = word.word,
+        language = book?.language.orEmpty(),
+        onDismiss = { lookingUp = false },
+        onKeep = {
+            journal.setMeaning(word, it)
+            lookingUp = false
+        },
     )
 
     ReviewSheet(
@@ -543,6 +558,7 @@ fun JournalScreen(
                     onOpen(
                         FoliumAppScreen.Reader(
                             book.uri, word.chapterIndex, word.chapterProgress,
+                            find = word.word, sentence = word.sentence,
                         )
                     )
                 }
@@ -599,7 +615,11 @@ private fun SavedWord.saved(journal: JournalViewModel) = Saved(
     key = word, bookHash = bookHash, chapter = chapterIndex, createdAt = lookedAt, words = word,
     note = sentence.ifEmpty { null },
     meaning = meaning.lines().filterNot(::isSound).joinToString("\n").trim(), what = "Word", word = this,
-    route = { FoliumAppScreen.Reader(it, chapterIndex, chapterProgress) },
+    route = {
+        FoliumAppScreen.Reader(
+            it, chapterIndex, chapterProgress, find = word, sentence = sentence,
+        )
+    },
     delete = { journal.delete(this) },
     restore = { journal.restore(this) },
 )
