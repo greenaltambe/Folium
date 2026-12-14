@@ -317,9 +317,12 @@ class LibraryViewModel(
         change = null
     }
 
-    fun setSeries(books: List<ShelvedBook>, name: String, start: Double?, fromTitles: Boolean) {
+    fun setSeries(
+        books: List<ShelvedBook>, name: String, start: Double?, fromTitles: Boolean,
+        byHand: Map<String, Double> = emptyMap(), // numbers already worked out, by book
+    ) {
         val given = seriesFor(books, name, start, fromTitles)
-            .associate { it.first.book.uri to (it.second to it.third) }
+            .associate { it.first.book.uri to (it.second to (byHand[it.first.book.uri] ?: it.third)) }
         changing(books, "Series changed for ${counted(books)}") { book, hash ->
             val (series, index) = given.getValue(book.book.uri)
             bookRepository.setSeries(hash, series, index)

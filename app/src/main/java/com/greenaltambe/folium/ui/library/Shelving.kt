@@ -347,6 +347,36 @@ fun firstFree(taken: List<Double>): Double {
 }
 
 /**
+ * Numbers for books put in order by hand, counting up from [start]. Each is given as the number it
+ * has and whether it is an extra: an extra takes no whole number of its own, but stands between the
+ * one before and the next, as 2.5 does. It keeps its own fraction where that still falls in order.
+ */
+fun numberedByHand(books: List<Pair<Double?, Boolean>>, start: Double): List<Double> {
+    val numbers = mutableListOf<Double>()
+    var next = start
+    var at = 0
+    while (at < books.size) {
+        if (!books[at].second) {
+            numbers += next++
+            at++
+            continue
+        }
+        val run = books.drop(at).takeWhile { it.second }
+        val before = next - 1
+        val own = run.map { (number, _) -> number?.let { it % 1.0 }?.takeIf { it != 0.0 } }
+        val kept = own.filterNotNull().let { it.size == run.size && it == it.sorted().distinct() }
+        run.indices.forEach { i ->
+            val part = if (kept) own[i]!! else (i + 1.0) / (run.size + 1)
+            // to the tenth, or the hundredth where there are very many
+            val round = if (run.size < 9) 10.0 else 100.0
+            numbers += before + Math.round(part * round) / round
+        }
+        at += run.size
+    }
+    return numbers
+}
+
+/**
  * The series and number to give each of [books], in the order picked. A [start] numbers them
  * from there; without one they are in the series unnumbered.
  */

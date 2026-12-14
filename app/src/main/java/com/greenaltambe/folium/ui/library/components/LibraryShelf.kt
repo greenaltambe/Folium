@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.graphics.Shape
@@ -382,17 +385,32 @@ private fun Behind(book: Book, back: Int, modifier: Modifier = Modifier) {
     }
 }
 
+// the volume, made as the tick of a finished book is, and standing across the top from it
 @Composable
-private fun Badge(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onPrimary,
-        modifier = modifier
-            .padding(4.dp)
-            .background(MaterialTheme.colorScheme.primary, CircleShape)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-    )
+private fun Badge(text: String) {
+    BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics {}) { // the book says it
+        val across = maxWidth * 0.15f // the tick's own size and inset
+        val figure = with(LocalDensity.current) { (across * 0.62f).toSp() }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .padding(across * 0.3f)
+                .height(across)
+                .widthIn(min = across) // "10.5" draws it out into a pill
+                .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+        ) {
+            Text(
+                text = text,
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = figure,
+                lineHeight = figure,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = across * 0.2f),
+            )
+        }
+    }
 }
 
 private fun quad(a: Offset, b: Offset, c: Offset, d: Offset) = Path().apply {
@@ -631,8 +649,7 @@ private fun ShelfBook(
                     .drawBehind { openRing(accent, 3.dp.toPx(), 3.dp.toPx()) }
             )
         }
-        val foot = Modifier.align(Alignment.BottomStart).padding(bottom = 6.dp)
-        if (numbered) shelved.seriesIndex?.let { Badge(volume(it), foot) }
+        if (numbered) shelved.seriesIndex?.let { Badge(volume(it)) }
         // put away while the book is moving, which it would not move with
         val more: (() -> Unit)? = when {
             series != null -> onSeriesMore?.let { { it(series.name) } }

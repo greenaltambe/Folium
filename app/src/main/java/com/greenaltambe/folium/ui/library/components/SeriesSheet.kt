@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.semantics.selected
+import com.greenaltambe.folium.ui.library.numberedByHand
+import com.greenaltambe.folium.ui.reader.components.BouncyChip
+import com.greenaltambe.folium.ui.reader.components.DragList
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,7 +62,7 @@ import com.greenaltambe.folium.ui.reader.components.SlidingTabs
 import com.greenaltambe.folium.ui.reader.components.ReaderSheet
 
 // how the books picked are to be numbered
-private enum class Numbering { TITLES, GIVEN, NONE }
+private enum class Numbering { TITLES, GIVEN, MANUAL, NONE }
 
 /** Puts [books] in a series: first which one, then how they are numbered in it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -66,7 +70,7 @@ private enum class Numbering { TITLES, GIVEN, NONE }
 internal fun SeriesSheet(
     books: List<ShelvedBook>?,
     library: List<ShelvedBook>,
-    onSave: (List<ShelvedBook>, String, Double?, Boolean) -> Unit,
+    onSave: (List<ShelvedBook>, String, Double?, Boolean, Map<String, Double>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     // kept while the sheet slides away
@@ -109,9 +113,41 @@ internal fun SeriesSheet(
             }
         )
     }
-    val modes = Numbering.entries.filter { it != Numbering.TITLES || titled }
+    // one book has nothing to be put in order with
+    val modes = Numbering.entries.filter {
+        (it != Numbering.TITLES || titled) && (it != Numbering.MANUAL || shown.size > 1)
+    }
     val fromTitles = mode == Numbering.TITLES
-    val start = number.replace(',', '.').toDoubleOrNull().takeIf { mode == Numbering.GIVEN }
+    val manual = mode == Numbering.MANUAL
+    // by hand begins from the numbers they have, or else say in their titles
+    var order by remember(times, chosen) {
+        mutableStateOf(
+            shown.sortedWith(
+                compareBy<ShelvedBook> {
+                    it.seriesIndex ?: volumeIn(it.book.title) ?: Double.MAX_VALUE
+                }.thenBy { it.book.title.lowercase() }
+            ).map { it.book.uri }
+        )
+    }
+    val books = if (manual) order.mapNotNull { uri -> shown.find { it.book.uri == uri } } else shown
+    // those standing between two volumes: to begin with, the ones numbered that way already
+    var extras by remember(times, chosen) {
+        mutableStateOf(
+            shown.filter { it.seriesIndex?.let { at -> at % 1.0 != 0.0 } == true }
+                .map { it.book.uri }.toSet()
+        )
+    }
+    val typedStart = number.replace(',', '.').toDoubleOrNull()
+    val start = when (mode) {
+        Numbering.GIVEN -> typedStart
+        Numbering.MANUAL -> typedStart ?: 1.0
+        else -> null
+    }
+    val byHand = if (!manual) emptyMap() else books.map { it.book.uri }.zip(
+        numberedByHand(
+            books.map { it.seriesIndex to (it.book.uri in extras) }, start ?: 1.0,
+        )
+    ).toMap()
     val what = shown.singleOrNull()?.book?.title ?: "${shown.size} books"
 
     ReaderSheet(
@@ -189,7 +225,7 @@ internal fun SeriesSheet(
                         }
                         if (shown.any { it.series != null }) RowGroup {
                             ActionRow("Take out of series", Ph.Minus) {
-                                onSave(shown, "", null, false)
+                                onSave(shown, "", null, false, emptyMap())
                                 onDismiss()
                             }
                         }
@@ -207,15 +243,16 @@ internal fun SeriesSheet(
                     SlidingTabs(
                         titles = modes.map {
                             when (it) {
-                                Numbering.TITLES -> "From titles"
+                                Numbering.TITLES -> "Titles"
                                 Numbering.GIVEN -> if (shown.size == 1) "Numbered" else "In order"
+                                Numbering.MANUAL -> "Manual"
                                 Numbering.NONE -> "No number"
                             }
                         },
                         selected = modes.indexOf(mode),
                         onSelected = { mode = modes[it] },
                     )
-                    if (mode == Numbering.GIVEN) RowGroup(
+                    if (mode == Numbering.GIVEN || manual) RowGroup(
                         if (shown.size == 1) "Number" else "Number of the first one"
                     ) {
                         Row(
@@ -241,8 +278,28 @@ internal fun SeriesSheet(
                             }
                         }
                     }
-                    // what Save will do, book by book
-                    RowGroup("Result") {
+                    // what Save will do, book by book; by hand, the list is also where it is done
+                    if (manual) RowGroup("Drag into order · ½ for an extra in between") {
+                        DragList(
+                            items = books.map { it.book.uri to it.book.title },
+                            onOrder = { order = it },
+                            detail = { uri -> byHand[uri]?.let { "Book ${volume(it)}" } },
+                            handleFirst = true,
+                            trailing = { uri ->
+                                val extra = uri in extras
+                                BouncyChip(
+                                    onClick = { extras = if (extra) extras - uri else extras + uri },
+                                    selected = extra,
+                                    minHeight = 40.dp,
+                                    horizontalPadding = 14.dp,
+                                    modifier = Modifier.padding(end = 8.dp).semantics {
+                                        contentDescription = "An extra, between two volumes"
+                                        selected = extra
+                                    },
+                                ) { Text("½", style = MaterialTheme.typography.titleMedium) }
+                            },
+                        )
+                    } else RowGroup("Result") {
                         seriesFor(shown, name, start, fromTitles)
                             .sortedBy { it.third ?: Double.MAX_VALUE }
                             .forEach { (shelved, _, at) ->
@@ -259,7 +316,7 @@ internal fun SeriesSheet(
                 // stays in reach whatever is scrolled
                 Button(
                     onClick = {
-                        onSave(shown, name, start, fromTitles)
+                        onSave(books, name, start, fromTitles, byHand)
                         onDismiss()
                     },
                     modifier = Modifier
