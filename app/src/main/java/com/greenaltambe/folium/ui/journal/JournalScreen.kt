@@ -1,5 +1,11 @@
 package com.greenaltambe.folium.ui.journal
 
+import com.greenaltambe.folium.ui.reader.components.BouncyToolbarButton
+import com.greenaltambe.folium.ui.reader.components.RowGroup
+import com.greenaltambe.folium.ui.reader.components.ActionRow
+import com.greenaltambe.folium.data.markdown
+import com.greenaltambe.folium.data.Passage
+import com.greenaltambe.folium.data.Marked
 import com.greenaltambe.folium.ui.theme.Motion
 import com.greenaltambe.folium.ui.navigation.LocalMenuPages
 import com.greenaltambe.folium.ui.navigation.Page
@@ -210,6 +216,21 @@ fun JournalScreen(
 
     // every word is reviewed, whether or not its book is still here
     val waiting = due(words.orEmpty(), System.currentTimeMillis())
+
+    val export = rememberHighlightExport { only ->
+        markdown(
+            groups.filter { only == null || it.book.contentHash == only }.map { group ->
+                journal.load(group.book.uri)
+                Marked(
+                    group.book.title, group.book.author,
+                    group.entries.map {
+                        Passage(journal.chapterName(group.book.uri, it.chapter), it.words, it.note)
+                    },
+                )
+            }
+        )
+    }
+    val exports = kind == Kind.HIGHLIGHTS || kind == Kind.NOTES
 
     fun remove(entry: Saved, what: String) {
         entry.delete()
@@ -444,11 +465,27 @@ fun JournalScreen(
                     ),
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    // at the head, as the foot of a long list is a long way off
+                    if (exports) item(key = "export-$kind") {
+                        RowGroup {
+                            ActionRow(
+                                if (search == null) "Export all" else "Export these",
+                                Ph.ArrowSquareOut,
+                                detail = "As a Markdown file of ${count(groups.size, "book")}",
+                                onClick = { export(null, null) },
+                            )
+                        }
+                    }
                     groups.forEach { group ->
                         val book = group.book
                         item(key = "book-$kind-${book.contentHash}") {
                             LaunchedEffect(book.uri) { journal.readChapters(book.uri) }
-                            BookHeading(book, (if (Motion.extras) Modifier.animateItem() else Modifier))
+                            BookHeading(
+                                book,
+                                (if (Motion.extras) Modifier.animateItem() else Modifier),
+                                onExport = if (!exports) null
+                                else ({ export(book.contentHash, book.title) }),
+                            )
                         }
                         items(group.entries, key = { "$kind-${it.key}" }) { entry ->
                             val what = entry.what
@@ -601,7 +638,9 @@ fun JournalScreen(
 }
 
 @Composable
-private fun BookHeading(book: Book, modifier: Modifier = Modifier) {
+private fun BookHeading(
+    book: Book, modifier: Modifier = Modifier, onExport: (() -> Unit)? = null,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -611,7 +650,7 @@ private fun BookHeading(book: Book, modifier: Modifier = Modifier) {
             .semantics(mergeDescendants = true) { heading() },
     ) {
         Cover(book, Modifier.size(width = 36.dp, height = 54.dp))
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(
                 book.title,
                 style = MaterialTheme.typography.titleSmall,
@@ -628,6 +667,9 @@ private fun BookHeading(book: Book, modifier: Modifier = Modifier) {
                 )
             }
         }
+        if (onExport != null) BouncyToolbarButton(
+            Ph.ArrowSquareOut, "Export the highlights of ${book.title}", onExport, compact = true,
+        )
     }
 }
 

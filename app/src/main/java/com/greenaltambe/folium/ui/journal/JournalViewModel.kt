@@ -59,14 +59,18 @@ class JournalViewModel(
     /** Reads a book's contents page, for its chapters' names. */
     fun readChapters(uri: String) {
         if (!asked.add(uri)) return
-        viewModelScope.launch {
-            try {
-                books[uri] = parser.parse(uri)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // a file that has gone keeps its numbered places
-            }
+        viewModelScope.launch { load(uri) }
+    }
+
+    /** As [readChapters], but back only once they are known or cannot be. */
+    suspend fun load(uri: String) {
+        if (books[uri] != null) return
+        try {
+            books[uri] = parser.parse(uri)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // a file that has gone keeps its numbered places
         }
     }
 
