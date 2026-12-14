@@ -14,6 +14,7 @@ import com.greenaltambe.folium.data.dictionary.Stage
 import com.greenaltambe.folium.data.dictionary.known
 import com.greenaltambe.folium.data.dictionary.restarted
 import com.greenaltambe.folium.data.dictionary.stage
+import com.greenaltambe.folium.data.backup.merged
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -96,8 +97,17 @@ class ReviewTest {
     fun aSecondMeaningForOneLookupIsNotAForgetting() {
         val known = word("sere").copy(box = 3, meaning = "dry")
         assertEquals(known.copy(meaning = "withered"), lookedUpAgain(known, word("sere").copy(meaning = "withered")))
+    }
+
+    @Test
+    fun askingAgainCostsAStepAndNeverPutsItOff() {
         val later = word("sere").copy(lookedAt = dayAfter(made, 5))
-        assertEquals(0, lookedUpAgain(known, later).box)
+        assertEquals(Stage.NEW, stage(lookedUpAgain(word("sere"), later)))
+        val strong = word("sere").copy(box = 3, dueAt = dayAfter(made, 30), reviewedAt = made)
+        assertEquals(2, lookedUpAgain(strong, later).box)
+        assertEquals(dayAfter(made, 12), lookedUpAgain(strong, later).dueAt)
+        val overdue = strong.copy(dueAt = dayAfter(made, 2))
+        assertEquals(dayAfter(made, 2), lookedUpAgain(overdue, later).dueAt)
     }
 
     @Test
@@ -130,8 +140,12 @@ class ReviewTest {
         val known = known(word("sere"), made)
         assertEquals(dayAfter(made, 90), known.dueAt)
         assertEquals(Stage.MASTERED, stage(known))
-        val again = restarted(known)
+        val again = restarted(known, made)
         assertEquals(Stage.NEW, stage(again))
         assertEquals(listOf(again), due(listOf(again), dayAfter(made, 1)))
+        // nor does a backup from before bring the old standing back
+        val older = known.copy(reviewedAt = made - 1)
+        assertEquals(Stage.NEW, stage(merged(again, older)))
+        assertEquals(Stage.NEW, stage(merged(older, again)))
     }
 }

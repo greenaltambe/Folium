@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data.backup
 
+import kotlin.math.abs
 import com.greenaltambe.folium.data.db.BookCollection
 import com.greenaltambe.folium.data.db.BookState
 import com.greenaltambe.folium.data.db.BookStateDao
@@ -122,7 +123,8 @@ fun merged(mine: SavedWord?, theirs: SavedWord): SavedWord {
     if (mine == null) return theirs
     val (newer, older) = if (theirs.lookedAt > mine.lookedAt) theirs to mine else mine to theirs
     // review goes by whichever was answered later, on either phone
-    val reviewed = if (theirs.reviewedAt > mine.reviewedAt) theirs else mine
+    // (a word started over carries its date below nought)
+    val reviewed = if (abs(theirs.reviewedAt) > abs(mine.reviewedAt)) theirs else mine
     return newer.copy(
         box = reviewed.box,
         dueAt = reviewed.dueAt,

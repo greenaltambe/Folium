@@ -340,7 +340,7 @@ internal fun WordRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        if (word == null) from else "${comes(word, now)} · $from",
+                        listOfNotNull(word?.let { comes(it, now) }, from.ifEmpty { null }).joinToString(" · "),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

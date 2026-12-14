@@ -160,14 +160,15 @@ fun JournalScreen(
 
     // books taken out of the library keep their places, unshown, until they are back
     val byHash = books.orEmpty().map { it.book }.associateBy { it.contentHash }
-    val here = saved.orEmpty().filter { it.bookHash in byHash }
+    // but words are learnt whether or not their book is still here
+    val here = saved.orEmpty().filter { kind == Kind.WORDS || it.bookHash in byHash }
     val wanted = normalizeForSearch(query).trim()
     val shown = here.filter { entry ->
-        val book = byHash.getValue(entry.bookHash)
+        val book = byHash[entry.bookHash]
         wanted.isEmpty() ||
                 listOf(
                     entry.words, entry.note.orEmpty(), entry.meaning.orEmpty(),
-                    book.title, book.author.orEmpty(),
+                    book?.title.orEmpty(), book?.author.orEmpty(),
                 )
                     .any { normalizeForSearch(it).contains(wanted, ignoreCase = true) }
     }
@@ -177,7 +178,7 @@ fun JournalScreen(
         entry.word?.let { !isPassage(it.word) && stage(it) == picked } == true
     }
     // the book last marked comes first; within one, places stand in reading order
-    val groups = listed.groupBy { it.bookHash }
+    val groups = listed.filter { it.bookHash in byHash }.groupBy { it.bookHash }
         .map { (hash, entries) -> BookEntries(byHash.getValue(hash), entries) }
         .sortedByDescending { group -> group.entries.maxOf { it.createdAt } }
 
@@ -287,7 +288,7 @@ fun JournalScreen(
                                         Kind.WORDS -> looked.orEmpty()
                                                 Kind.NOTES -> passages.orEmpty()
                                                     .filter { entry -> entry.note != null }
-                                            }.count { entry -> entry.bookHash in byHash },
+                                            }.count { entry -> it == Kind.WORDS || entry.bookHash in byHash },
                                             selected = kind == it,
                                             onClick = { kind = it },
                                         )
@@ -325,7 +326,8 @@ fun JournalScreen(
                         )
                     }
                 }
-                overWords -> {
+                // words keep one list, searched or not
+                kind == Kind.WORDS && (search == null || listed.isNotEmpty()) -> {
                     val now = System.currentTimeMillis()
                     val all = here.mapNotNull { it.word }.filterNot { isPassage(it.word) }
                     val brief = here.associate { it.key to it.meaning.orEmpty() }
@@ -338,17 +340,17 @@ fun JournalScreen(
                         contentPadding = PaddingValues(top = top, bottom = bottom + 16.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        item(key = "headline") {
+                        if (overWords) item(key = "headline") {
                             WordsHeadline(waiting.size) {
                                 journal.review(practice = waiting.isEmpty())
                             }
                         }
-                        item(key = "week") {
+                        if (overWords) item(key = "week") {
                             Box(Modifier.padding(top = 24.dp)) {
                                 WordsWeek(reviewed, streak(reviewed, now), now) { openedDay = it }
                             }
                         }
-                        if (next.isNotEmpty()) item(key = "next") {
+                        if (overWords && next.isNotEmpty()) item(key = "next") {
                             Box(Modifier.padding(top = 24.dp)) {
                                 NextWords(
                                     if (next.any { dueOn(it) <= now }) "Up next" else "Coming up",
@@ -359,7 +361,7 @@ fun JournalScreen(
                                 )
                             }
                         }
-                        item(key = "stages") {
+                        if (overWords) item(key = "stages") {
                             Box(Modifier.padding(top = 24.dp, bottom = 4.dp)) {
                                 StagePills(all.groupingBy(::stage).eachCount(), picked) {
                                     picked = it
@@ -368,18 +370,25 @@ fun JournalScreen(
                         }
                         if (listed.isEmpty()) item(key = "none") { NoWordsHere() }
                         // the last looked up first, whichever book it was in
-                        items(listed.sortedByDescending { it.createdAt }, key = { it.key }) { entry ->
-                            val book = byHash.getValue(entry.bookHash)
-                            WordRow(
-                                word = entry.word?.takeIf { !isPassage(it.word) },
-                                text = entry.words,
-                                meaning = entry.meaning.orEmpty().replace('\n', ' '),
-                                from = book.title,
-                                now = now,
-                                onClick = { opened = entry.words },
-                                onDelete = { remove(entry, entry.what) },
-                                modifier = Modifier.animateItem(),
-                            )
+                        val (kept, gone) = listed.sortedByDescending { it.createdAt }
+                            .partition { it.bookHash in byHash }
+                        // keys are marked, as a saved word may be "week" or "none"
+                        items(kept + gone, key = { "word-${it.key}" }) { entry ->
+                            val book = byHash[entry.bookHash]
+                            Column(Modifier.animateItem()) {
+                                if (entry === gone.firstOrNull()) Box(
+                                    Modifier.padding(start = 16.dp, top = 16.dp, bottom = 12.dp)
+                                ) { SectionTitle("Not in your library") }
+                                WordRow(
+                                    word = entry.word?.takeIf { !isPassage(it.word) },
+                                    text = entry.words,
+                                    meaning = entry.meaning.orEmpty().replace('\n', ' '),
+                                    from = book?.title.orEmpty(),
+                                    now = now,
+                                    onClick = { opened = entry.words },
+                                    onDelete = { remove(entry, entry.what) },
+                                )
+                            }
                         }
                     }
                 }
@@ -481,7 +490,7 @@ fun JournalScreen(
     DaySheet(
         day = openedDay,
         log = log,
-        canOpen = { name -> looked?.any { it.words == name && it.bookHash in byHash } == true },
+        canOpen = { name -> looked?.any { it.words == name } == true },
         onWord = {
             openedDay = null
             opened = it
@@ -492,10 +501,10 @@ fun JournalScreen(
     WordSheet(
         word = word,
         language = book?.language.orEmpty(),
-        bookTitle = book?.title.orEmpty(),
+        bookTitle = book?.title ?: "Not in your library",
         log = log,
-        onFind = {
-            if (entry != null && book != null) {
+        onFind = if (entry == null || book == null) null else {
+            {
                 opened = null
                 onOpen(entry.route(book.uri))
             }
@@ -528,6 +537,7 @@ fun JournalScreen(
             }
         },
         onDismiss = journal::closeReview,
+        onMore = { journal.review(practice = false) },
     )
 }
 

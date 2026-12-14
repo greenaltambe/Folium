@@ -126,7 +126,7 @@ class JournalViewModel(
     }
 
     fun restart(word: SavedWord) {
-        viewModelScope.launch { wordDao.upsert(restarted(word)) }
+        viewModelScope.launch { wordDao.upsert(restarted(word, System.currentTimeMillis())) }
     }
 
     fun restore(word: SavedWord) {

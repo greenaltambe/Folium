@@ -40,7 +40,9 @@ fun answered(word: SavedWord, grade: Grade, now: Long): SavedWord {
 }
 
 /** [word] as though never gone over, so due at once. */
-fun restarted(word: SavedWord): SavedWord = word.copy(box = 0, dueAt = 0, reviewedAt = 0)
+// the date is kept, below nought, so that an older backup does not undo this
+fun restarted(word: SavedWord, now: Long): SavedWord =
+    word.copy(box = 0, dueAt = 0, reviewedAt = -now)
 
 /** [word] said at [now] to be known already: as far off as a word can be. */
 fun known(word: SavedWord, now: Long): SavedWord =
@@ -51,12 +53,19 @@ fun wait(word: SavedWord, grade: Grade): Int = DAYS[boxAfter(word, grade)]
 
 /**
  * What to keep when [word] is looked up and [before] is already here: the newest place but the
- * first date, and, as it had to be asked for, forgotten. A second meaning for the same lookup
- * changes only that.
+ * first date. Having had to ask for it, a word that has been reviewed goes down a step and comes
+ * no later than it would have. A second meaning for the same lookup changes only that.
  */
-fun lookedUpAgain(before: SavedWord, word: SavedWord): SavedWord =
-    if (before.lookedAt == word.lookedAt) before.copy(meaning = word.meaning)
-    else answered(word.copy(createdAt = before.createdAt), Grade.FORGOT, word.lookedAt)
+fun lookedUpAgain(before: SavedWord, word: SavedWord): SavedWord {
+    if (before.lookedAt == word.lookedAt) return before.copy(meaning = word.meaning)
+    val moved = word.copy(
+        createdAt = before.createdAt, box = before.box, dueAt = before.dueAt,
+        reviewedAt = before.reviewedAt,
+    )
+    if (stage(before) == Stage.NEW) return moved
+    val box = (before.box - 1).coerceAtLeast(0)
+    return moved.copy(box = box, dueAt = minOf(dueOn(before), dayAfter(word.lookedAt, DAYS[box])))
+}
 
 /** How well a word is known, for showing. */
 enum class Stage(val label: String) {
@@ -64,7 +73,7 @@ enum class Stage(val label: String) {
 }
 
 fun stage(word: SavedWord): Stage = when {
-    word.reviewedAt == 0L -> Stage.NEW
+    word.reviewedAt <= 0L -> Stage.NEW
     word.box >= DAYS.lastIndex -> Stage.MASTERED
     word.box >= 3 -> Stage.STRONG
     else -> Stage.LEARNING

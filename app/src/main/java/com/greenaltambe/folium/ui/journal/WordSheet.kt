@@ -43,7 +43,7 @@ internal fun WordSheet(
     language: String,
     bookTitle: String,
     log: List<ReviewLog>,
-    onFind: () -> Unit,
+    onFind: (() -> Unit)?, // null where its book is gone
     onKnown: (SavedWord) -> Unit,
     onReset: (SavedWord) -> Unit,
     onDelete: (SavedWord) -> Unit,
@@ -103,7 +103,7 @@ internal fun WordSheet(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                InBook(onFind)
+                if (onFind != null) InBook(onFind)
             }
 
             val past = log.filter { it.word == shown.word }.sortedByDescending { it.at }

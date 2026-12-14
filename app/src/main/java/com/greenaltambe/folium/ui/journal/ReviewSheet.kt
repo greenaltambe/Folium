@@ -56,6 +56,7 @@ import com.greenaltambe.folium.data.dictionary.Exercise
 import com.greenaltambe.folium.data.dictionary.Grade
 import com.greenaltambe.folium.data.dictionary.ReviewSession
 import com.greenaltambe.folium.data.dictionary.daysToNext
+import com.greenaltambe.folium.data.dictionary.due
 import com.greenaltambe.folium.data.dictionary.exercise
 import com.greenaltambe.folium.data.dictionary.isSound
 import com.greenaltambe.folium.data.dictionary.shortened
@@ -92,6 +93,7 @@ internal fun ReviewSheet(
     onAnswer: (SavedWord, Grade) -> Unit,
     onFind: (SavedWord) -> (() -> Unit)?, // opens the book at it, where that can be done
     onDismiss: () -> Unit,
+    onMore: () -> Unit, // starts another sitting of what is still due
 ) {
     val byWord = words.associateBy { it.word }
     // one deleted meanwhile is passed over
@@ -191,7 +193,11 @@ internal fun ReviewSheet(
             modifier = Modifier.fillMaxWidth().imePadding().padding(24.dp),
         ) {
             val wide = Modifier.weight(1f)
-            if (word == null) Choice(::close, wide, main = true) { Text("Close") }
+            if (word == null) {
+                val more = !sitting.practice && due(words, System.currentTimeMillis()).isNotEmpty()
+                Choice(::close, wide, main = !more) { Text("Close") }
+                if (more) Choice(onMore, wide, main = true) { Text("Keep going") }
+            }
             else if (asked != Exercise.Recall && outcome != null) {
                 val then = if (outcome.grade == Grade.FORGOT) "again soon"
                 else if (sitting.practice || word.word in sitting.missed) null
@@ -575,8 +581,10 @@ private fun Summary(sitting: ReviewSession, byWord: Map<String, SavedWord>, word
         if (raised.isNotEmpty() && !sitting.practice) Section("Moved up") {
             raised.forEach { Text("${it.word} is now ${stage(it).label.lowercase()}") }
         }
+        val still = due(words, System.currentTimeMillis()).size
         Text(
             if (sitting.practice) "Practice leaves the schedule as it was."
+            else if (still > 0) "$still more due."
             else daysToNext(words, System.currentTimeMillis())
                 ?.let { "Next review ${inDays(it)}." } ?: "No words are waiting.",
             style = MaterialTheme.typography.bodyLarge,
