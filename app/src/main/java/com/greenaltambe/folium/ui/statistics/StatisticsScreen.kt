@@ -1,8 +1,10 @@
 package com.greenaltambe.folium.ui.statistics
 
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.LinearProgressIndicator
 import com.greenaltambe.folium.data.goalStreak
 import com.greenaltambe.folium.data.daysSoFar
 import com.greenaltambe.folium.data.moon.MOON
@@ -791,31 +793,35 @@ private fun Today(sessions: List<ReadingSession>, goal: Int, now: Long, onGoal: 
     Card {
         if (goal > 0) {
             val aim = goal * 60_000L
-            Column(Modifier.semantics(mergeDescendants = true) {}) {
-                Text(
-                    "Today",
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    "${duration(read)} of ${duration(aim)}",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            LinearProgressIndicator(
-                progress = { (read.toFloat() / aim).coerceAtMost(1f) },
-                modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
-            )
+            val met = read >= aim
             val days = if (run == 1) "1 day" else "$run days"
-            Text(
-                listOfNotNull(
-                    if (read >= aim) "Goal met" else "${duration(aim - read)} to go",
-                    if (run > 0) "$days in a row" else null,
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.semantics(mergeDescendants = true) {},
+            ) {
+                Ring((read.toFloat() / aim).coerceAtMost(1f), met)
+                Column {
+                    Text(
+                        "Today",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        "${duration(read)} of ${duration(aim)}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        listOfNotNull(
+                            if (met) "Goal met" else "${duration(aim - read)} to go",
+                            if (run > 0) "$days in a row" else null,
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
         if (choosing) FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -833,6 +839,25 @@ private fun Today(sessions: List<ReadingSession>, goal: Int, now: Long, onGoal: 
         } else BouncyChip(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth()) {
             Text(if (goal > 0) "Change goal" else "Set a daily reading goal")
         }
+    }
+}
+
+// how much of the goal is done, with a tick once all of it is
+@Composable
+private fun Ring(filled: Float, met: Boolean) {
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    val done = MaterialTheme.colorScheme.primary
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(84.dp).clearAndSetSemantics {},
+    ) {
+        Canvas(Modifier.fillMaxSize().padding(5.dp)) {
+            val line = Stroke(10.dp.toPx(), cap = StrokeCap.Round)
+            drawArc(track, 0f, 360f, useCenter = false, style = line)
+            if (filled > 0f) drawArc(done, -90f, 360f * filled, useCenter = false, style = line)
+        }
+        if (met) Icon(Ph.Check, contentDescription = null, Modifier.size(32.dp), tint = done)
+        else Text("${(filled * 100).toInt()}%", style = MaterialTheme.typography.titleMedium)
     }
 }
 
