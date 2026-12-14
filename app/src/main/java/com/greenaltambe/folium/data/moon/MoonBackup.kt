@@ -36,6 +36,15 @@ fun parseDays(text: String): List<MoonDay> = text.lineSequence().mapNotNull { li
     MoonDay(day.toInt(), millis.toLong(), percent.toDoubleOrNull())
 }.toList()
 
+/**
+ * The days of one book from each folder it has been in. A stretch told the same under two of
+ * them was carried over with the file, and counts once.
+ */
+fun mergeDays(told: List<List<MoonDay>>): List<MoonDay> =
+    told.flatten().distinctBy { it.day to it.millis }.groupBy { it.day }.map { (day, all) ->
+        MoonDay(day, all.sumOf { it.millis }, all.mapNotNull { it.percent }.maxOrNull())
+    }
+
 /** How far through each book, by its path as the backup writes it. */
 fun parsePositions(xml: String): Map<String, Double> = POSITION.findAll(xml).associate {
     val (path, percent) = it.destructured
@@ -98,7 +107,7 @@ fun readMoonBackup(file: File, scratch: File): List<MoonBook> = ZipFile(file).us
         .entries.associate { fileKey(it.key) to it.value }
 
     // one book may be listed under several folders it has been in
-    val days = mutableMapOf<String, MutableList<MoonDay>>()
+    val days = mutableMapOf<String, MutableList<List<MoonDay>>>()
     val shown = mutableMapOf<String, String>()
     val marked = mutableMapOf<String, MutableList<MoonHighlight>>()
     SQLiteDatabase.openDatabase(scratch.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
@@ -106,7 +115,8 @@ fun readMoonBackup(file: File, scratch: File): List<MoonBook> = ZipFile(file).us
             while (rows.moveToNext()) {
                 val path = rows.getString(0) ?: continue
                 shown[fileKey(path)] = path.substringAfterLast('/')
-                days.getOrPut(fileKey(path)) { mutableListOf() } += parseDays(rows.getString(1).orEmpty())
+                days.getOrPut(fileKey(path)) { mutableListOf() }
+                    .add(parseDays(rows.getString(1).orEmpty()))
             }
         }
         db.rawQuery(
@@ -125,9 +135,8 @@ fun readMoonBackup(file: File, scratch: File): List<MoonBook> = ZipFile(file).us
         }
     }
     (days.keys + percents.keys + marked.keys).map { key ->
-        val merged = days[key].orEmpty().groupBy { it.day }.map { (day, all) ->
-            MoonDay(day, all.sumOf { it.millis }, all.mapNotNull { it.percent }.maxOrNull())
-        }
-        MoonBook(shown[key] ?: key, merged, percents[key], marked[key].orEmpty())
+        MoonBook(
+            shown[key] ?: key, mergeDays(days[key].orEmpty()), percents[key], marked[key].orEmpty(),
+        )
     }
 }

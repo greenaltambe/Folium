@@ -1,5 +1,6 @@
 package com.greenaltambe.folium
 
+import com.greenaltambe.folium.data.daysSoFar
 import com.greenaltambe.folium.data.Span
 import com.greenaltambe.folium.data.backTo
 import com.greenaltambe.folium.data.booksIn
@@ -74,5 +75,13 @@ class StatisticsTest {
     fun aTimeIsFoundInTheMonthThatHoldsIt() {
         assertEquals(1, backTo(Span.MONTH, at(5), at(25) + 20L * 24 * 3_600_000))
         assertEquals(0, backTo(Span.YEAR, at(5), at(25)))
+    }
+
+    @Test
+    fun daysOfARunningPeriodStopAtToday() {
+        val now = System.currentTimeMillis()
+        val week = periodOf(Span.WEEK, 0, now)
+        assertEquals(1, daysSoFar(week, week.start))
+        assertEquals(7, daysSoFar(periodOf(Span.WEEK, 1, now), now))
     }
 }

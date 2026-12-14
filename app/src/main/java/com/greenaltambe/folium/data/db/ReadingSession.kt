@@ -34,6 +34,10 @@ interface ReadingSessionDao {
     @Query("DELETE FROM reading_sessions WHERE bookHash = :bookHash")
     suspend fun delete(bookHash: String)
 
+    // for a day brought over from elsewhere, where the later telling is the fuller one
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun set(session: ReadingSession)
+
     // one already here stays as it is
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun add(session: ReadingSession)

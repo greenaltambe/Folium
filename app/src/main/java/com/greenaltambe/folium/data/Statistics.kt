@@ -45,6 +45,10 @@ fun partsOf(span: Span, period: Period): List<Period> {
     }
 }
 
+/** The days of [period] that have begun by [now]. */
+fun daysSoFar(period: Period, now: Long): Int =
+    partsOf(Span.MONTH, period).count { it.start <= now }
+
 fun timeIn(sessions: List<ReadingSession>, period: Period): Long =
     sessions.sumOf { if (it.startedAt in period) it.millis else 0L }
 

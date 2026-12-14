@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.statistics
 
+import com.greenaltambe.folium.data.daysSoFar
 import com.greenaltambe.folium.data.moon.MOON
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -236,6 +237,7 @@ fun StatisticsScreen(
                 title = periodName(span, back, period),
                 earlier = if (period.start > first) ({ back++ }) else null,
                 later = if (back > 0) ({ back-- }) else null,
+                home = if (back > 0) ({ back = 0 }) else null,
             )
             Total(sessions, span, back, now)
             Chart(span, parts, times, picked.coerceIn(parts.indices)) { picked = it }
@@ -245,7 +247,8 @@ fun StatisticsScreen(
             else minOf(now, period.end - 1)
             Month(sessions, shown, now) { day = it }
             YearPlot(sessions, shown, now) { day = it }
-            Books(booksIn(sessions, period), byHash, onOpen)
+            Books(booksIn(sessions, period), period, byHash, onOpen)
+            AllTime(sessions, done)
         }
     }
 
@@ -281,7 +284,9 @@ private fun Card(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Stepper(title: String, earlier: (() -> Unit)?, later: (() -> Unit)?) {
+private fun Stepper(
+    title: String, earlier: (() -> Unit)?, later: (() -> Unit)?, home: (() -> Unit)?,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         // held in place when there is nowhere to go, so the name does not shift
         Box(Modifier.size(48.dp)) {
@@ -291,7 +296,15 @@ private fun Stepper(title: String, earlier: (() -> Unit)?, later: (() -> Unit)?)
             title,
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f).semantics { heading() },
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .then(
+                    if (home == null) Modifier
+                    else Modifier.clickable(onClickLabel = "Go to today", onClick = home)
+                )
+                .padding(vertical = 12.dp)
+                .semantics { heading() },
         )
         Box(Modifier.size(48.dp)) {
             if (later != null) BouncyToolbarButton(Ph.ArrowRight, "Later", later, compact = true)
@@ -445,10 +458,8 @@ private fun Tiles(
     val done = remember(sessions, marked, period) {
         finished(sessions, marked).values.count { it in period }
     }
-    val long = if (span == Span.YEAR) Calendar.getInstance().run {
-        timeInMillis = period.start
-        getActualMaximum(Calendar.DAY_OF_YEAR)
-    } else parts.size
+    val long = remember(period, now) { daysSoFar(period, now) }
+    val of = if (now in period) "Of $long so far" else "Of $long"
     val streak = remember(sessions, now) { currentStreak(sessions, now) }
     val longest = remember(sessions) { longestStreak(sessions) }
     fun days(many: Int) = if (many == 1) "1 day" else "$many days"
@@ -456,7 +467,7 @@ private fun Tiles(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tile(Ph.Sun, "Current streak", days(streak), "Longest ${days(longest)}")
-            Tile(Ph.Clock, "Days read", days(days.size), "Of $long")
+            Tile(Ph.Clock, "Days read", days(days.size), of)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tile(
@@ -467,12 +478,21 @@ private fun Tiles(
             Tile(Ph.Check, "Finished", if (done == 1) "1 book" else "$done books")
         }
         val speed = remember(sessions, period) { wordsPerMinute(sessions, period) }
+        // time brought over from elsewhere comes without the words read in it
+        val untold = remember(sessions, period) {
+            val read = sessions.filter { it.startedAt in period }
+            read.isNotEmpty() && read.all { it.pacedMillis == null }
+        }
         Row {
             Tile(
                 Ph.BookOpen, "Reading speed",
-                speed?.let { "$it words a minute" } ?: "Not enough yet",
-                if (speed != null) "Estimated from your page turns"
-                else "Needs a few minutes of reading",
+                speed?.let { "$it words a minute" }
+                    ?: if (untold) "Not measured" else "Not enough yet",
+                when {
+                    speed != null -> "Estimated from your page turns"
+                    untold -> "Not measured for this time"
+                    else -> "Needs a few minutes of reading"
+                },
             )
         }
     }
@@ -512,6 +532,22 @@ private fun RowScope.Tile(
     }
 }
 
+@Composable
+private fun OnItsOwn() {
+    Text(
+        "Only this card has moved; the figures above have not. Tap the title for today.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+// a day is shaded against the fullest of its year, so it looks the same wherever it is shown
+private fun fullest(times: Map<Long, Long>, at: Long): Long {
+    val year = periodOf(Span.YEAR, 0, at)
+    return times.entries.maxOfOrNull { if (it.key in year) it.value else 1L }
+        ?.coerceAtLeast(1L) ?: 1L
+}
+
 // the month of the period in view, each day the darker for the longer it was read on
 @Composable
 private fun Month(sessions: List<ReadingSession>, of: Long, now: Long, onDay: (Long) -> Unit) {
@@ -522,7 +558,7 @@ private fun Month(sessions: List<ReadingSession>, of: Long, now: Long, onDay: (L
     val first = sessions.firstOrNull()?.startedAt ?: now
     val days = remember(month) { partsOf(Span.MONTH, month) }
     val times = remember(sessions) { timeByDay(sessions) }
-    val most = days.maxOf { times[it.start] ?: 0L }.coerceAtLeast(1L)
+    val most = remember(times, month) { fullest(times, month.start) }
     val before = Calendar.getInstance().run {
         timeInMillis = month.start
         (get(Calendar.DAY_OF_WEEK) - firstDayOfWeek + 7) % 7
@@ -535,7 +571,9 @@ private fun Month(sessions: List<ReadingSession>, of: Long, now: Long, onDay: (L
             earlier = if (month.start > first) ({ at = periodOf(Span.MONTH, 1, month.start).start })
             else null,
             later = if (month.end <= now) ({ at = month.end }) else null,
+            home = if (now in month) null else ({ at = periodOf(Span.MONTH, 0, now).start }),
         )
+        if (at != start) OnItsOwn()
         Row(Modifier.clearAndSetSemantics {}) {
             repeat(7) {
                 Text(
@@ -623,7 +661,7 @@ private fun YearPlot(sessions: List<ReadingSession>, of: Long, now: Long, onDay:
         }
         (List<Period?>(before) { null } + days).chunked(7)
     }
-    val most = days.maxOf { times[it.start] ?: 0L }.coerceAtLeast(1L)
+    val most = remember(times, year) { fullest(times, year.start) }
     val read = days.count { (times[it.start] ?: 0L) > 0 }
     val name = written("yyyy", year.start)
     val said = "$name at a glance: read on $read days, " + duration(timeIn(sessions, year))
@@ -641,7 +679,9 @@ private fun YearPlot(sessions: List<ReadingSession>, of: Long, now: Long, onDay:
             earlier = if (year.start > first) ({ at = periodOf(Span.YEAR, 1, year.start).start })
             else null,
             later = if (year.end <= now) ({ at = year.end }) else null,
+            home = if (now in year) null else ({ at = periodOf(Span.YEAR, 0, now).start }),
         )
+        if (at != start) OnItsOwn()
         Text(
             "Read on $read days",
             style = MaterialTheme.typography.bodySmall,
@@ -711,9 +751,12 @@ private fun YearPlot(sessions: List<ReadingSession>, of: Long, now: Long, onDay:
 }
 
 @Composable
-private fun Books(read: List<BookTime>, byHash: Map<String, ShelvedBook>, onOpen: (String) -> Unit) {
+private fun Books(
+    read: List<BookTime>, period: Period, byHash: Map<String, ShelvedBook>,
+    onOpen: (String) -> Unit,
+) {
     if (read.isEmpty()) return
-    var all by rememberSaveable { mutableStateOf(false) }
+    var all by rememberSaveable(period.start, period.end) { mutableStateOf(false) }
     Card {
         Text(
             "Books",
@@ -721,8 +764,38 @@ private fun Books(read: List<BookTime>, byHash: Map<String, ShelvedBook>, onOpen
             modifier = Modifier.semantics { heading() },
         )
         (if (all) read else read.take(5)).forEach { BookLine(it, byHash[it.bookHash], onOpen) }
-        if (!all && read.size > 5) BouncyChip(onClick = { all = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("Show all ${read.size}")
+        if (read.size > 5) BouncyChip(onClick = { all = !all }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (all) "Show fewer" else "Show all ${read.size}")
+        }
+    }
+}
+
+// everything there is, whatever period is in view above
+@Composable
+private fun AllTime(sessions: List<ReadingSession>, marked: Set<String>) {
+    val total = remember(sessions) { sessions.sumOf { it.millis } }
+    val days = remember(sessions) { timeByDay(sessions).size }
+    val done = remember(sessions, marked) { finished(sessions, marked).size }
+    val since = sessions.firstOrNull()?.startedAt ?: return
+    Card {
+        Column(Modifier.semantics(mergeDescendants = true) {}) {
+            Text(
+                "All time",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                duration(total),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                "${if (days == 1) "1 day" else "$days days"} read · " +
+                        "${if (done == 1) "1 book" else "$done books"} finished · " +
+                        "since ${written("d MMMM yyyy", since)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

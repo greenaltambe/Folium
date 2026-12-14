@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.data
 
+import com.greenaltambe.folium.data.moon.MoonBook
+import com.greenaltambe.folium.data.moon.mergeDays
+import com.greenaltambe.folium.data.moon.stretches
 import com.greenaltambe.folium.data.moon.MoonDay
 import com.greenaltambe.folium.data.moon.colorSlot
 import com.greenaltambe.folium.data.moon.findPassage
@@ -38,5 +41,26 @@ class MoonBackupTest {
         assertEquals(0, colorSlot(0xFFFFC107.toInt()))
         assertEquals(1, colorSlot(0x8000FF00.toInt()))
         assertEquals(2, colorSlot(0xFF0066FF.toInt()))
+    }
+
+    @Test
+    fun aDayToldUnderTwoFoldersCountsOnce() {
+        assertEquals(
+            listOf(MoonDay(1, 90_000, 5.0)),
+            mergeDays(listOf(listOf(MoonDay(1, 60_000, 5.0)), listOf(MoonDay(1, 60_000, null), MoonDay(1, 30_000, null)))),
+        )
+    }
+
+    @Test
+    fun oneTitleInTwoFormatsKeepsBothTimes() {
+        val books = listOf("A.epub", "A.mobi").map {
+            MoonBook(it, listOf(MoonDay(20000, 60_000, null)), null) to null
+        }
+        assertEquals(listOf("moon:A" to 120_000L), stretches(books).map { it.bookHash to it.millis })
+    }
+
+    @Test
+    fun aPassageSpacedDifferentlyIsStillFound() {
+        assertEquals(0 to (2 until 12), findPassage(listOf("a the — end."), "the—end.", 0, 0))
     }
 }
