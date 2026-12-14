@@ -43,12 +43,14 @@ internal fun WordSheet(
     language: String,
     bookTitle: String,
     log: List<ReviewLog>,
+    tricky: Boolean,
     onFind: (() -> Unit)?, // null where its book is gone
     onKnown: (SavedWord) -> Unit,
     onReset: (SavedWord) -> Unit,
     onDelete: (SavedWord) -> Unit,
     onDismiss: () -> Unit,
     onLookUp: () -> Unit,
+    onAside: (SavedWord, Boolean) -> Unit,
 ) {
     // kept while the sheet slides away
     var last by remember { mutableStateOf(word) }
@@ -87,12 +89,18 @@ internal fun WordSheet(
                 }
                 if (learnt) Text(
                     when (val days = daysToNext(listOf(shown), System.currentTimeMillis())) {
-                        null -> "Due now"
+                        null -> if (shown.asideAt > 0) "Set aside from review" else "Due now"
                         1 -> "Next review tomorrow"
                         else -> "Next review in $days days"
                     },
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
+                )
+                if (tricky) Text(
+                    "You keep forgetting this one. Another meaning may stick better, or set it " +
+                            "aside for now.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (shown.meaning.isNotEmpty()) Meaning(shown.meaning)
             }
@@ -134,6 +142,13 @@ internal fun WordSheet(
                     ActionRow(
                         "Mark as known", Ph.Check, detail = "Comes back in 90 days",
                         onClick = { onKnown(shown) },
+                    )
+                    val aside = shown.asideAt > 0
+                    ActionRow(
+                        if (aside) "Bring back" else "Set aside",
+                        if (aside) Ph.Plus else Ph.Prohibit,
+                        detail = if (aside) "Review it again" else "Keep it, but stop reviewing it",
+                        onClick = { onAside(shown, !aside) },
                     )
                     ActionRow(
                         "Start over", Ph.ArrowCounterClockwise, detail = "Learn it again as new",

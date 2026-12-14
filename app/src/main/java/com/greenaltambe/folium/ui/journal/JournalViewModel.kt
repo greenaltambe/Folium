@@ -24,6 +24,7 @@ import com.greenaltambe.folium.data.dictionary.ReviewSession
 import com.greenaltambe.folium.data.dictionary.answered
 import com.greenaltambe.folium.data.dictionary.known
 import com.greenaltambe.folium.data.dictionary.restarted
+import com.greenaltambe.folium.data.dictionary.setAside
 import com.greenaltambe.folium.data.dictionary.reviewSession
 import com.greenaltambe.folium.data.parser.EpubParser
 import com.greenaltambe.folium.data.preferences.HighlightColors
@@ -149,6 +150,12 @@ class JournalViewModel(
 
     fun setMeaning(word: SavedWord, meaning: String) {
         viewModelScope.launch { wordDao.upsert(word.copy(meaning = meaning)) }
+    }
+
+    fun putAside(word: SavedWord, aside: Boolean) {
+        viewModelScope.launch {
+            wordDao.upsert(setAside(word, aside, System.currentTimeMillis()))
+        }
     }
 
     fun restore(word: SavedWord) {

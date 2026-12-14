@@ -174,6 +174,16 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
 }
 
 // 13 -> 14: adds the record of answers given in review
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            """
+            ALTER TABLE `words` ADD COLUMN `asideAt` INTEGER NOT NULL DEFAULT 0
+            """.trimIndent()
+        )
+    }
+}
+
 val MIGRATION_13_14 = object : Migration(13, 14) {
     override suspend fun migrate(connection: SQLiteConnection) {
         connection.execSQL(

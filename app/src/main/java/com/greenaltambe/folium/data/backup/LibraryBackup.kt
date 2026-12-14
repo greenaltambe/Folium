@@ -125,7 +125,9 @@ fun merged(mine: SavedWord?, theirs: SavedWord): SavedWord {
     // review goes by whichever was answered later, on either phone
     // (a word started over carries its date below nought)
     val reviewed = if (abs(theirs.reviewedAt) > abs(mine.reviewedAt)) theirs else mine
+    val aside = if (abs(theirs.asideAt) > abs(mine.asideAt)) theirs else mine
     return newer.copy(
+        asideAt = aside.asideAt,
         box = reviewed.box,
         dueAt = reviewed.dueAt,
         reviewedAt = reviewed.reviewedAt,

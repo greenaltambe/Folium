@@ -26,7 +26,11 @@ import com.greenaltambe.folium.ui.navigation.Navigator
  * @param navController: [NavHostController]
  */
 @Composable
-fun FoliumApp(navController: NavHostController = rememberNavController()) {
+fun FoliumApp(
+    navController: NavHostController = rememberNavController(),
+    wordsAsked: Boolean = false, // by the review reminder
+    onWordsShown: () -> Unit = {},
+) {
     val opening = remember { BookOpeningState() }
     CompositionLocalProvider(LocalBookOpening provides opening) {
         // however the reader is left, its book goes back on the shelf
@@ -39,7 +43,7 @@ fun FoliumApp(navController: NavHostController = rememberNavController()) {
             wasReading = reading
         }
         Box(Modifier.fillMaxSize()) {
-            Navigator(navController)
+            Navigator(navController, wordsAsked, onWordsShown)
             BookOpening(opening) { navController.navigate(FoliumAppScreen.Reader(bookId = it)) }
         }
     }

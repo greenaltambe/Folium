@@ -205,5 +205,6 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
                 onSelected = { scope.launch { preferences.setRecordReading(it == 0) } },
             )
         }
+        ReminderSetting()
     }
 }

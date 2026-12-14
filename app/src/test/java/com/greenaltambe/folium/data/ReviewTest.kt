@@ -15,6 +15,9 @@ import com.greenaltambe.folium.data.dictionary.known
 import com.greenaltambe.folium.data.dictionary.restarted
 import com.greenaltambe.folium.data.dictionary.stage
 import com.greenaltambe.folium.data.backup.merged
+import com.greenaltambe.folium.data.dictionary.setAside
+import com.greenaltambe.folium.data.db.ReviewLog
+import com.greenaltambe.folium.data.dictionary.trickyWords
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -147,5 +150,27 @@ class ReviewTest {
         val older = known.copy(reviewedAt = made - 1)
         assertEquals(Stage.NEW, stage(merged(again, older)))
         assertEquals(Stage.NEW, stage(merged(older, again)))
+    }
+
+    @Test
+    fun aWordSetAsideIsNotAskedUntilBroughtBack() {
+        val aside = setAside(word("sere"), true, made)
+        assertEquals(emptyList<SavedWord>(), due(listOf(aside), dayAfter(made, 9)))
+        assertTrue(reviewSession(listOf(aside), made, practice = true).queue.isEmpty())
+        val back = setAside(aside, false, made + 1)
+        assertEquals(listOf(back), due(listOf(back), dayAfter(made, 9)))
+        // the later choice stands, whichever way a backup is brought in
+        assertEquals(back.asideAt, merged(aside, back).asideAt)
+        assertEquals(back.asideAt, merged(back, aside).asideAt)
+    }
+
+    @Test
+    fun aWordOftenForgottenOfLateIsTricky() {
+        fun log(vararg grades: Grade) = grades.mapIndexed { at, it -> ReviewLog("sere", at.toLong(), it.ordinal) }
+        val (no, yes) = Grade.FORGOT to Grade.KNEW
+        assertTrue(trickyWords(log(no, yes, no, yes, no)) == setOf("sere"))
+        assertTrue(trickyWords(log(no, yes, no)).isEmpty())
+        // and no longer once it has been coming back
+        assertTrue(trickyWords(log(no, no, no, yes, yes, yes, yes)).isEmpty())
     }
 }

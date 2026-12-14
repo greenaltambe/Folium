@@ -7,6 +7,9 @@
     <!-- to warn before a large download over mobile data -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- for the daily review reminder, if it is switched on -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- lets the app find the phone's voice, to say a looked-up word -->
     <queries>
         <intent>

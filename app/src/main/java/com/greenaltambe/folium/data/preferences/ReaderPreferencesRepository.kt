@@ -40,6 +40,8 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val APP_MONOCHROME = booleanPreferencesKey("app_monochrome")
         val SAVE_WORDS = booleanPreferencesKey("save_words")
         val RECORD_READING = booleanPreferencesKey("record_reading")
+        val REMIND = booleanPreferencesKey("review_reminder")
+        val REMIND_HOUR = intPreferencesKey("review_reminder_hour")
         val SHELF_STYLE = stringPreferencesKey("shelf_style")
         val STATUS_PILLS = booleanPreferencesKey("status_pills")
         val COUNT_PLATES = booleanPreferencesKey("count_plates")
@@ -145,6 +147,20 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         .map { it[RECORD_READING] ?: true }
 
     suspend fun setRecordReading(record: Boolean) = updatePreferences(RECORD_READING, record)
+
+    val remindFlow: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[REMIND] ?: false }
+
+    suspend fun setRemind(remind: Boolean) = updatePreferences(REMIND, remind)
+
+    val remindHourFlow: Flow<Int> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { (it[REMIND_HOUR] ?: 19).coerceIn(0, 23) }
+
+    suspend fun setRemindHour(hour: Int) {
+        dataStore.edit { it[REMIND_HOUR] = hour }
+    }
 
     val shelfStyleFlow: Flow<ShelfStyle> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }

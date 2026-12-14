@@ -64,7 +64,11 @@ import com.greenaltambe.folium.ui.reader.ReaderScreen
 * @param navController: [NavHostController]
 */
 @Composable
-fun Navigator(navController: NavHostController) {
+fun Navigator(
+    navController: NavHostController,
+    wordsAsked: Boolean = false,
+    onWordsShown: () -> Unit = {},
+) {
     val opening = LocalBookOpening.current
     val glide = tween<IntOffset>(ARRIVE, easing = Glide)
     val glideFade = tween<Float>(ARRIVE, easing = Glide)
@@ -76,6 +80,14 @@ fun Navigator(navController: NavHostController) {
             popUpTo(FoliumAppScreen.Library) { saveState = true }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+
+    // a reminder leads to the journal, over whatever was open
+    LaunchedEffect(wordsAsked) {
+        if (wordsAsked) navController.navigate(FoliumAppScreen.Journal) {
+            popUpTo(FoliumAppScreen.Library)
+            launchSingleTop = true
         }
     }
 
@@ -198,6 +210,8 @@ fun Navigator(navController: NavHostController) {
                     navController.navigate(route)
                 },
                 navigationBar = gap,
+                showWords = wordsAsked,
+                onWordsShown = onWordsShown,
             )
         }
 

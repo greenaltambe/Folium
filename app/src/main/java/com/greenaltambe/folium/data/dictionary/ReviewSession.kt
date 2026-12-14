@@ -40,7 +40,7 @@ data class ReviewSession(
 
 /** A sitting of what is due at [now], or for [practice] of whatever would come up soonest. */
 fun reviewSession(words: List<SavedWord>, now: Long, practice: Boolean = false): ReviewSession {
-    val chosen = if (practice) words.filterNot { isPassage(it.word) }.sortedBy(::dueOn)
+    val chosen = if (practice) words.filter(::isLearnt).sortedBy(::dueOn)
     else due(words, now)
     val sitting = chosen.take(MOST)
     return ReviewSession(

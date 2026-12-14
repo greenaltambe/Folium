@@ -75,13 +75,14 @@ import com.greenaltambe.folium.data.db.Book
 import com.greenaltambe.folium.data.db.Bookmark
 import com.greenaltambe.folium.data.db.Highlight
 import com.greenaltambe.folium.data.db.SavedWord
-import com.greenaltambe.folium.data.dictionary.Stage
+import com.greenaltambe.folium.data.dictionary.ankiCsv
 import com.greenaltambe.folium.data.dictionary.due
 import com.greenaltambe.folium.data.dictionary.dueOn
+import com.greenaltambe.folium.data.dictionary.isLearnt
 import com.greenaltambe.folium.data.dictionary.isPassage
 import com.greenaltambe.folium.data.dictionary.isSound
-import com.greenaltambe.folium.data.dictionary.stage
 import com.greenaltambe.folium.data.dictionary.streak
+import com.greenaltambe.folium.data.dictionary.trickyWords
 import com.greenaltambe.folium.data.parser.normalizeForSearch
 import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.ui.library.ShelvedBook
@@ -133,6 +134,8 @@ fun JournalScreen(
     onOpen: (FoliumAppScreen.Reader) -> Unit,
     navigationBar: @Composable () -> Unit,
     journal: JournalViewModel = viewModel(factory = JournalViewModel.Factory),
+    showWords: Boolean = false, // asked for from outside
+    onWordsShown: () -> Unit = {},
 ) {
     val bookmarks by journal.bookmarks.collectAsStateWithLifecycle()
     val highlights by journal.highlights.collectAsStateWithLifecycle()
@@ -140,13 +143,22 @@ fun JournalScreen(
     val words by journal.words.collectAsStateWithLifecycle()
     val log by journal.log.collectAsStateWithLifecycle()
     val reviewed = log.map { it.at }
+    val tricky = trickyWords(log)
     var opened by rememberSaveable { mutableStateOf<String?>(null) } // the word looked into
     var lookingUp by rememberSaveable { mutableStateOf(false) } // that word, again
     var openedDay by rememberSaveable { mutableStateOf<Long?>(null) } // of the week
-    var picked by rememberSaveable { mutableStateOf<Stage?>(null) } // of the words
+    var picked by rememberSaveable { mutableStateOf<Narrow?>(null) } // of the words
     var kind by rememberSaveable { mutableStateOf(Kind.BOOKMARKS) }
     var search by rememberSaveable { mutableStateOf<String?>(null) } // null while not searching
     val query = search.orEmpty()
+    LaunchedEffect(showWords) {
+        if (showWords) {
+            kind = Kind.WORDS
+            search = null
+            picked = null
+            onWordsShown()
+        }
+    }
     val told = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -177,7 +189,7 @@ fun JournalScreen(
     // the header over the words, and the stage picked there, are put away while searching
     val overWords = kind == Kind.WORDS && search == null
     val listed = if (!overWords || picked == null) shown else shown.filter { entry ->
-        entry.word?.let { !isPassage(it.word) && stage(it) == picked } == true
+        entry.word?.let { !isPassage(it.word) && picked?.takes(it, tricky) == true } == true
     }
     // the book last marked comes first; within one, places stand in reading order
     val groups = listed.filter { it.bookHash in byHash }.groupBy { it.bookHash }
@@ -339,7 +351,8 @@ fun JournalScreen(
                     val all = here.mapNotNull { it.word }.filterNot { isPassage(it.word) }
                     val brief = here.associate { it.key to it.meaning.orEmpty() }
                     // what waits, or if nothing does, what will soonest
-                    val next = all.filter { dueOn(it) <= now }.ifEmpty { all }
+                    val learning = all.filter(::isLearnt)
+                    val next = learning.filter { dueOn(it) <= now }.ifEmpty { learning }
                         .sortedBy(::dueOn).take(8)
                     LazyColumn(
                         state = list,
@@ -348,7 +361,7 @@ fun JournalScreen(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         if (overWords) item(key = "headline") {
-                            WordsHeadline(waiting.size, all.isNotEmpty()) {
+                            WordsHeadline(waiting.size, learning.isNotEmpty()) {
                                 journal.review(practice = waiting.isEmpty())
                             }
                         }
@@ -370,7 +383,7 @@ fun JournalScreen(
                         }
                         if (overWords) item(key = "stages") {
                             Box(Modifier.padding(top = 24.dp, bottom = 4.dp)) {
-                                StagePills(all.groupingBy(::stage).eachCount(), picked) {
+                                StagePills(all, tricky, picked) {
                                     picked = it
                                 }
                             }
@@ -399,9 +412,15 @@ fun JournalScreen(
                                     meaning = entry.meaning.orEmpty().replace('\n', ' '),
                                     from = book?.title.orEmpty(),
                                     now = now,
+                                    tricky = entry.words in tricky,
                                     onClick = { opened = entry.words },
                                     onDelete = { remove(entry, entry.what) },
                                 )
+                            }
+                        }
+                        if (overWords) item(key = "export") {
+                            ExportWords {
+                                ankiCsv(words.orEmpty()) { byHash[it.bookHash]?.title.orEmpty() }
                             }
                         }
                     }
@@ -532,6 +551,8 @@ fun JournalScreen(
         },
         onDismiss = { if (!lookingUp) opened = null },
         onLookUp = { lookingUp = true },
+        onAside = journal::putAside,
+        tricky = word?.word in tricky,
     )
 
     if (word != null) ReaderDictionaryPopup(

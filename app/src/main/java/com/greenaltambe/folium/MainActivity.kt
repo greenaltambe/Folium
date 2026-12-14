@@ -1,18 +1,34 @@
 package com.greenaltambe.folium
 
+import android.content.Intent
 import android.view.KeyEvent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.greenaltambe.folium.ui.FoliumApp
 import com.greenaltambe.folium.ui.theme.FoliumTheme
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val OPEN_WORDS = "open_words"
+    }
+
     // set by the reader while a book is open: true if it used the volume key
     var onVolumeKey: ((up: Boolean, pressed: Boolean) -> Boolean)? = null
+
+    // set when a reminder was tapped, until the words have been shown
+    private var wordsAsked by mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(OPEN_WORDS, false)) wordsAsked = true
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val up = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP
@@ -36,9 +52,13 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = true
         }
         enableEdgeToEdge()
+        // not again when the screen is only being remade
+        if (savedInstanceState == null && intent.getBooleanExtra(OPEN_WORDS, false)) {
+            wordsAsked = true
+        }
         setContent {
             FoliumTheme {
-                FoliumApp()
+                FoliumApp(wordsAsked = wordsAsked, onWordsShown = { wordsAsked = false })
             }
         }
     }

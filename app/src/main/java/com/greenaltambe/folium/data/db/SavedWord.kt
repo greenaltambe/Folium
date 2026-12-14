@@ -33,6 +33,9 @@ data class SavedWord(
     val dueAt: Long = 0,
     @ColumnInfo(defaultValue = "0")
     val reviewedAt: Long = 0,
+    // when it was set aside from review; below nought, when it was brought back
+    @ColumnInfo(defaultValue = "0")
+    val asideAt: Long = 0,
 )
 
 @Dao

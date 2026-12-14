@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data.dictionary
 
+import com.greenaltambe.folium.data.db.ReviewLog
 import com.greenaltambe.folium.data.db.SavedWord
 import java.util.Calendar
 
@@ -23,9 +24,12 @@ internal fun dayAfter(time: Long, days: Int): Long = Calendar.getInstance().run 
 fun dueOn(word: SavedWord): Long =
     if (word.dueAt > 0) word.dueAt else dayAfter(word.createdAt, DAYS.first())
 
-/** The words to go over now, the longest waiting first. Translated passages are left out. */
+/** Whether [word] is one to go over: not a translated passage, nor set aside. */
+fun isLearnt(word: SavedWord): Boolean = !isPassage(word.word) && word.asideAt <= 0
+
+/** The words to go over now, the longest waiting first. Translated passages and words set aside are left out. */
 fun due(words: List<SavedWord>, now: Long): List<SavedWord> =
-    words.filter { !isPassage(it.word) && dueOn(it) <= now }.sortedBy(::dueOn)
+    words.filter { isLearnt(it) && dueOn(it) <= now }.sortedBy(::dueOn)
 
 private fun boxAfter(word: SavedWord, grade: Grade) = when (grade) {
     Grade.FORGOT -> 0
@@ -48,6 +52,10 @@ fun restarted(word: SavedWord, now: Long): SavedWord =
 fun known(word: SavedWord, now: Long): SavedWord =
     word.copy(box = DAYS.lastIndex, dueAt = dayAfter(now, DAYS.last()), reviewedAt = now)
 
+/** [word] taken out of review at [now], or with [aside] false, put back. */
+fun setAside(word: SavedWord, aside: Boolean, now: Long): SavedWord =
+    word.copy(asideAt = if (aside) now else -now)
+
 /** How long a word answered so now would wait, in days. */
 fun wait(word: SavedWord, grade: Grade): Int = DAYS[boxAfter(word, grade)]
 
@@ -60,7 +68,7 @@ fun lookedUpAgain(before: SavedWord, word: SavedWord): SavedWord {
     if (before.lookedAt == word.lookedAt) return before.copy(meaning = word.meaning)
     val moved = word.copy(
         createdAt = before.createdAt, box = before.box, dueAt = before.dueAt,
-        reviewedAt = before.reviewedAt,
+        reviewedAt = before.reviewedAt, asideAt = before.asideAt,
     )
     if (stage(before) == Stage.NEW) return moved
     val box = (before.box - 1).coerceAtLeast(0)
@@ -95,9 +103,20 @@ fun streak(times: List<Long>, now: Long): Int {
     return many
 }
 
+private const val LATELY = 6 // answers looked at
+private const val OFTEN = 3 // of them forgotten
+
+/** The words forgotten again and again: [OFTEN] of their last [LATELY] answers in [log]. */
+fun trickyWords(log: List<ReviewLog>): Set<String> = log.groupBy { it.word }
+    .filterValues { answers ->
+        answers.sortedBy { it.at }.takeLast(LATELY)
+            .count { it.grade == Grade.FORGOT.ordinal } >= OFTEN
+    }
+    .keys
+
 /** Days until the next word comes up after [now]; null when none is waiting. */
 fun daysToNext(words: List<SavedWord>, now: Long): Int? {
-    val next = words.filterNot { isPassage(it.word) }.map(::dueOn).filter { it > now }
+    val next = words.filter(::isLearnt).map(::dueOn).filter { it > now }
         .minOrNull() ?: return null
     // rounded, as a day is now and then an hour out
     val day = 86_400_000L

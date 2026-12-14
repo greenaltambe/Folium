@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -63,7 +64,7 @@ private fun steps(word: SavedWord) =
     if (stage(word) == Stage.NEW) 0 else word.box.coerceIn(1, STEPS)
 
 private fun comes(word: SavedWord, now: Long) = when (val days = daysToNext(listOf(word), now)) {
-    null -> "Due now"
+    null -> if (word.asideAt > 0) "Set aside" else "Due now"
     1 -> "Next: tomorrow"
     else -> "Next: in $days days"
 }
@@ -255,28 +256,47 @@ private fun Ring(word: SavedWord) {
     }
 }
 
-/** Narrows the list to a stage; the pills slide sideways. */
+/** What the list can be narrowed to: a stage, or the words that want a look. */
+internal enum class Narrow(val label: String, val icon: ImageVector, val stage: Stage? = null) {
+    NEW("New", Ph.Plus, Stage.NEW),
+    LEARNING("Learning", Ph.BookOpen, Stage.LEARNING),
+    STRONG("Strong", Ph.ChartDonut, Stage.STRONG),
+    MASTERED("Mastered", Ph.Check, Stage.MASTERED),
+    TRICKY("Tricky", Ph.SealWarning),
+    ASIDE("Set aside", Ph.Prohibit);
+
+    // one set aside is only that
+    fun takes(word: SavedWord, tricky: Set<String>): Boolean = when (this) {
+        ASIDE -> word.asideAt > 0
+        TRICKY -> word.asideAt <= 0 && word.word in tricky
+        else -> word.asideAt <= 0 && stage(word) == stage
+    }
+}
+
+/** Narrows the list; the pills slide sideways. */
 @Composable
-internal fun StagePills(counts: Map<Stage, Int>, picked: Stage?, onPick: (Stage?) -> Unit) {
+internal fun StagePills(
+    words: List<SavedWord>,
+    tricky: Set<String>,
+    picked: Narrow?,
+    onPick: (Narrow?) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.padding(horizontal = SIDE)) { SectionTitle("All words") }
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = SIDE),
         ) {
-            (listOf<Stage?>(null) + Stage.entries).forEach { stage ->
-                CountPill(
-                    label = stage?.label ?: "All",
-                    icon = when (stage) {
-                        null -> Ph.ListBullets
-                        Stage.NEW -> Ph.Plus
-                        Stage.LEARNING -> Ph.BookOpen
-                        Stage.STRONG -> Ph.ChartDonut
-                        Stage.MASTERED -> Ph.Check
-                    },
-                    count = if (stage == null) counts.values.sum() else counts[stage] ?: 0,
-                    selected = picked == stage,
-                    onClick = { onPick(stage) },
+            CountPill(
+                "All", Ph.ListBullets, words.size,
+                selected = picked == null, onClick = { onPick(null) },
+            )
+            Narrow.entries.forEach { narrow ->
+                val many = words.count { narrow.takes(it, tricky) }
+                // the last two only when there is something to show
+                if (narrow.stage != null || many > 0 || picked == narrow) CountPill(
+                    narrow.label, narrow.icon, many,
+                    selected = picked == narrow, onClick = { onPick(narrow) },
                 )
             }
         }
@@ -308,6 +328,7 @@ internal fun WordRow(
     meaning: String,
     from: String,
     now: Long,
+    tricky: Boolean,
     onClick: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -341,7 +362,10 @@ internal fun WordRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        listOfNotNull(word?.let { comes(it, now) }, from.ifEmpty { null }).joinToString(" · "),
+                        listOfNotNull(
+                            "Tricky".takeIf { tricky }, word?.let { comes(it, now) },
+                            from.ifEmpty { null },
+                        ).joinToString(" · "),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
