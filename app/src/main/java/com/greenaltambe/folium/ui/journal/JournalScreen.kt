@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.journal
 
+import com.greenaltambe.folium.ui.navigation.LocalMenuPages
+import com.greenaltambe.folium.ui.navigation.Page
+import com.greenaltambe.folium.ui.navigation.PagesMenu
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.EnterExitState
@@ -242,6 +245,8 @@ fun JournalScreen(
         }
     }
 
+    val offers = Page.JOURNAL in LocalMenuPages.current // reached from the menu, it has it too
+
     Scaffold(
         modifier = Modifier.nestedScroll(scrolls),
         bottomBar = navigationBar,
@@ -278,6 +283,9 @@ fun JournalScreen(
                                 presence = updateTransition(EnterExitState.Visible, "islands"),
                                 name = Modifier,
                                 actions = Modifier,
+                                menu = if (!offers) null else ({ open, dismiss ->
+                                    PagesMenu(open, Page.JOURNAL, offset = (-50).dp, dismiss)
+                                }),
                             )
                         }
                         // their room stays while they are away, so the list never jumps

@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.navigation
 
+import androidx.compose.material3.HorizontalDivider
 import com.greenaltambe.folium.data.preferences.Place
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ val LocalShowPage = compositionLocalOf<(Page) -> Unit> { {} }
 /** Where each page stands until it is moved. */
 val DEFAULT_PLACES = mapOf(
     Page.FOLDERS to Place.MENU, Page.DISCOVER to Place.BAR, Page.JOURNAL to Place.BAR,
+    Page.STATISTICS to Place.MENU,
 )
 
 /** What the Library's name offers, the Library itself first; empty when there is no choice. */
@@ -43,6 +45,7 @@ class PillChoice(
     val label: String,
     val icon: ImageVector,
     val chosen: Boolean = false,
+    val divided: Boolean = false, // a line above, where another kind of choice begins
     val onClick: () -> Unit,
 )
 
@@ -63,6 +66,7 @@ internal fun PillMenu(open: Boolean, offset: Dp, onDismiss: () -> Unit, choices:
     ) {
         choices.forEach { choice ->
             val chosen = choice.chosen
+            if (choice.divided) HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             Surface(
                 selected = chosen,
                 onClick = {

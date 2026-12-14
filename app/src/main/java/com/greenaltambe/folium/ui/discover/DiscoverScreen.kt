@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.discover
 
+import com.greenaltambe.folium.ui.navigation.LocalShowPage
+import com.greenaltambe.folium.ui.navigation.LocalMenuPages
+import com.greenaltambe.folium.ui.navigation.Page
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import com.greenaltambe.folium.ui.navigation.PillMenu
@@ -122,6 +125,14 @@ fun DiscoverScreen(
     val site = library?.takeIf { it.web }
     val browser = remember(site?.url) { Browser() }
 
+    // reached from the menu, it offers the way on to the other pages as well
+    val pages = LocalMenuPages.current
+    val show = LocalShowPage.current
+    val elsewhere = if (Page.DISCOVER !in pages) emptyList() else
+        (pages - Page.DISCOVER).mapIndexed { at, page ->
+            PillChoice(page.label, page.icon, divided = at == 0) { show(page) }
+        }
+
     Scaffold(
         bottomBar = navigationBar,
         topBar = {
@@ -167,7 +178,11 @@ fun DiscoverScreen(
                                 )
                             }),
                             menu = { shown, dismiss ->
-                                PillMenu(shown, (-50).dp, dismiss, choices(discover, onAbout = { about = true }) { adding = true })
+                                PillMenu(
+                                    shown, (-50).dp, dismiss,
+                                    choices(discover, onAbout = { about = true }) { adding = true } +
+                                            elsewhere,
+                                )
                             },
                         )
                     }

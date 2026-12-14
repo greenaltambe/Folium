@@ -78,6 +78,7 @@ enum class Page(
     FOLDERS(FoliumAppScreen.Library, "Folders", Ph.Folder, Ph.FolderFill),
     DISCOVER(FoliumAppScreen.Discover, "Discover", Ph.Globe, Ph.Globe),
     JOURNAL(FoliumAppScreen.Journal, "Journal", Ph.BookmarksSimple, Ph.BookmarksSimpleFill),
+    STATISTICS(FoliumAppScreen.Statistics, "Statistics", Ph.ChartBar, Ph.ChartBarFill),
     SETTINGS(
         FoliumAppScreen.Settings, "Settings", Ph.Gear, Ph.GearFill,
     ),

@@ -198,3 +198,10 @@ val MIGRATION_13_14 = object : Migration(13, 14) {
         )
     }
 }
+
+val MIGRATION_15_16 = object : Migration(15, 16) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `reading_sessions` ADD COLUMN `words` INTEGER")
+        connection.execSQL("ALTER TABLE `reading_sessions` ADD COLUMN `pacedMillis` INTEGER")
+    }
+}

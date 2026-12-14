@@ -515,9 +515,13 @@ fun ReaderContent(
                 }
                 fun tick() = clock.moved(
                     SystemClock.elapsedRealtime(), System.currentTimeMillis(),
-                    bookFraction?.toDouble(),
+                    // the last screen of the book is all of it, as for the saved place
+                    if (chapterIndex == spine.lastIndex &&
+                        position?.let { it.screen >= it.screens } == true
+                    ) 1.0 else bookFraction?.toDouble(),
+                    bookWords,
                 )
-                LaunchedEffect(clock, position, bookFraction) { if (position != null) tick() }
+                LaunchedEffect(clock, position, bookFraction, bookWords) { if (position != null) tick() }
                 LifecycleStartEffect(clock) {
                     tick()
                     onStopOrDispose { clock.stop(SystemClock.elapsedRealtime()) }

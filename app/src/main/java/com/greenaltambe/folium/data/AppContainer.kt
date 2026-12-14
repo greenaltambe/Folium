@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data
 
+import com.greenaltambe.folium.data.db.ReadingSessionDao
 import com.greenaltambe.folium.data.download.BookSaver
 import com.greenaltambe.folium.data.db.ReviewLogDao
 import com.greenaltambe.folium.data.db.WordDao
@@ -54,6 +55,10 @@ class AppContainer(context: Context) {
 
     val wordDao: WordDao by lazy {
         database.wordDao()
+    }
+
+    val readingSessionDao: ReadingSessionDao by lazy {
+        database.readingSessionDao()
     }
 
     val readingRecord: ReadingRecord by lazy {

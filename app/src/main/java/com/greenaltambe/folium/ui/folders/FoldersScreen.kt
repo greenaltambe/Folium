@@ -243,7 +243,7 @@ fun FoldersScreen(
                         ) {
                             var choosing by remember { mutableStateOf(false) }
                             val top = at.place == null
-                            val offers = top && LocalMenuPages.current.isNotEmpty()
+                            val offers = top && Page.FOLDERS in LocalMenuPages.current
                             TitleIsland(
                                 title = at.title,
                                 detail = at.detail,

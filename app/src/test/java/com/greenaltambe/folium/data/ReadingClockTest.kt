@@ -45,4 +45,17 @@ class ReadingClockTest {
         clock.stop(at(9.0))
         assertEquals(emptyList<ReadingSession>(), saved)
     }
+
+    @Test
+    fun paceLeavesOutLeaps() {
+        fun turn(minutes: Double, fraction: Double) =
+            clock.moved(at(minutes), at(minutes), fraction, 10_000)
+        turn(0.0, 0.10)
+        turn(1.0, 0.12) // 200 words in a minute
+        turn(1.5, 0.60) // off to another chapter
+        turn(2.5, 0.63) // 300 words in a minute
+        clock.stop(at(2.6))
+        assertEquals(500.0, saved.single().words!!.toDouble(), 1.0)
+        assertEquals(at(2.0), saved.single().pacedMillis)
+    }
 }

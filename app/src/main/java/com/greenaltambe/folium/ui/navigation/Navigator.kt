@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.navigation
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
+import com.greenaltambe.folium.ui.statistics.StatisticsScreen
 import com.greenaltambe.folium.data.preferences.Place
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -173,8 +176,11 @@ fun Navigator(
             restoreState = true
         }
     }
+    // the folders were gone to from the books, so Back returns to them rather than leaving
+    var turned by rememberSaveable { mutableStateOf(false) }
     val show: (Page) -> Unit = { to ->
         scrolledAway = false
+        if (to == Page.LIBRARY || to == Page.FOLDERS) turned = to == Page.FOLDERS
         when (to) {
             Page.SETTINGS -> navController.navigate(to.route) { launchSingleTop = true }
             Page.LIBRARY, Page.FOLDERS -> {
@@ -243,6 +249,8 @@ fun Navigator(
         ) {
             // one tab with two views, each keeping its own place while the other is shown
             val held = rememberSaveableStateHolder()
+            // before the views, so that going up a folder is answered first
+            BackHandler(turned && folderView == true) { show(Page.LIBRARY) }
             AnimatedContent(
                 targetState = folderView,
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
@@ -275,6 +283,17 @@ fun Navigator(
                 navigationBar = gap,
                 showWords = wordsAsked,
                 onWordsShown = onWordsShown,
+            )
+        }
+
+        page<FoliumAppScreen.Statistics>(opening) {
+            StatisticsScreen(
+                books = (library.uiState as? LibraryUiState.Success)?.library,
+                onOpen = {
+                    opening.forget() // not from a shelf, so nothing goes back to it
+                    openBook(it)
+                },
+                navigationBar = gap,
             )
         }
 

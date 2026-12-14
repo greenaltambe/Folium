@@ -10,6 +10,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 sealed interface FoliumAppScreen {
     @Serializable
+    data object Statistics : FoliumAppScreen
+    @Serializable
     data object Library : FoliumAppScreen // Object class is used when no parameters are needed
     @Serializable
     data class Reader(
