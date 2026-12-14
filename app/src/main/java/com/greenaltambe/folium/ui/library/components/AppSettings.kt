@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.library.components
 
+import com.greenaltambe.folium.ui.reader.components.ActionRow
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import com.greenaltambe.folium.ui.navigation.Page
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.Surface
@@ -437,6 +440,10 @@ internal fun ReadingSettings() {
     val words by remember(preferences) { preferences.saveWordsFlow }.collectAsState(true)
     val timed by remember(preferences) { preferences.recordReadingFlow }.collectAsState(true)
     val scope = rememberCoroutineScope()
+    val sessions = (LocalContext.current.applicationContext as FoliumApplication)
+        .container.readingSessionDao
+    var asking by remember { mutableStateOf(false) }
+    var cleared by remember { mutableStateOf(false) }
 
     SettingsGroup("As you read", Ph.BookmarksSimple) {
         SwitchRow("Save looked-up words", words, Ph.TextT) {
@@ -446,5 +453,31 @@ internal fun ReadingSettings() {
             scope.launch { preferences.setRecordReading(it) }
         }
         ReminderSetting()
+        ActionRow(
+            "Clear reading history", Ph.Trash,
+            detail = if (cleared) "Cleared" else "Everything the Statistics page counts",
+        ) { asking = true }
     }
+
+    if (asking) AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text("Clear reading history?") },
+        text = {
+            Text(
+                "All reading time, streaks and reading speed are removed, including what was " +
+                        "imported. Your books, places and highlights stay. This can't be undone " +
+                        "unless you have exported your data."
+            )
+        },
+        confirmButton = {
+            TextButton({
+                asking = false
+                scope.launch {
+                    sessions.clear()
+                    cleared = true
+                }
+            }) { Text("Clear") }
+        },
+        dismissButton = { TextButton({ asking = false }) { Text("Cancel") } },
+    )
 }

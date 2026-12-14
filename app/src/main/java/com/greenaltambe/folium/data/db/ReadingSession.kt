@@ -31,6 +31,9 @@ interface ReadingSessionDao {
     @Query("SELECT * FROM reading_sessions ORDER BY startedAt")
     fun observeAll(): Flow<List<ReadingSession>>
 
+    @Query("DELETE FROM reading_sessions")
+    suspend fun clear()
+
     @Query("DELETE FROM reading_sessions WHERE bookHash = :bookHash")
     suspend fun delete(bookHash: String)
 
