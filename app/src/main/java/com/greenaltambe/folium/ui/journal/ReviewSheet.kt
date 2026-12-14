@@ -498,7 +498,7 @@ private fun FillCard(
 
 // where it was met, with the word picked out
 @Composable
-private fun Sentence(word: SavedWord) {
+internal fun Sentence(word: SavedWord) {
     val accent = MaterialTheme.colorScheme.primary
     Text(
         buildAnnotatedString {
@@ -516,7 +516,7 @@ private fun Sentence(word: SavedWord) {
 
 // a line for each sense, set apart; the examples under one are quieter
 @Composable
-private fun Meaning(meaning: String) {
+internal fun Meaning(meaning: String) {
     // one saved at the old length broke off in the middle of a line
     val whole = if (meaning.length == 400) shortened(meaning, 399) else meaning
     Column(
@@ -605,7 +605,7 @@ private fun RowScope.Count(label: String, many: Int) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     RowGroup(title) {
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -616,7 +616,7 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 }
 
 @Composable
-private fun InBook(onClick: () -> Unit) {
+internal fun InBook(onClick: () -> Unit) {
     ActionRow("Show in book", Ph.BookOpen, trailing = Ph.CaretRight, onClick = onClick)
 }
 

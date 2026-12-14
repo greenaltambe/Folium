@@ -22,6 +22,8 @@ import com.greenaltambe.folium.data.db.ReviewLogDao
 import com.greenaltambe.folium.data.dictionary.Grade
 import com.greenaltambe.folium.data.dictionary.ReviewSession
 import com.greenaltambe.folium.data.dictionary.answered
+import com.greenaltambe.folium.data.dictionary.known
+import com.greenaltambe.folium.data.dictionary.restarted
 import com.greenaltambe.folium.data.dictionary.reviewSession
 import com.greenaltambe.folium.data.parser.EpubParser
 import com.greenaltambe.folium.data.preferences.HighlightColors
@@ -47,6 +49,7 @@ class JournalViewModel(
     val bookmarks = kept<List<Bookmark>?>(bookmarkDao.observeAll(), null)
     val highlights = kept<List<Highlight>?>(highlightDao.observeAll(), null)
     val words = kept<List<SavedWord>?>(wordDao.observeAll(), null)
+    val log = kept(reviewLog.observeAll(), emptyList()) // the answers given
     val colors = kept(preferences.highlightColorsFlow, HighlightColors.defaults)
 
     private val books = mutableStateMapOf<String, EpubParser.EpubBook>()
@@ -116,6 +119,14 @@ class JournalViewModel(
 
     fun delete(word: SavedWord) {
         viewModelScope.launch { wordDao.delete(word.word) }
+    }
+
+    fun markKnown(word: SavedWord) {
+        viewModelScope.launch { wordDao.upsert(known(word, System.currentTimeMillis())) }
+    }
+
+    fun restart(word: SavedWord) {
+        viewModelScope.launch { wordDao.upsert(restarted(word)) }
     }
 
     fun restore(word: SavedWord) {

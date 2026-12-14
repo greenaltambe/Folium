@@ -9,6 +9,11 @@ import com.greenaltambe.folium.data.dictionary.daysToNext
 import com.greenaltambe.folium.data.dictionary.due
 import com.greenaltambe.folium.data.dictionary.lookedUpAgain
 import com.greenaltambe.folium.data.dictionary.reviewSession
+import com.greenaltambe.folium.data.dictionary.streak
+import com.greenaltambe.folium.data.dictionary.Stage
+import com.greenaltambe.folium.data.dictionary.known
+import com.greenaltambe.folium.data.dictionary.restarted
+import com.greenaltambe.folium.data.dictionary.stage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -108,5 +113,25 @@ class ReviewTest {
         val words = listOf(word("sere").copy(dueAt = dayAfter(made, 3)))
         assertEquals(3, daysToNext(words, made))
         assertEquals(null, daysToNext(words, dayAfter(made, 4)))
+    }
+
+    @Test
+    fun aStreakIsDaysInARowUpToNowOrYesterday() {
+        fun on(days: Int) = dayAfter(made, days) + 3_600_000
+        assertEquals(0, streak(emptyList(), made))
+        assertEquals(2, streak(listOf(on(0), on(0), on(1)), on(1)))
+        assertEquals(2, streak(listOf(on(0), on(1)), on(2)))
+        assertEquals(0, streak(listOf(on(0), on(1)), on(3)))
+        assertEquals(1, streak(listOf(on(0), on(2)), on(2)))
+    }
+
+    @Test
+    fun aWordCanBeCalledKnownOrStartedOver() {
+        val known = known(word("sere"), made)
+        assertEquals(dayAfter(made, 90), known.dueAt)
+        assertEquals(Stage.MASTERED, stage(known))
+        val again = restarted(known)
+        assertEquals(Stage.NEW, stage(again))
+        assertEquals(listOf(again), due(listOf(again), dayAfter(made, 1)))
     }
 }

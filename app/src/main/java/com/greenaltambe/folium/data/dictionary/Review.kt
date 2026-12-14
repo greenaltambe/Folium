@@ -39,6 +39,13 @@ fun answered(word: SavedWord, grade: Grade, now: Long): SavedWord {
     return word.copy(box = box, dueAt = dayAfter(now, DAYS[box]), reviewedAt = now)
 }
 
+/** [word] as though never gone over, so due at once. */
+fun restarted(word: SavedWord): SavedWord = word.copy(box = 0, dueAt = 0, reviewedAt = 0)
+
+/** [word] said at [now] to be known already: as far off as a word can be. */
+fun known(word: SavedWord, now: Long): SavedWord =
+    word.copy(box = DAYS.lastIndex, dueAt = dayAfter(now, DAYS.last()), reviewedAt = now)
+
 /** How long a word answered so now would wait, in days. */
 fun wait(word: SavedWord, grade: Grade): Int = DAYS[boxAfter(word, grade)]
 
@@ -61,6 +68,22 @@ fun stage(word: SavedWord): Stage = when {
     word.box >= DAYS.lastIndex -> Stage.MASTERED
     word.box >= 3 -> Stage.STRONG
     else -> Stage.LEARNING
+}
+
+/**
+ * Days in a row, up to today, with a review among [times]. Yesterday's still stands until today
+ * is over.
+ */
+fun streak(times: List<Long>, now: Long): Int {
+    val days = times.mapTo(mutableSetOf()) { dayAfter(it, 0) }
+    var day = dayAfter(now, 0)
+    if (day !in days) day = dayAfter(day, -1)
+    var many = 0
+    while (day in days) {
+        many++
+        day = dayAfter(day, -1)
+    }
+    return many
 }
 
 /** Days until the next word comes up after [now]; null when none is waiting. */

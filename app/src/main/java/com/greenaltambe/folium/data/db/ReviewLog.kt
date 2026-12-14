@@ -5,6 +5,7 @@ import androidx.room3.Entity
 import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
+import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
 /** One answer given in review, of those that set when a word comes up next. */
@@ -20,6 +21,9 @@ data class ReviewLog(
 interface ReviewLogDao {
     @Query("SELECT * FROM review_log ORDER BY at")
     suspend fun getAll(): List<ReviewLog>
+
+    @Query("SELECT * FROM review_log")
+    fun observeAll(): Flow<List<ReviewLog>>
 
     // one already here stays as it is
     @Insert(onConflict = OnConflictStrategy.IGNORE)

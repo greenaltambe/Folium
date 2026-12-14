@@ -75,8 +75,13 @@ import com.greenaltambe.folium.data.db.Book
 import com.greenaltambe.folium.data.db.Bookmark
 import com.greenaltambe.folium.data.db.Highlight
 import com.greenaltambe.folium.data.db.SavedWord
+import com.greenaltambe.folium.data.dictionary.Stage
 import com.greenaltambe.folium.data.dictionary.due
+import com.greenaltambe.folium.data.dictionary.dueOn
+import com.greenaltambe.folium.data.dictionary.isPassage
 import com.greenaltambe.folium.data.dictionary.isSound
+import com.greenaltambe.folium.data.dictionary.stage
+import com.greenaltambe.folium.data.dictionary.streak
 import com.greenaltambe.folium.data.parser.normalizeForSearch
 import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.ui.library.ShelvedBook
@@ -90,7 +95,6 @@ import com.greenaltambe.folium.ui.library.components.SearchIslands
 import com.greenaltambe.folium.ui.library.components.SearchSuggestions
 import com.greenaltambe.folium.ui.library.suggest
 import com.greenaltambe.folium.ui.navigation.FoliumAppScreen
-import com.greenaltambe.folium.ui.reader.components.BouncyChip
 import com.greenaltambe.folium.ui.reader.components.SavedEmpty
 import com.greenaltambe.folium.ui.reader.components.SavedRow
 import kotlinx.coroutines.launch
@@ -108,6 +112,7 @@ private class Saved(
     val what: String,
     val route: (uri: String) -> FoliumAppScreen.Reader,
     val delete: () -> Unit,
+    val word: SavedWord? = null,
     val restore: () -> Unit,
 )
 
@@ -132,6 +137,11 @@ fun JournalScreen(
     val highlights by journal.highlights.collectAsStateWithLifecycle()
     val colors by journal.colors.collectAsStateWithLifecycle()
     val words by journal.words.collectAsStateWithLifecycle()
+    val log by journal.log.collectAsStateWithLifecycle()
+    val reviewed = log.map { it.at }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) } // the word looked into
+    var openedDay by rememberSaveable { mutableStateOf<Long?>(null) } // of the week
+    var picked by rememberSaveable { mutableStateOf<Stage?>(null) } // of the words
     var kind by rememberSaveable { mutableStateOf(Kind.BOOKMARKS) }
     var search by rememberSaveable { mutableStateOf<String?>(null) } // null while not searching
     val query = search.orEmpty()
@@ -161,8 +171,13 @@ fun JournalScreen(
                 )
                     .any { normalizeForSearch(it).contains(wanted, ignoreCase = true) }
     }
+    // the header over the words, and the stage picked there, are put away while searching
+    val overWords = kind == Kind.WORDS && search == null
+    val listed = if (!overWords || picked == null) shown else shown.filter { entry ->
+        entry.word?.let { !isPassage(it.word) && stage(it) == picked } == true
+    }
     // the book last marked comes first; within one, places stand in reading order
-    val groups = shown.groupBy { it.bookHash }
+    val groups = listed.groupBy { it.bookHash }
         .map { (hash, entries) -> BookEntries(byHash.getValue(hash), entries) }
         .sortedByDescending { group -> group.entries.maxOf { it.createdAt } }
 
@@ -310,6 +325,64 @@ fun JournalScreen(
                         )
                     }
                 }
+                overWords -> {
+                    val now = System.currentTimeMillis()
+                    val all = here.mapNotNull { it.word }.filterNot { isPassage(it.word) }
+                    val brief = here.associate { it.key to it.meaning.orEmpty() }
+                    // what waits, or if nothing does, what will soonest
+                    val next = all.filter { dueOn(it) <= now }.ifEmpty { all }
+                        .sortedBy(::dueOn).take(8)
+                    LazyColumn(
+                        state = list,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(top = top, bottom = bottom + 16.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        item(key = "headline") {
+                            WordsHeadline(waiting.size) {
+                                journal.review(practice = waiting.isEmpty())
+                            }
+                        }
+                        item(key = "week") {
+                            Box(Modifier.padding(top = 24.dp)) {
+                                WordsWeek(reviewed, streak(reviewed, now), now) { openedDay = it }
+                            }
+                        }
+                        if (next.isNotEmpty()) item(key = "next") {
+                            Box(Modifier.padding(top = 24.dp)) {
+                                NextWords(
+                                    if (next.any { dueOn(it) <= now }) "Up next" else "Coming up",
+                                    next,
+                                    book = { byHash[it.bookHash] },
+                                    meaning = { brief[it.word].orEmpty() },
+                                    onOpen = { opened = it.word },
+                                )
+                            }
+                        }
+                        item(key = "stages") {
+                            Box(Modifier.padding(top = 24.dp, bottom = 4.dp)) {
+                                StagePills(all.groupingBy(::stage).eachCount(), picked) {
+                                    picked = it
+                                }
+                            }
+                        }
+                        if (listed.isEmpty()) item(key = "none") { NoWordsHere() }
+                        // the last looked up first, whichever book it was in
+                        items(listed.sortedByDescending { it.createdAt }, key = { it.key }) { entry ->
+                            val book = byHash.getValue(entry.bookHash)
+                            WordRow(
+                                word = entry.word?.takeIf { !isPassage(it.word) },
+                                text = entry.words,
+                                meaning = entry.meaning.orEmpty().replace('\n', ' '),
+                                from = book.title,
+                                now = now,
+                                onClick = { opened = entry.words },
+                                onDelete = { remove(entry, entry.what) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                }
                 groups.isEmpty() -> Box(clear) {
                     SavedEmpty(Ph.MagnifyingGlassMinus, "Nothing matches")
                 }
@@ -320,18 +393,6 @@ fun JournalScreen(
                     ),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    if (kind == Kind.WORDS && search == null) item(key = "review") {
-                        BouncyChip(
-                            onClick = { journal.review(practice = waiting.isEmpty()) },
-                            selected = waiting.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        ) {
-                            Text(
-                                if (waiting.isEmpty()) "Nothing due · Practise anyway"
-                                else "Review ${count(waiting.size, "word")}"
-                            )
-                        }
-                    }
                     groups.forEach { group ->
                         val book = group.book
                         item(key = "book-$kind-${book.contentHash}") {
@@ -343,7 +404,10 @@ fun JournalScreen(
                             SavedRow(
                                 place = journal.chapterName(book.uri, entry.chapter),
                                 createdAt = entry.createdAt,
-                                onClick = { onOpen(entry.route(book.uri)) },
+                                onClick = {
+                                                    if (entry.word != null) opened = entry.words
+                                                    else onOpen(entry.route(book.uri))
+                                                },
                                 onDelete = { remove(entry, what) },
                                 deleteLabel = "Delete ${what.lowercase()}",
                                 modifier = Modifier.animateItem(),
@@ -411,6 +475,40 @@ fun JournalScreen(
         }
     }
 
+    val entry = looked?.firstOrNull { it.words == opened }
+    val word = entry?.word
+    val book = word?.let { byHash[it.bookHash] }
+    DaySheet(
+        day = openedDay,
+        log = log,
+        canOpen = { name -> looked?.any { it.words == name && it.bookHash in byHash } == true },
+        onWord = {
+            openedDay = null
+            opened = it
+        },
+        onDismiss = { openedDay = null },
+    )
+
+    WordSheet(
+        word = word,
+        language = book?.language.orEmpty(),
+        bookTitle = book?.title.orEmpty(),
+        log = log,
+        onFind = {
+            if (entry != null && book != null) {
+                opened = null
+                onOpen(entry.route(book.uri))
+            }
+        },
+        onKnown = journal::markKnown,
+        onReset = journal::restart,
+        onDelete = {
+            opened = null
+            if (entry != null) remove(entry, entry.what)
+        },
+        onDismiss = { opened = null },
+    )
+
     ReviewSheet(
         visible = journal.reviewing,
         sitting = journal.session,
@@ -477,7 +575,7 @@ private fun Bookmark.saved(journal: JournalViewModel) = Saved(
 private fun SavedWord.saved(journal: JournalViewModel) = Saved(
     key = word, bookHash = bookHash, chapter = chapterIndex, createdAt = lookedAt, words = word,
     note = sentence.ifEmpty { null },
-    meaning = meaning.lines().filterNot(::isSound).joinToString("\n").trim(), what = "Word",
+    meaning = meaning.lines().filterNot(::isSound).joinToString("\n").trim(), what = "Word", word = this,
     route = { FoliumAppScreen.Reader(it, chapterIndex, chapterProgress) },
     delete = { journal.delete(this) },
     restore = { journal.restore(this) },
