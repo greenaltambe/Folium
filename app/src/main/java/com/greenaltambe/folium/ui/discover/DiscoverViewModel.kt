@@ -3,6 +3,8 @@ package com.greenaltambe.folium.ui.discover
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,8 +56,10 @@ enum class Topic(val label: String, val words: String) {
     CHILDREN("Children", "children"),
 }
 
-/** A list gone into, and what to call it. */
-class Opened(val name: String, val listing: Listing)
+/** A list gone into, what to call it, and how far down it has been read. */
+class Opened(val name: String, val listing: Listing) {
+    val scroll = LazyListState()
+}
 
 /** One list on screen, filled a page at a time. */
 class Listing(val url: String) {
@@ -65,13 +69,15 @@ class Listing(val url: String) {
     var failed by mutableStateOf(false)
 }
 
-/** A book being looked at, and how fetching it stands. */
-class Chosen(val book: Entry) {
+/** A book being looked at, and how fetching it stands. [key] is the line it was opened from. */
+class Chosen(val book: Entry, val key: String) {
     val authors = authorsFrom(book.authors.map { Creator(it, null) })
     val author: String? = authors.firstOrNull()
     var destination by mutableStateOf<Destination?>(null) // null until a books folder is picked
+    var placing by mutableStateOf(true) // still working out where it would go
     var folders by mutableStateOf<List<String>>(emptyList())
     var progress by mutableStateOf<Float?>(null) // while fetching and saving
+    var adding by mutableStateOf(false) // saved, and being added to the library
     var done by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
 }
@@ -125,7 +131,10 @@ class DiscoverViewModel(
 
     fun typed(text: String?) {
         query = text
-        if (text.isNullOrEmpty()) trail.clear()
+        if (text.isNullOrEmpty()) {
+            stopOpening()
+            trail.clear()
+        }
     }
 
     fun search() {
@@ -136,6 +145,7 @@ class DiscoverViewModel(
     }
 
     fun back() {
+        stopOpening()
         trail.removeLastOrNull()
         if (trail.isEmpty()) query = null
     }
@@ -146,6 +156,16 @@ class DiscoverViewModel(
     var chosen by mutableStateOf<Chosen?>(null)
         private set
     private var fetching: Job? = null
+
+    // downloads under way, by the line each was opened from, so that reopening shows them
+    private val running = mutableStateMapOf<String, Chosen>()
+
+    fun isFetching(entry: Entry): Boolean = entry.more in running
+
+    private fun stopOpening() {
+        fetching?.cancel()
+        opening = null
+    }
 
     /** The next page, asked for only as the end of the list comes into view. */
     fun more(listing: Listing) {
@@ -171,15 +191,19 @@ class DiscoverViewModel(
 
     /** A line of a list: a book to look at, or a further list. */
     fun open(entry: Entry) {
-        if (entry.downloads.isNotEmpty()) return choose(entry)
+        stopOpening()
+        running[entry.more ?: entry.title]?.let {
+            chosen = it
+            return
+        }
+        if (entry.downloads.isNotEmpty()) return choose(entry, entry.more ?: entry.title)
         val url = entry.more ?: return
-        fetching?.cancel()
         opening = entry
         fetching = viewModelScope.launch {
             try {
                 val feed = Catalogue.feed(url)
                 val book = bookOf(feed)
-                if (book != null) choose(book) else show(
+                if (book != null) choose(book, url) else show(
                     entry.title,
                     Listing(url).apply {
                         entries = feed.entries
@@ -193,7 +217,8 @@ class DiscoverViewModel(
                 Toast.makeText(context, "Couldn't get this. Check your connection.", Toast.LENGTH_SHORT)
                     .show()
             } finally {
-                opening = null
+                // a later tap has its own
+                if (fetching === coroutineContext[Job]) opening = null
             }
         }
     }
@@ -202,8 +227,8 @@ class DiscoverViewModel(
         chosen = null
     }
 
-    private fun choose(book: Entry) {
-        val next = Chosen(book)
+    private fun choose(book: Entry, key: String) {
+        val next = Chosen(book, key)
         chosen = next
         viewModelScope.launch {
             place(next, preferences.downloadFolderFlow.first())
@@ -212,6 +237,19 @@ class DiscoverViewModel(
 
     // where this book would go in the books folder at [root]
     private suspend fun place(chosen: Chosen, root: String) {
+        chosen.placing = true
+        try {
+            destine(chosen, root)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("Discover", "Could not read the books folder", e)
+        } finally {
+            chosen.placing = false
+        }
+    }
+
+    private suspend fun destine(chosen: Chosen, root: String) {
         if (root.isEmpty() || !canWrite(context, root)) return
         val name = DocumentFile.fromTreeUri(context, root.toUri())?.takeIf { it.exists() }?.name
             ?: return
@@ -248,6 +286,7 @@ class DiscoverViewModel(
         if (book.progress != null) return
         book.progress = 0f
         book.error = null
+        running[book.key] = book
         viewModelScope.launch {
             val temp = File.createTempFile("book", ".epub", context.cacheDir)
             try {
@@ -256,9 +295,17 @@ class DiscoverViewModel(
                 if (!temp.inputStream().use { it.read() == 'P'.code && it.read() == 'K'.code }) {
                     error("The download was not a book.")
                 }
-                val added = saver.save(temp, destination, fileName(book.book.title, book.author))
+                val saved = saver.save(
+                    temp, destination, fileName(book.book.title, book.author),
+                ) { book.adding = true }
                 book.done = true
-                val where = if (added != null) " Added “$added” to your library folders." else ""
+                val where = when {
+                    !saved.inLibrary ->
+                        " It couldn't be added to your library: scan your folders in Settings."
+
+                    saved.added != null -> " Added “${saved.added}” to your library folders."
+                    else -> ""
+                }
                 Toast.makeText(
                     context, "Saved ${book.book.title} to ${destination.shown}.$where",
                     Toast.LENGTH_LONG,
@@ -271,6 +318,8 @@ class DiscoverViewModel(
             } finally {
                 temp.delete()
                 book.progress = null
+                book.adding = false
+                running.remove(book.key)
             }
         }
     }

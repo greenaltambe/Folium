@@ -23,6 +23,10 @@ fun fileName(title: String, author: String?): String {
 private fun same(a: String, b: String) =
     normalizeForSearch(a).trim().equals(normalizeForSearch(b).trim(), ignoreCase = true)
 
+/** The one of [names] that [wanted] means, capitals aside: storage often cannot tell them apart. */
+fun existingName(names: List<String>, wanted: String): String? =
+    names.firstOrNull { it == wanted } ?: names.firstOrNull { it.equals(wanted, ignoreCase = true) }
+
 /**
  * The folder, directly under the books folder, to offer for a book: one already holding its
  * series, then one for its author, and failing those a new one named after the series or the

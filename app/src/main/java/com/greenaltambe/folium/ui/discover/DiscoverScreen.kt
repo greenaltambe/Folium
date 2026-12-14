@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -52,7 +51,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,7 +93,7 @@ fun DiscoverScreen(
     val open = discover.open
     // each list, and the front page, keeps its own place
     val front = rememberLazyListState()
-    val state = if (open == null) front else remember(open) { LazyListState() }
+    val state = open?.scroll ?: front
     val scrolled = remember { mutableStateOf(false) }
     ReportScroll(state, scrolled)
     BackHandler(open != null || discover.query != null) { discover.back() }
@@ -290,7 +289,11 @@ private fun byline(entry: Entry) = entry.detail.ifEmpty { entry.authors.joinToSt
 // a cover as the library's grid stands it: rounded, and lifted off the page
 @Composable
 private fun Front(entry: Entry, author: String?, width: Dp, modifier: Modifier = Modifier) {
-    Box(modifier.width(width).aspectRatio(2f / 3f).dropShadow(FRONT, LIFT)) {
+    // silent: the name and author are said by what stands beside it
+    Box(
+        modifier.width(width).aspectRatio(2f / 3f).dropShadow(FRONT, LIFT)
+            .clearAndSetSemantics {},
+    ) {
         Cover(
             entry.title, author, remoteCover(coverOf(entry)),
             Modifier.fillMaxSize(), shape = FRONT,
@@ -309,7 +312,7 @@ private fun BigCover(discover: DiscoverViewModel, entry: Entry) {
     ) {
         Box(contentAlignment = Alignment.Center) {
             Front(entry, byline(entry), 140.dp)
-            if (discover.opening === entry) CircularProgressIndicator()
+            if (discover.opening === entry || discover.isFetching(entry)) CircularProgressIndicator()
         }
         Caption(entry.title, byline(entry))
     }
@@ -351,7 +354,7 @@ private fun BookRow(discover: DiscoverViewModel, entry: Entry) {
             )
         }
         when {
-            discover.opening === entry ->
+            discover.opening === entry || discover.isFetching(entry) ->
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
 
             book && discover.has(entry.title, byline(entry)) -> Icon(
@@ -394,8 +397,7 @@ private fun Tile(topic: Topic, onClick: () -> Unit) {
         contentColor = ink,
         modifier = Modifier
             .width(112.dp)
-            .heightIn(min = 120.dp)
-            .semantics { contentDescription = "Browse ${topic.label}" },
+            .heightIn(min = 120.dp),
     ) {
         Column(
             verticalArrangement = Arrangement.SpaceBetween,

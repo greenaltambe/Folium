@@ -1,6 +1,7 @@
 package com.greenaltambe.folium.ui.discover
 
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -77,6 +78,8 @@ internal fun BookSheet(discover: DiscoverViewModel) {
         header = { SheetTitle(if (changing) "Save to" else "About this book") },
     ) {
         val destination = chosen.destination
+        val epub = epubOf(chosen.book)
+        BackHandler(changing) { changing = false }
         val padded = Modifier.padding(horizontal = 16.dp)
         if (changing && destination != null) {
             Column(
@@ -157,9 +160,9 @@ internal fun BookSheet(discover: DiscoverViewModel) {
                     val facts = listOfNotNull(
                         book.language.takeIf { it.isNotEmpty() }
                             ?.let { Locale.forLanguageTag(it).displayLanguage },
-                        epubOf(book)?.bytes?.takeIf { it > 0 }
+                        epub?.bytes?.takeIf { it > 0 }
                             ?.let { Formatter.formatShortFileSize(context, it) },
-                        "EPUB",
+                        "EPUB".takeIf { epub != null },
                     )
                     Text(
                         facts.joinToString(" · "),
@@ -181,6 +184,10 @@ internal fun BookSheet(discover: DiscoverViewModel) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = padded.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
         ) {
+            if (epub == null) {
+                Text("This one has no EPUB, so it can't be read here.")
+                return@Column
+            }
             if (destination != null) RowGroup {
                 ActionRow(
                     destination.shown, Ph.Folder, detail = "Save to · tap to change",
@@ -196,21 +203,25 @@ internal fun BookSheet(discover: DiscoverViewModel) {
             if (progress != null) LinearProgressIndicator(
                 progress = { progress }, modifier = Modifier.fillMaxWidth(),
             )
+            val waiting = chosen.placing && destination == null
             BouncyChip(
                 onClick = {
                     when {
                         chosen.done -> discover.close()
+                        waiting -> Unit
                         destination == null -> booksFolder.launch(null)
                         else -> discover.download()
                     }
                 },
-                selected = progress == null,
+                selected = progress == null && !waiting,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     when {
                         chosen.done -> "Saved · Close"
+                        chosen.adding -> "Adding to your library…"
                         progress != null -> "Downloading…"
+                        waiting -> "Looking at your folders…"
                         destination == null -> "Choose your books folder"
                         else -> "Download"
                     },

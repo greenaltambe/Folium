@@ -5,6 +5,7 @@ import com.greenaltambe.folium.data.download.bookOf
 import com.greenaltambe.folium.data.download.coverOf
 import com.greenaltambe.folium.data.download.isBook
 import com.greenaltambe.folium.data.download.epubOf
+import com.greenaltambe.folium.data.download.existingName
 import com.greenaltambe.folium.data.download.fileName
 import com.greenaltambe.folium.data.download.parseFeed
 import com.greenaltambe.folium.data.download.suggestFolder
@@ -77,5 +78,23 @@ class DownloadTest {
         assertNull(coverOf(authors))
         assertTrue(isBook(emma))
         assertEquals("https://www.gutenberg.org/cache/epub/158/pg158.cover.medium.jpg", coverOf(emma))
+    }
+
+    @Test
+    fun anAudioBookHasNoEpub() {
+        val book = bookOf(
+            feed(
+                """<entry><title>Read aloud</title><link type="audio/mpeg"
+                rel="http://opds-spec.org/acquisition" href="a.mp3"/></entry>"""
+            )
+        )!!
+        assertNull(epubOf(book))
+    }
+
+    @Test
+    fun aFolderDifferingOnlyInCapitalsIsTheSameOne() {
+        assertEquals("Orwell", existingName(listOf("Austen", "Orwell"), "orwell"))
+        assertEquals("orwell", existingName(listOf("Orwell", "orwell"), "orwell"))
+        assertNull(existingName(listOf("Austen"), "Orwell"))
     }
 }

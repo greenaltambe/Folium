@@ -3,6 +3,7 @@ package com.greenaltambe.folium.data.download
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
@@ -10,6 +11,7 @@ import com.greenaltambe.folium.data.db.BookRepository
 import com.greenaltambe.folium.data.db.ScanDirectory
 import com.greenaltambe.folium.data.db.ScanDirectoryRepository
 import com.greenaltambe.folium.data.scanner.isLinkedFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -46,6 +48,9 @@ private fun within(inner: String, outer: String): Boolean {
     return by == other && (a == b || a.startsWith(if (b.endsWith(':')) b else "$b/"))
 }
 
+/** A book written: the folder [added] to the library for it, and whether the library has it. */
+data class Saved(val added: String?, val inLibrary: Boolean)
+
 /** Writes downloaded books into the reader's folders, and sees that the library has them. */
 class BookSaver(
     private val context: Context,
@@ -75,15 +80,19 @@ class BookSaver(
     }
 
     /**
-     * Copies [file] to [destination] as [name] and scans it into the library. Returns the name
-     * of the folder added to the library for it, or null if the library had it covered.
+     * Copies [file] to [destination] as [name] and scans it into the library. Throws only if
+     * the file could not be written; [adding] is called once it has been.
      */
-    suspend fun save(file: File, destination: Destination, name: String): String? =
+    suspend fun save(
+        file: File, destination: Destination, name: String, adding: () -> Unit = {},
+    ): Saved =
         withContext(Dispatchers.IO) {
             val top = DocumentFile.fromTreeUri(context, destination.root.toUri())
                 ?: throw IOException("The folder cannot be opened")
             val folder = if (destination.folder.isEmpty()) top else {
-                top.findFile(destination.folder)?.takeIf { it.isDirectory }
+                val there = top.listFiles().filter { it.isDirectory }
+                val same = existingName(there.mapNotNull { it.name }, destination.folder)
+                there.firstOrNull { it.name == same }
                     ?: top.createDirectory(destination.folder)
                     ?: throw IOException("Could not make the folder")
             }
@@ -98,20 +107,34 @@ class BookSaver(
                 throw e
             }
 
-            val all = folders.getDirectories().filterNot { isLinkedFile(it.uri) }
-            val covering = all.firstOrNull { within(destination.root, it.uri) }
-            if (covering != null) {
-                folders.scanDirectory(covering)
-                return@withContext null
+            adding()
+            // the book is on the phone now, whatever comes of adding it
+            try {
+                Saved(addToLibrary(destination), inLibrary = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("BookSaver", "Saved, but not added to the library", e)
+                Saved(null, inLibrary = false)
             }
-            val added = ScanDirectory(
-                destination.root, destination.rootName, System.currentTimeMillis(),
-            )
-            folders.addDirectory(added.uri, added.displayName)
-            folders.scanDirectory(added)
-            // folders inside the new one would list their books twice; what was read in them
-            // is kept by each book's contents, and so carries over
-            all.filter { within(it.uri, destination.root) }.forEach { folders.removeDirectory(it) }
-            destination.rootName
         }
+
+    // the name of the folder added to the library, or null if the library had it covered
+    private suspend fun addToLibrary(destination: Destination): String? {
+        val all = folders.getDirectories().filterNot { isLinkedFile(it.uri) }
+        val covering = all.firstOrNull { within(destination.root, it.uri) }
+        if (covering != null) {
+            folders.scanDirectory(covering)
+            return null
+        }
+        val added = ScanDirectory(
+            destination.root, destination.rootName, System.currentTimeMillis(),
+        )
+        folders.addDirectory(added.uri, added.displayName)
+        folders.scanDirectory(added)
+        // folders inside the new one would list their books twice; what was read in them
+        // is kept by each book's contents, and so carries over
+        all.filter { within(it.uri, destination.root) }.forEach { folders.removeDirectory(it) }
+        return destination.rootName
+    }
 }
