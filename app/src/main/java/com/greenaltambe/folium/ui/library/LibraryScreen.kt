@@ -1,5 +1,11 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.ui.library.components.statusChoices
+import kotlinx.coroutines.flow.drop
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import com.greenaltambe.folium.ui.library.components.LocalScrolled
 import com.greenaltambe.folium.ui.library.components.CollectionSheet
 import com.greenaltambe.folium.data.db.FAVOURITES
@@ -130,28 +136,14 @@ fun LibraryScreen(
     val emptied = openGroup != null && openGroup != NO_SERIES && opened == null &&
             library.isNotEmpty()
     LaunchedEffect(emptied) { if (emptied) viewModel.openGroup = null }
-    val chosenBooks = only?.let { kind -> here.filter { it.status == kind } } ?: here
-    val sections = gather(
-        layOut(chosenBooks, if (openGroup != null) LibraryGroup.NONE else group, viewModel.openSeries),
+    // the books of one choice of the pills, and how they are set out
+    fun chosenFor(kind: ReadStatus?) = kind?.let { here.filter { it.status == kind } } ?: here
+    fun sectionsFor(books: List<ShelvedBook>) = gather(
+        layOut(books, if (openGroup != null) LibraryGroup.NONE else group, viewModel.openSeries),
         small.takeIf { openGroup == null && viewModel.openSeries == null }.orEmpty(),
     )
-    // a new choice or order comes in softly; typing a search answers at once
-    val moving = rearranging(
-        listOf(
-            only, viewModel.sort, viewModel.reversed, group,
-            viewModel.openSeries, openGroup,
-        ),
-        // what page it is goes out and comes in with its books
-        Drawn(
-            page = viewModel.openSeries ?: openGroup,
-            bySeries = group == LibraryGroup.SERIES && openGroup == null &&
-                    viewModel.openSeries == null,
-            numbered = viewModel.openSeries != null,
-            sections = sections,
-        ),
-    )
-    val drawn = moving.items
-    val shown = drawn.sections
+    val chosenBooks = chosenFor(only)
+    val sections = sectionsFor(chosenBooks)
     val selected = viewModel.selected
     var editing by remember { mutableStateOf<List<String>?>(null) } // whose series is being set
     var next by remember { mutableStateOf<List<String>?>(null) } // to be edited once the menu is away
@@ -226,6 +218,23 @@ fun LibraryScreen(
         )
         viewModel.unread = null
     }
+
+    // the choices lie side by side, to be swiped between
+    val choices = if (pills) statusChoices(here, only) else listOf(null)
+    val pager = rememberPagerState(choices.indexOf(only).coerceAtLeast(0)) { choices.size }
+    LaunchedEffect(only, choices) {
+        val at = choices.indexOf(only)
+        if (at >= 0 && at != pager.targetPage) pager.animateScrollToPage(at)
+    }
+    val latest by rememberUpdatedState(choices)
+    LaunchedEffect(pager) {
+        // the first is only where it started
+        snapshotFlow { pager.settledPage }.drop(1).collect { at ->
+            latest.getOrNull(at).let { if (viewModel.statusPills) viewModel.only = it }
+        }
+    }
+    // a swipe brings the pills back, to show where it has got to
+    LaunchedEffect(pager.targetPage) { scrolledAway = false }
 
     Scaffold(
         modifier = modifier, bottomBar = navigationBar,
@@ -304,10 +313,39 @@ fun LibraryScreen(
                             )
                         },
                     ) {
-                        CompositionLocalProvider(
-                            LocalHoldMotion provides viewModel.holdMotion,
-                            LocalScrolled provides offTop,
-                        ) {
+                        CompositionLocalProvider(LocalHoldMotion provides viewModel.holdMotion) {
+                            HorizontalPager(
+                                state = pager,
+                                key = { choices.getOrNull(it)?.name ?: "all" },
+                                modifier = Modifier.fillMaxSize(),
+                            ) { at ->
+                                val kind = choices.getOrNull(at)
+                                val books = chosenFor(kind)
+                                // a new order comes in softly; typing a search answers at once.
+                                // A change of pill does not: that one slides across
+                                val moving = rearranging(
+                                    listOf(
+                                        viewModel.sort, viewModel.reversed, group,
+                                        viewModel.openSeries, openGroup,
+                                    ),
+                                    // what page it is goes out and comes in with its books
+                                    Drawn(
+                                        page = viewModel.openSeries ?: openGroup,
+                                        bySeries = group == LibraryGroup.SERIES &&
+                                                openGroup == null && viewModel.openSeries == null,
+                                        numbered = viewModel.openSeries != null,
+                                        sections = sectionsFor(books),
+                                    ),
+                                )
+                                val drawn = moving.items
+                                val shown = drawn.sections
+                                // each keeps its own place; the bar above goes by the one in view
+                                val scrolled = remember { mutableStateOf(false) }
+                                LaunchedEffect(pager.currentPage == at, scrolled.value) {
+                                    if (pager.currentPage == at) offTop.value = scrolled.value
+                                }
+                                Box(Modifier.fillMaxSize()) {
+                                    CompositionLocalProvider(LocalScrolled provides scrolled) {
                             when (viewModel.asGrid) {
                                 true -> LibraryGrid(
                                     sections = shown,
@@ -346,6 +384,34 @@ fun LibraryScreen(
                                 )
                                 null -> Unit // a frame or two, while the choice is read
                             }
+                                    }
+                    if (shown.isEmpty() && library.isNotEmpty()) {
+                        // whichever is hiding them is the thing to offer to undo
+                        val query = viewModel.query.orEmpty().trim()
+                        NoBooks(
+                            message = when {
+                                query.isEmpty() -> "No books here"
+                                found.isEmpty() -> "No books match “$query”"
+                                else -> "Matches for “$query” are hidden"
+                            },
+                            action = when {
+                                found.isEmpty() -> "Clear search".takeIf { query.isNotEmpty() }
+                                books.isEmpty() && kind != null -> "Show all books"
+                                viewModel.openSeries != null -> "Search all books"
+                                else -> null
+                            },
+                            onAction = {
+                                when {
+                                    found.isEmpty() -> viewModel.query = ""
+                                    books.isEmpty() && kind != null -> viewModel.only = null
+                                    else -> viewModel.openSeries = null
+                                }
+                            },
+                            modifier = Modifier.align(Alignment.Center).arriving(moving.shown),
+                        )
+                    }
+                                }
+                            }
                         }
                     }
                     if (library.isEmpty()) {
@@ -362,31 +428,6 @@ fun LibraryScreen(
                             modifier = Modifier.align(Alignment.Center),
                         )
                     }
-                    if (shown.isEmpty() && library.isNotEmpty()) {
-                        // whichever is hiding them is the thing to offer to undo
-                        val query = viewModel.query.orEmpty().trim()
-                        NoBooks(
-                            message = when {
-                                query.isEmpty() -> "No books here"
-                                found.isEmpty() -> "No books match “$query”"
-                                else -> "Matches for “$query” are hidden"
-                            },
-                            action = when {
-                                found.isEmpty() -> "Clear search".takeIf { query.isNotEmpty() }
-                                chosenBooks.isEmpty() && only != null -> "Show all books"
-                                viewModel.openSeries != null -> "Search all books"
-                                else -> null
-                            },
-                            onAction = {
-                                when {
-                                    found.isEmpty() -> viewModel.query = ""
-                                    chosenBooks.isEmpty() && only != null -> viewModel.only = null
-                                    else -> viewModel.openSeries = null
-                                }
-                            },
-                            modifier = Modifier.align(Alignment.Center).arriving(moving.shown),
-                        )
-                    }
                 }
             }
             AnimatedVisibility(
@@ -396,7 +437,8 @@ fun LibraryScreen(
                 exit = slideOutVertically(tween(150)) { -it } + fadeOut(tween(100)),
                 modifier = Modifier.padding(top = bar),
             ) {
-                StatusPills(here, viewModel.only, onOnly = { viewModel.only = it })
+                // the one being swiped to is marked as the swipe goes
+                StatusPills(here, choices.getOrNull(pager.targetPage), onOnly = { viewModel.only = it })
             }
             // kept while the island folds away, when there is nothing to suggest any more
             var offered by remember { mutableStateOf(suggestions) }

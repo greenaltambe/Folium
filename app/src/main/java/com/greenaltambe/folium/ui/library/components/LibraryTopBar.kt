@@ -4,7 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import com.greenaltambe.folium.ui.navigation.FoldersSwitch
-import com.greenaltambe.folium.ui.navigation.Page
+import com.greenaltambe.folium.ui.navigation.LibraryView
 import com.greenaltambe.folium.ui.navigation.SettingsButton
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.withFrameNanos
@@ -230,17 +230,21 @@ internal fun RowScope.SearchIslands(
     }
 
     var choosing by remember { mutableStateOf(false) }
-    Island(name) {
+    Island(
+        name,
+        onClick = if (switches && !searching) ({ choosing = true }) else null,
+        clickLabel = "Books or folders",
+    ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(width = 48.dp, height = 48.dp)
                 .clip(CircleShape)
-                .clickable(
-                    enabled = searching || switches,
-                    onClickLabel = if (searching) "Close search" else "Books or folders",
-                    role = Role.Button,
-                ) { if (searching) onQueryChange(null) else choosing = true },
+                .then(
+                    if (searching) Modifier.clickable(
+                        onClickLabel = "Close search", role = Role.Button,
+                    ) { onQueryChange(null) } else Modifier
+                ),
         ) {
             Icon(icon, contentDescription = if (searching) "Close search" else null)
         }
@@ -258,13 +262,6 @@ internal fun RowScope.SearchIslands(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .then(
-                            if (switches) Modifier.clickable(
-                                onClickLabel = "Books or folders", role = Role.Button,
-                            ) { choosing = true } else Modifier
-                        )
-                        // in from the rounded corners, which would otherwise cut the letters
                         .padding(
                             start = if (switches) 6.dp else 0.dp, top = 2.dp, bottom = 2.dp,
                             end = if (switches) 8.dp else 16.dp,
@@ -274,7 +271,7 @@ internal fun RowScope.SearchIslands(
                     // large text must leave the buttons their room
                     Column(Modifier.widthIn(max = 128.dp)) { Title(title, detail) }
                     if (switches) Caret(choosing)
-                    FoldersSwitch(choosing, Page.LIBRARY, offset = (-50).dp) { choosing = false }
+                    FoldersSwitch(choosing, LibraryView.BOOKS, offset = (-50).dp) { choosing = false }
                 }
             }
         }
@@ -378,7 +375,12 @@ private fun SearchInput(
 
 // a pill raised off whatever is under it
 @Composable
-internal fun Island(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+internal fun Island(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null, // where the whole pill is one button
+    clickLabel: String? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
     // flat at the top of the page; the shadow comes once there is something beneath
     val shadow by animateDpAsState(
         if (LocalScrolled.current.value) 6.dp else 0.dp, tween(220), label = "shadow",
@@ -391,7 +393,14 @@ internal fun Island(modifier: Modifier = Modifier, content: @Composable RowScope
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(2.dp),
+            modifier = Modifier
+                // before the padding, so the press fills the pill to its edge
+                .then(
+                    if (onClick != null) Modifier.clickable(
+                        onClickLabel = clickLabel, role = Role.Button, onClick = onClick,
+                    ) else Modifier
+                )
+                .padding(2.dp),
             content = content,
         )
     }
@@ -406,10 +415,13 @@ internal fun RowScope.TitleIsland(
     words: Modifier = Modifier, // on the name itself, which is what a screen reader lands on
     caret: Boolean = false, // the name opens a choice
     open: Boolean = false, // that choice is showing
+    onClick: (() -> Unit)? = null, // of the whole pill
     before: @Composable () -> Unit,
 ) {
     // gives way to the buttons beside it when the name or the text is large
-    Island(modifier.weight(1f, fill = false).padding(end = 8.dp)) {
+    Island(
+        modifier.weight(1f, fill = false).padding(end = 8.dp), onClick, "Books or folders",
+    ) {
         before()
         Row(
             verticalAlignment = Alignment.CenterVertically,

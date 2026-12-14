@@ -74,7 +74,6 @@ enum class Page(
         FoliumAppScreen.Library, "Library",
         Ph.Books, Ph.BooksFill,
     ),
-    FOLDERS(FoliumAppScreen.Folders, "Folders", Ph.Folder, Ph.FolderFill),
     DISCOVER(FoliumAppScreen.Discover, "Discover", Ph.Globe, Ph.Globe),
     JOURNAL(FoliumAppScreen.Journal, "Journal", Ph.BookmarksSimple, Ph.BookmarksSimpleFill),
     SETTINGS(
@@ -116,13 +115,12 @@ fun FoliumNavigationBar(
             content = {
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     BAR.forEach { page ->
-                        // Folders is another view of the Library, and has no button of its own
-                        val chosen = page == if (current == Page.FOLDERS) Page.LIBRARY else current
+                        val chosen = page == current
                         NavButton(
                             icon = if (chosen) page.chosenIcon else page.icon,
                             label = page.label,
                             chosen = chosen,
-                            onClick = { if (page != current) onSelect(page) },
+                            onClick = { onSelect(page) }, // again, on the one chosen, too
                         )
                     }
                 }

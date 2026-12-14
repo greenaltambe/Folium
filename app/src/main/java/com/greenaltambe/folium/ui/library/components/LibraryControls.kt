@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.greenaltambe.folium.ui.reader.components.cardInset
 import com.greenaltambe.folium.ui.reader.components.RowGroup
@@ -47,6 +51,13 @@ private fun countOf(books: List<ShelvedBook>, status: ReadStatus?) =
 /** How tall [StatusPills] stand: their 48dp of touch. */
 internal val PILLS_HEIGHT = 48.dp
 
+/** What can be shown, in the order of the pills: all, then each kind. */
+internal fun statusChoices(books: List<ShelvedBook>, only: ReadStatus?): List<ReadStatus?> =
+    (listOf<ReadStatus?>(null) + ReadStatus.entries).filter {
+        // setting books aside is not for everyone: the choice comes with the first one
+        it != ReadStatus.SET_ASIDE || only == it || countOf(books, it) > 0
+    }
+
 /** Which books to show, by how the reading of them stands: a row of small pills, always to hand. */
 @Composable
 internal fun StatusPills(
@@ -63,18 +74,21 @@ internal fun StatusPills(
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 12.dp),
     ) {
-        (listOf<ReadStatus?>(null) + ReadStatus.entries).forEach { status ->
-            // setting books aside is not for everyone: the pill comes with the first one
-            if (status == ReadStatus.SET_ASIDE && only != status && countOf(books, status) == 0) {
-                return@forEach
+        statusChoices(books, only).forEach { status ->
+            // the one chosen is brought into sight, having perhaps been swiped to
+            val inSight = remember { BringIntoViewRequester() }
+            LaunchedEffect(only == status) {
+                if (only == status) inSight.bringIntoView()
             }
-            CountPill(
-                label = status?.label ?: "All",
-                icon = status?.icon ?: Ph.SquaresFour,
-                count = countOf(books, status),
-                selected = only == status,
-                onClick = { onOnly(status) },
-            )
+            Box(Modifier.bringIntoViewRequester(inSight)) {
+                CountPill(
+                    label = status?.label ?: "All",
+                    icon = status?.icon ?: Ph.SquaresFour,
+                    count = countOf(books, status),
+                    selected = only == status,
+                    onClick = { onOnly(status) },
+                )
+            }
         }
     }
 }

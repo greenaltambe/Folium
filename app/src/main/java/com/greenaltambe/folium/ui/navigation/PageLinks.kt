@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.navigation
 
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,13 +29,23 @@ import com.greenaltambe.folium.ui.reader.components.BouncyToolbarButton
 /** The way to a page, for the headers: not every page has a button in the bar. */
 val LocalShowPage = compositionLocalOf<(Page) -> Unit> { {} }
 
+/** The two ways the Library tab shows the books. */
+enum class LibraryView(val label: String, val icon: ImageVector, val chosenIcon: ImageVector) {
+    BOOKS("Library", Ph.Books, Ph.BooksFill),
+    FOLDERS("Folders", Ph.Folder, Ph.FolderFill),
+}
+
+val LocalShowView = compositionLocalOf<(LibraryView) -> Unit> { {} }
+
 /**
  * The choice between all books and folders, hung from the name of either, with [current] marked.
  * [offset] brings its edge into line with the pill's, wherever in the pill it hangs from.
  */
 @Composable
-internal fun FoldersSwitch(open: Boolean, current: Page, offset: Dp, onDismiss: () -> Unit) {
-    val show = LocalShowPage.current
+internal fun FoldersSwitch(
+    open: Boolean, current: LibraryView, offset: Dp, onDismiss: () -> Unit,
+) {
+    val show = LocalShowView.current
     DropdownMenu(
         expanded = open,
         onDismissRequest = onDismiss,
@@ -44,13 +55,13 @@ internal fun FoldersSwitch(open: Boolean, current: Page, offset: Dp, onDismiss: 
         shadowElevation = 8.dp,
         modifier = Modifier.widthIn(min = 208.dp).padding(horizontal = 8.dp),
     ) {
-        listOf(Page.LIBRARY, Page.FOLDERS).forEach { page ->
-            val chosen = page == current
+        LibraryView.entries.forEach { view ->
+            val chosen = view == current
             Surface(
                 selected = chosen,
                 onClick = {
                     onDismiss()
-                    if (!chosen) show(page)
+                    if (!chosen) show(view)
                 },
                 shape = CircleShape,
                 color = if (chosen) MaterialTheme.colorScheme.secondaryContainer
@@ -67,11 +78,11 @@ internal fun FoldersSwitch(open: Boolean, current: Page, offset: Dp, onDismiss: 
                         .padding(horizontal = 16.dp),
                 ) {
                     Icon(
-                        if (chosen) page.chosenIcon else page.icon, contentDescription = null,
+                        if (chosen) view.chosenIcon else view.icon, contentDescription = null,
                         Modifier.size(22.dp),
                     )
                     Text(
-                        page.label, style = MaterialTheme.typography.titleSmall,
+                        view.label, style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.weight(1f),
                     )
                     if (chosen) Icon(Ph.Check, contentDescription = null, Modifier.size(18.dp))

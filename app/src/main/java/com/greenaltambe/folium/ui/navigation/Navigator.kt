@@ -1,5 +1,13 @@
 package com.greenaltambe.folium.ui.navigation
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableSharedFlow
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.collectAsState
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.AnimatedContent
+import com.greenaltambe.folium.FoliumApplication
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.background
 import androidx.compose.runtime.CompositionLocalProvider
@@ -145,7 +153,19 @@ fun Navigator(
         Unit
     }
 
-    CompositionLocalProvider(LocalShowPage provides show) {
+    // which view of the Library was used last; null for the moment it takes to read
+    val preferences = (context.applicationContext as FoliumApplication)
+        .container.readerPreferencesRepository
+    val folderView by remember(preferences) { preferences.libraryFoldersFlow }
+        .collectAsState(null as Boolean?)
+    val scope = rememberCoroutineScope()
+    val toTop = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
+    val showView: (LibraryView) -> Unit = { view ->
+        scrolledAway = false
+        scope.launch { preferences.setLibraryFolders(view == LibraryView.FOLDERS) }
+    }
+
+    CompositionLocalProvider(LocalShowPage provides show, LocalShowView provides showView) {
     // painted, as the window behind is white and would show through pages fading into each other
     val behind = MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxSize().background(behind).nestedScroll(scrolls)) {
@@ -200,13 +220,28 @@ fun Navigator(
             },
             popExitTransition = { if (targetState.isPage()) leave() else null },
         ) {
-            LibraryScreen(
-                onBookClick = openBook,
-                navigationBar = gap,
-                onCovering = { covered = it },
-                onMoved = { scrolledAway = false },
-                modifier = Modifier.fillMaxSize()
-            )
+            // one tab with two views, each keeping its own place while the other is shown
+            val held = rememberSaveableStateHolder()
+            AnimatedContent(
+                targetState = folderView,
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+                label = "view",
+            ) { folders ->
+                if (folders != null) held.SaveableStateProvider(folders) {
+                    if (folders) FoldersScreen(
+                        onBookClick = openBook,
+                        navigationBar = gap,
+                        onMoved = { scrolledAway = false },
+                        toTop = toTop,
+                    ) else LibraryScreen(
+                        onBookClick = openBook,
+                        navigationBar = gap,
+                        onCovering = { covered = it },
+                        onMoved = { scrolledAway = false },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
         }
 
         page<FoliumAppScreen.Journal>(opening) {
@@ -249,14 +284,6 @@ fun Navigator(
             )
         }
 
-        page<FoliumAppScreen.Folders>(opening) {
-            FoldersScreen(
-                onBookClick = openBook,
-                navigationBar = gap,
-                onMoved = { scrolledAway = false },
-            )
-        }
-
         page<FoliumAppScreen.Settings>(opening) {
             LibrarySettingsScreen(
                 navigationBar = gap,
@@ -273,7 +300,11 @@ fun Navigator(
         ) {
             FoliumNavigationBar(
                 current = page ?: lastPage,
-                onSelect = show,
+                onSelect = { chosen ->
+                    if (chosen != page) show(chosen)
+                    // the Library's button, pressed where it already is, goes to the top
+                    else if (chosen == Page.LIBRARY) toTop.tryEmit(Unit)
+                },
                 reading = reading?.book?.title,
                 onContinue = goOn,
                 onDetails = { peeking = true },

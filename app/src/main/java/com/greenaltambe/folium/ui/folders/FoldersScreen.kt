@@ -1,7 +1,9 @@
 package com.greenaltambe.folium.ui.folders
 
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.Flow
 import androidx.compose.foundation.shape.CircleShape
-import com.greenaltambe.folium.ui.navigation.Page
+import com.greenaltambe.folium.ui.navigation.LibraryView
 import com.greenaltambe.folium.ui.navigation.FoldersSwitch
 import com.greenaltambe.folium.ui.navigation.SettingsButton
 import com.greenaltambe.folium.ui.library.components.ReportScroll
@@ -134,6 +136,7 @@ fun FoldersScreen(
     onBookClick: (String) -> Unit,
     navigationBar: @Composable () -> Unit,
     onMoved: () -> Unit = {}, // into or out of a folder
+    toTop: Flow<Unit> = emptyFlow(), // asked to go back to the top folder
     folders: LibrarySettingsViewModel = viewModel(factory = LibrarySettingsViewModel.Factory),
     library: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
 ) {
@@ -154,6 +157,12 @@ fun FoldersScreen(
         if (path.isEmpty()) root = null else down = path.dropLast(1).joinToString("/")
     }
     BackHandler(enabled = open != null) { up() }
+    LaunchedEffect(toTop) {
+        toTop.collect {
+            root = null
+            down = ""
+        }
+    }
     LaunchedEffect(root, down) { onMoved() }
 
     val addFolder = rememberFolderPicker(folders::addDirectory)
@@ -241,9 +250,8 @@ fun FoldersScreen(
                                 // at the top, the name leads back to all the books
                                 caret = top,
                                 open = choosing,
-                                words = (if (top) Modifier.clip(RoundedCornerShape(16.dp)).clickable(
-                                    onClickLabel = "Books or folders", role = Role.Button,
-                                ) { choosing = true } else Modifier).semantics {
+                                onClick = if (top) ({ choosing = true }) else null,
+                                words = Modifier.semantics {
                                     customActions = listOf(
                                         CustomAccessibilityAction("Scan folders for books") {
                                             folders.scanAllDirectories(); true
@@ -255,17 +263,9 @@ fun FoldersScreen(
                                     BouncyToolbarButton(
                                         Ph.ArrowLeft, "Up one folder", ::up, compact = true,
                                     )
-                                } else Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(CircleShape)
-                                        .clickable(
-                                            onClickLabel = "Books or folders", role = Role.Button,
-                                        ) { choosing = true },
-                                ) {
+                                } else Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                                     Icon(Ph.Folder, contentDescription = null)
-                                    FoldersSwitch(choosing, Page.FOLDERS, offset = (-2).dp) {
+                                    FoldersSwitch(choosing, LibraryView.FOLDERS, offset = (-2).dp) {
                                         choosing = false
                                     }
                                 }

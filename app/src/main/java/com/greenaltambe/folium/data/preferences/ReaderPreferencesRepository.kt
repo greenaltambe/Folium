@@ -44,6 +44,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val REMIND_HOUR = intPreferencesKey("review_reminder_hour")
         val DOWNLOAD_FOLDER = stringPreferencesKey("download_folder") // a folder tree
         val DOWNLOAD_ONE_FOLDER = booleanPreferencesKey("download_one_folder")
+        val LIBRARY_FOLDERS = booleanPreferencesKey("library_folders") // the view last used
         val SHELF_STYLE = stringPreferencesKey("shelf_style")
         val STATUS_PILLS = booleanPreferencesKey("status_pills")
         val COUNT_PLATES = booleanPreferencesKey("count_plates")
@@ -177,6 +178,12 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         .map { it[DOWNLOAD_ONE_FOLDER] ?: false }
 
     suspend fun setDownloadOneFolder(one: Boolean) = updatePreferences(DOWNLOAD_ONE_FOLDER, one)
+
+    val libraryFoldersFlow: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[LIBRARY_FOLDERS] ?: false }
+
+    suspend fun setLibraryFolders(folders: Boolean) = updatePreferences(LIBRARY_FOLDERS, folders)
 
     val shelfStyleFlow: Flow<ShelfStyle> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
