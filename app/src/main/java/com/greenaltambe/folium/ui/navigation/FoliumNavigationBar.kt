@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalConfiguration
 
 /** The app's pages. */
 enum class Page(
@@ -75,6 +76,7 @@ enum class Page(
         Ph.Books, Ph.BooksFill,
     ),
     FOLDERS(FoliumAppScreen.Folders, "Folders", Ph.Folder, Ph.FolderFill),
+    DISCOVER(FoliumAppScreen.Discover, "Discover", Ph.Globe, Ph.Globe),
     JOURNAL(FoliumAppScreen.Journal, "Journal", Ph.BookmarksSimple, Ph.BookmarksSimpleFill),
     SETTINGS(
         FoliumAppScreen.Settings, "Settings", Ph.Gear, Ph.GearFill,
@@ -94,8 +96,12 @@ fun FoliumNavigationBar(
     onContinue: () -> Unit,
     onDetails: () -> Unit, // of the book to go on with, asked for by holding
 ) {
+    // five pages and the book to go on with: on a narrow screen the buttons close up
+    val tight = LocalConfiguration.current.screenWidthDp < 400
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(
+            if (tight) 4.dp else 8.dp, Alignment.CenterHorizontally,
+        ),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
@@ -108,7 +114,7 @@ fun FoliumNavigationBar(
     ) {
         HorizontalFloatingToolbar(
             expanded = true,
-            contentPadding = PaddingValues(6.dp),
+            contentPadding = PaddingValues(if (tight) 4.dp else 6.dp),
             modifier = Modifier.floating(),
             content = {
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -118,6 +124,7 @@ fun FoliumNavigationBar(
                             icon = if (chosen) page.chosenIcon else page.icon,
                             label = page.label,
                             chosen = chosen,
+                            tight = tight,
                             onClick = { if (!chosen) onSelect(page) },
                         )
                     }
@@ -160,11 +167,13 @@ private fun pressedBy(source: MutableInteractionSource): Boolean {
 
 // the toolbar button with its name under it: chosen, it fills and widens; held, it squares off
 @Composable
-private fun NavButton(icon: ImageVector, label: String, chosen: Boolean, onClick: () -> Unit) {
+private fun NavButton(
+    icon: ImageVector, label: String, chosen: Boolean, tight: Boolean, onClick: () -> Unit,
+) {
     val source = remember { MutableInteractionSource() }
     val pressed = pressedBy(source)
     val width by animateDpAsState(
-        if (chosen) 72.dp else 56.dp,
+        if (chosen) { if (tight) 62.dp else 72.dp } else { if (tight) 48.dp else 56.dp },
         spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow), label = "width",
     )
     val corner by animateDpAsState(

@@ -680,8 +680,19 @@ internal fun Cover(
     modifier: Modifier = Modifier,
     mark: Float? = null,
     shape: Shape = coverShape,
+) = Cover(book.title, book.author, book.coverPath, modifier, mark, shape)
+
+/** The same for a book known only by its name and [picture], if it has one. */
+@Composable
+internal fun Cover(
+    title: String,
+    author: String?,
+    picture: Any?,
+    modifier: Modifier = Modifier,
+    mark: Float? = null,
+    shape: Shape = coverShape,
 ) {
-    var unreadable by remember(book.coverPath) { mutableStateOf(false) }
+    var unreadable by remember(picture) { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -693,21 +704,21 @@ internal fun Cover(
                 if (mark != null) mark(mark)
             }
     ) {
-        if (book.coverPath == null || unreadable) {
+        if (picture == null || unreadable) {
             Column(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxSize().padding(8.dp),
             ) {
                 Text(
-                    text = book.title,
+                    text = title,
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     textAlign = TextAlign.Center,
                     maxLines = 5,
                     overflow = TextOverflow.Ellipsis,
                 )
-                book.author?.let {
+                author?.let {
                     Text(
                         text = it,
                         style = MaterialTheme.typography.labelSmall,
@@ -721,7 +732,7 @@ internal fun Cover(
             }
         } else {
             AsyncImage(
-                model = book.coverPath,
+                model = picture,
                 contentDescription = null, // the book says which it is
                 contentScale = ContentScale.Crop,
                 onError = { unreadable = true },

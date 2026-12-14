@@ -203,6 +203,7 @@ internal fun RowScope.SearchIslands(
     presence: Transition<EnterExitState>, // whether this set of islands is coming or going
     name: Modifier,
     actions: Modifier,
+    onSubmit: () -> Unit = {}, // the keyboard's search key, where typing alone does not search
 ) {
     val searching = query != null
     // one curve for everything, so the widths always add up to what there is room for
@@ -272,6 +273,7 @@ internal fun RowScope.SearchIslands(
                     onQueryChange = onQueryChange,
                     closing = !searching,
                     hint = hint,
+                    onSubmit = onSubmit,
                     modifier = Modifier
                         // laid out at its full width and cut off, so nothing in it is squeezed
                         .width(widest * open)
@@ -306,6 +308,7 @@ private fun SearchInput(
     closing: Boolean,
     modifier: Modifier = Modifier,
     hint: String,
+    onSubmit: () -> Unit = {},
 ) {
     // the hint and the cross are gone before the field has moved far enough to cut them
     val shown by animateFloatAsState(if (closing) 0f else 1f, tween(90), label = "shown")
@@ -318,7 +321,10 @@ private fun SearchInput(
         textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        keyboardActions = KeyboardActions(onSearch = {
+            focusManager.clearFocus()
+            onSubmit()
+        }),
         modifier = modifier.height(48.dp),
         decorationBox = { field ->
             Row(

@@ -206,5 +206,6 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
             )
         }
         ReminderSetting()
+        DownloadSetting()
     }
 }

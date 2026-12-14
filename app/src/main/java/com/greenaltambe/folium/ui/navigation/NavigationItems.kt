@@ -27,6 +27,9 @@ sealed interface FoliumAppScreen {
     data object Journal : FoliumAppScreen
 
     @Serializable
+    data object Discover : FoliumAppScreen
+
+    @Serializable
     data object Folders : FoliumAppScreen
 
     @Serializable

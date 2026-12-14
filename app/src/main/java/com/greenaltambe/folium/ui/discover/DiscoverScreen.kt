@@ -1,0 +1,408 @@
+package com.greenaltambe.folium.ui.discover
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.greenaltambe.folium.data.download.Catalogue
+import com.greenaltambe.folium.data.download.Entry
+import com.greenaltambe.folium.data.download.coverOf
+import com.greenaltambe.folium.data.download.isBook
+import com.greenaltambe.folium.ui.icons.Ph
+import com.greenaltambe.folium.ui.library.components.Caption
+import com.greenaltambe.folium.ui.library.components.Cover
+import com.greenaltambe.folium.ui.library.components.FRONT
+import com.greenaltambe.folium.ui.library.components.LIFT
+import com.greenaltambe.folium.ui.library.components.LocalScrolled
+import com.greenaltambe.folium.ui.library.components.ReportScroll
+import com.greenaltambe.folium.ui.library.components.SearchIslands
+import com.greenaltambe.folium.ui.library.components.TitleIsland
+import com.greenaltambe.folium.ui.reader.components.BouncyChip
+import com.greenaltambe.folium.ui.reader.components.BouncyToolbarButton
+import java.io.File
+
+/** The picture at [url] as a file on the phone, once it is here. */
+@Composable
+internal fun remoteCover(url: String?): File? {
+    val folder = File(LocalContext.current.cacheDir, "catalogue-covers")
+    val picture by produceState<File?>(null, url) {
+        value = url?.let { Catalogue.picture(it, folder) }
+    }
+    return picture
+}
+
+/** Free books to be had: Project Gutenberg's, to browse by kind or search. */
+@Composable
+fun DiscoverScreen(
+    navigationBar: @Composable () -> Unit,
+    discover: DiscoverViewModel = viewModel(factory = DiscoverViewModel.Factory),
+) {
+    val open = discover.open
+    // each list, and the front page, keeps its own place
+    val front = rememberLazyListState()
+    val state = if (open == null) front else remember(open) { LazyListState() }
+    val scrolled = remember { mutableStateOf(false) }
+    ReportScroll(state, scrolled)
+    BackHandler(open != null || discover.query != null) { discover.back() }
+
+    Scaffold(
+        bottomBar = navigationBar,
+        topBar = {
+            Box {
+                // keeps the status bar readable over what scrolls beneath it
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
+                )
+                CompositionLocalProvider(LocalScrolled provides scrolled) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                    ) {
+                        if (open != null && discover.query == null) {
+                            TitleIsland(open.name, "Project Gutenberg") {
+                                BouncyToolbarButton(Ph.ArrowLeft, "Back", discover::back, compact = true)
+                            }
+                        } else SearchIslands(
+                            Ph.Globe, "Discover", "Gutenberg", "Title or author",
+                            query = discover.query,
+                            onQueryChange = discover::typed,
+                            onSearchFocus = {},
+                            onOptions = null,
+                            presence = updateTransition(EnterExitState.Visible, "islands"),
+                            name = Modifier,
+                            actions = Modifier,
+                            onSubmit = discover::search,
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        LazyColumn(
+            state = state,
+            contentPadding = PaddingValues(
+                top = padding.calculateTopPadding() + 4.dp,
+                bottom = padding.calculateBottomPadding() + 16.dp,
+            ),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (open == null) front(discover) else list(discover, open.listing)
+        }
+    }
+
+    BookSheet(discover)
+}
+
+private val SIDE = Modifier.padding(horizontal = 16.dp)
+
+private fun LazyListScope.front(discover: DiscoverViewModel) {
+    item { Heading("Popular", "See all") { discover.show("Popular", discover.popular) } }
+    item {
+        Loading(discover, discover.popular)
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+        ) {
+            items(discover.popular.entries.filter(::isBook).take(12)) { entry ->
+                BigCover(discover, entry)
+            }
+        }
+        Waiting(discover, discover.popular)
+    }
+    item { Heading("Browse") }
+    item {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+        ) {
+            items(Topic.entries) { topic -> Tile(topic) { discover.show(topic) } }
+        }
+    }
+    item { Heading("Latest", "See all") { discover.show("Latest", discover.latest) } }
+    item {
+        Loading(discover, discover.latest)
+        Waiting(discover, discover.latest)
+    }
+    itemsIndexed(discover.latest.entries.filter(::isBook).take(5)) { at, entry ->
+        if (at > 0) Line()
+        BookRow(discover, entry)
+    }
+    item {
+        BouncyChip(
+            onClick = discover::surprise,
+            modifier = SIDE.fillMaxWidth().padding(top = 8.dp),
+        ) { Text("Surprise me") }
+    }
+    item {
+        Text(
+            "Books from Project Gutenberg are public domain in the USA. Check the law where you live.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        )
+    }
+}
+
+private fun LazyListScope.list(discover: DiscoverViewModel, listing: Listing) {
+    val (books, others) = listing.entries.partition(::isBook)
+    item { Loading(discover, listing) }
+    // ways on to authors, subjects and the like: chips over the books, or the list itself
+    if (books.isNotEmpty() && others.isNotEmpty()) item {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+        ) {
+            items(others) { entry ->
+                BouncyChip(onClick = { discover.open(entry) }, minHeight = 48.dp) {
+                    Text(entry.title)
+                }
+            }
+        }
+    }
+    val shown = books.ifEmpty { others }
+    itemsIndexed(shown) { at, entry ->
+        // nearing the end asks for more
+        if (at >= shown.lastIndex - 3 && !listing.failed) {
+            LaunchedEffect(listing.next) { discover.more(listing) }
+        }
+        if (at > 0) Line()
+        BookRow(discover, entry)
+    }
+    item { Waiting(discover, listing) }
+}
+
+// the first page of a list is fetched when it is first shown
+@Composable
+private fun Loading(discover: DiscoverViewModel, listing: Listing) {
+    LaunchedEffect(listing) {
+        if (listing.entries.isEmpty()) discover.more(listing)
+    }
+}
+
+// what stands under a list: working, failed, or nothing there
+@Composable
+private fun Waiting(discover: DiscoverViewModel, listing: Listing) {
+    val empty = listing.entries.isEmpty()
+    if (!listing.loading && !listing.failed && !empty) return
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+        when {
+            listing.failed -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Couldn't get the list. Check your connection.")
+                BouncyChip(onClick = { discover.more(listing) }) { Text("Try again") }
+            }
+
+            listing.loading || listing.next != null -> CircularProgressIndicator()
+            else -> Text("Nothing found")
+        }
+    }
+}
+
+@Composable
+private fun Heading(title: String, action: String? = null, onAction: () -> Unit = {}) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(start = 24.dp, end = 16.dp, top = 8.dp),
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        if (action != null) Text(
+            action,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .clickable(onClickLabel = "$action of $title", role = Role.Button, onClick = onAction)
+                .padding(horizontal = 8.dp, vertical = 14.dp),
+        )
+    }
+}
+
+private fun byline(entry: Entry) = entry.detail.ifEmpty { entry.authors.joinToString() }
+
+// a cover as the library's grid stands it: rounded, and lifted off the page
+@Composable
+private fun Front(entry: Entry, author: String?, width: Dp, modifier: Modifier = Modifier) {
+    Box(modifier.width(width).aspectRatio(2f / 3f).dropShadow(FRONT, LIFT)) {
+        Cover(
+            entry.title, author, remoteCover(coverOf(entry)),
+            Modifier.fillMaxSize(), shape = FRONT,
+        )
+    }
+}
+
+@Composable
+private fun BigCover(discover: DiscoverViewModel, entry: Entry) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .width(140.dp)
+            .clickable(onClickLabel = "About this book") { discover.open(entry) }
+            .semantics(mergeDescendants = true) {},
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Front(entry, byline(entry), 140.dp)
+            if (discover.opening === entry) CircularProgressIndicator()
+        }
+        Caption(entry.title, byline(entry))
+    }
+}
+
+// a line of a list, as bookmarks and highlights are: flat, with the cover to the fore
+@Composable
+private fun BookRow(discover: DiscoverViewModel, entry: Entry) {
+    val book = isBook(entry)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = if (book) "About this book" else "Open") {
+                discover.open(entry)
+            }
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 24.dp, vertical = 14.dp),
+    ) {
+        if (book) Front(entry, null, 88.dp)
+        Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(
+                entry.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val by = byline(entry)
+            if (by.isNotEmpty()) Text(
+                by,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        when {
+            discover.opening === entry ->
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+
+            book && discover.has(entry.title, byline(entry)) -> Icon(
+                Ph.Check, contentDescription = "In your library",
+                tint = MaterialTheme.colorScheme.primary,
+            )
+
+            else -> Icon(Ph.CaretRight, contentDescription = null, Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun Line() {
+    HorizontalDivider(Modifier.padding(horizontal = 24.dp))
+}
+
+// each kind has its own colour: pale with dark lettering by day, deep with pale lettering by night
+private fun look(topic: Topic): Pair<ImageVector, Color> = when (topic) {
+    Topic.FICTION -> Ph.BookOpen to Color(0xFFFFC49B)
+    Topic.ADVENTURE -> Ph.Globe to Color(0xFFFFE57A)
+    Topic.DETECTIVE -> Ph.MagnifyingGlass to Color(0xFFA9E5E3)
+    Topic.ROMANCE -> Ph.Coffee to Color(0xFFFFC7DC)
+    Topic.SCIENCE_FICTION -> Ph.Moon to Color(0xFFCFC4FF)
+    Topic.POETRY -> Ph.TextItalic to Color(0xFFC8EBA8)
+    Topic.HISTORY -> Ph.Clock to Color(0xFFE6D3B5)
+    Topic.CHILDREN -> Ph.Sun to Color(0xFFB7DCFF)
+}
+
+@Composable
+private fun Tile(topic: Topic, onClick: () -> Unit) {
+    val (icon, tint) = look(topic)
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val fill = if (dark) Color(tint.red * 0.32f, tint.green * 0.32f, tint.blue * 0.32f) else tint
+    val ink = if (dark) Color.White else Color(0xFF1C1B1F)
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = fill,
+        contentColor = ink,
+        modifier = Modifier
+            .width(112.dp)
+            .heightIn(min = 120.dp)
+            .semantics { contentDescription = "Browse ${topic.label}" },
+    ) {
+        Column(
+            verticalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.heightIn(min = 120.dp).padding(12.dp),
+        ) {
+            Text(topic.label, style = MaterialTheme.typography.titleSmall, maxLines = 2)
+            Icon(icon, contentDescription = null, Modifier.align(Alignment.End).size(36.dp))
+        }
+    }
+}

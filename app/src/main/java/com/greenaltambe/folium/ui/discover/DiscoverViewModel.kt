@@ -1,0 +1,289 @@
+package com.greenaltambe.folium.ui.discover
+
+import android.content.Context
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
+import androidx.documentfile.provider.DocumentFile
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.greenaltambe.folium.FoliumApplication
+import com.greenaltambe.folium.data.db.BookRepository
+import com.greenaltambe.folium.data.download.BookSaver
+import com.greenaltambe.folium.data.download.Catalogue
+import com.greenaltambe.folium.data.download.Destination
+import com.greenaltambe.folium.data.download.Entry
+import com.greenaltambe.folium.data.download.bookOf
+import com.greenaltambe.folium.data.download.canWrite
+import com.greenaltambe.folium.data.download.epubOf
+import com.greenaltambe.folium.data.download.fileName
+import com.greenaltambe.folium.data.download.keepFolder
+import com.greenaltambe.folium.data.download.suggestFolder
+import com.greenaltambe.folium.data.parser.Creator
+import com.greenaltambe.folium.data.parser.authorsFrom
+import com.greenaltambe.folium.data.parser.normalizeForSearch
+import com.greenaltambe.folium.data.preferences.ReaderPreferencesRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.io.File
+import java.net.URLEncoder
+
+private const val GUTENBERG = "https://www.gutenberg.org/ebooks/search.opds/"
+
+private const val RANDOM = "$GUTENBERG?sort_order=random"
+
+/** A kind of book to browse, which the catalogue answers as a search. */
+enum class Topic(val label: String, val words: String) {
+    FICTION("Fiction", "fiction"),
+    ADVENTURE("Adventure", "adventure"),
+    DETECTIVE("Detective", "detective"),
+    ROMANCE("Romance", "love stories"),
+    SCIENCE_FICTION("Science fiction", "science fiction"),
+    POETRY("Poetry", "poetry"),
+    HISTORY("History", "history"),
+    CHILDREN("Children", "children"),
+}
+
+/** A list gone into, and what to call it. */
+class Opened(val name: String, val listing: Listing)
+
+/** One list on screen, filled a page at a time. */
+class Listing(val url: String) {
+    var entries by mutableStateOf<List<Entry>>(emptyList())
+    var next by mutableStateOf<String?>(url)
+    var loading by mutableStateOf(false)
+    var failed by mutableStateOf(false)
+}
+
+/** A book being looked at, and how fetching it stands. */
+class Chosen(val book: Entry) {
+    val authors = authorsFrom(book.authors.map { Creator(it, null) })
+    val author: String? = authors.firstOrNull()
+    var destination by mutableStateOf<Destination?>(null) // null until a books folder is picked
+    var folders by mutableStateOf<List<String>>(emptyList())
+    var progress by mutableStateOf<Float?>(null) // while fetching and saving
+    var done by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+}
+
+class DiscoverViewModel(
+    private val context: Context,
+    private val saver: BookSaver,
+    private val books: BookRepository,
+    private val preferences: ReaderPreferencesRepository,
+) : ViewModel() {
+    val popular = Listing("$GUTENBERG?sort_order=downloads")
+    val latest = Listing("$GUTENBERG?sort_order=release_date")
+
+    // lists gone into from the front page, the last on top
+    private val trail = mutableStateListOf<Opened>()
+    val open: Opened? get() = trail.lastOrNull()
+
+    /** What is being searched for; null when not searching. */
+    var query by mutableStateOf<String?>(null)
+        private set
+
+    /** The library's own books, by name, to tick the ones already had. */
+    var had by mutableStateOf<Map<String, List<String>>>(emptyMap())
+        private set
+
+    init {
+        viewModelScope.launch {
+            books.observeBooks().collect { all ->
+                had = all.groupBy({ plain(it.title) }, { plain(it.author.orEmpty()) })
+            }
+        }
+    }
+
+    private fun plain(text: String) = normalizeForSearch(text).trim().lowercase()
+
+    fun has(title: String, author: String?): Boolean {
+        val by = had[plain(title)] ?: return false
+        return author.isNullOrBlank() || by.any { plain(author) in it }
+    }
+
+    fun show(name: String, listing: Listing) {
+        trail.add(Opened(name, listing))
+    }
+
+    fun show(topic: Topic) = show(
+        topic.label,
+        Listing("$GUTENBERG?sort_order=downloads&query=" + URLEncoder.encode(topic.words, "UTF-8")),
+    )
+
+    fun surprise() = show("Surprise me", Listing(RANDOM))
+
+    fun typed(text: String?) {
+        query = text
+        if (text.isNullOrEmpty()) trail.clear()
+    }
+
+    fun search() {
+        val words = query?.trim().orEmpty()
+        if (words.isEmpty()) return
+        trail.clear()
+        show("Search", Listing("$GUTENBERG?query=" + URLEncoder.encode(words, "UTF-8")))
+    }
+
+    fun back() {
+        trail.removeLastOrNull()
+        if (trail.isEmpty()) query = null
+    }
+
+    var opening by mutableStateOf<Entry?>(null) // the line being opened
+        private set
+
+    var chosen by mutableStateOf<Chosen?>(null)
+        private set
+    private var fetching: Job? = null
+
+    /** The next page, asked for only as the end of the list comes into view. */
+    fun more(listing: Listing) {
+        val url = listing.next ?: return
+        if (listing.loading) return
+        listing.loading = true
+        listing.failed = false
+        viewModelScope.launch {
+            try {
+                val feed = Catalogue.feed(url)
+                listing.entries += feed.entries
+                listing.next = feed.next
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("Discover", "Could not read $url", e)
+                listing.failed = true
+            } finally {
+                listing.loading = false
+            }
+        }
+    }
+
+    /** A line of a list: a book to look at, or a further list. */
+    fun open(entry: Entry) {
+        if (entry.downloads.isNotEmpty()) return choose(entry)
+        val url = entry.more ?: return
+        fetching?.cancel()
+        opening = entry
+        fetching = viewModelScope.launch {
+            try {
+                val feed = Catalogue.feed(url)
+                val book = bookOf(feed)
+                if (book != null) choose(book) else show(
+                    entry.title,
+                    Listing(url).apply {
+                        entries = feed.entries
+                        next = feed.next
+                    },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("Discover", "Could not read $url", e)
+                Toast.makeText(context, "Couldn't get this. Check your connection.", Toast.LENGTH_SHORT)
+                    .show()
+            } finally {
+                opening = null
+            }
+        }
+    }
+
+    fun close() {
+        chosen = null
+    }
+
+    private fun choose(book: Entry) {
+        val next = Chosen(book)
+        chosen = next
+        viewModelScope.launch {
+            place(next, preferences.downloadFolderFlow.first())
+        }
+    }
+
+    // where this book would go in the books folder at [root]
+    private suspend fun place(chosen: Chosen, root: String) {
+        if (root.isEmpty() || !canWrite(context, root)) return
+        val name = DocumentFile.fromTreeUri(context, root.toUri())?.takeIf { it.exists() }?.name
+            ?: return
+        val there = saver.foldersIn(root)
+        chosen.folders = there.map { it.name }
+        val folder = if (preferences.downloadOneFolderFlow.first()) ""
+        else suggestFolder(there, chosen.author, series = null)
+        chosen.destination = Destination(root, name, folder)
+    }
+
+    /** The books folder, picked for the first time or again. */
+    fun useBooksFolder(uri: Uri) {
+        val book = chosen ?: return
+        viewModelScope.launch {
+            runCatching { keepFolder(context, uri) }.onSuccess {
+                preferences.setDownloadFolder(uri.toString())
+                place(book, uri.toString())
+            }
+        }
+    }
+
+    /** Some other folder, for this book alone. */
+    fun useOtherFolder(uri: Uri) {
+        val book = chosen ?: return
+        runCatching { keepFolder(context, uri) }.onSuccess {
+            book.destination = Destination(uri.toString(), it, "")
+        }
+    }
+
+    fun download() {
+        val book = chosen ?: return
+        val destination = book.destination ?: return
+        val file = epubOf(book.book) ?: return
+        if (book.progress != null) return
+        book.progress = 0f
+        book.error = null
+        viewModelScope.launch {
+            val temp = File.createTempFile("book", ".epub", context.cacheDir)
+            try {
+                Catalogue.download(file.url, temp) { book.progress = it * 0.95f }
+                // an error page is not a book
+                if (!temp.inputStream().use { it.read() == 'P'.code && it.read() == 'K'.code }) {
+                    error("The download was not a book.")
+                }
+                val added = saver.save(temp, destination, fileName(book.book.title, book.author))
+                book.done = true
+                val where = if (added != null) " Added “$added” to your library folders." else ""
+                Toast.makeText(
+                    context, "Saved ${book.book.title} to ${destination.shown}.$where",
+                    Toast.LENGTH_LONG,
+                ).show()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("Discover", "Could not save ${file.url}", e)
+                book.error = "Couldn't download this. Check your connection and the folder."
+            } finally {
+                temp.delete()
+                book.progress = null
+            }
+        }
+    }
+
+    companion object {
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as FoliumApplication
+                DiscoverViewModel(
+                    app, app.container.bookSaver, app.container.bookRepository,
+                    app.container.readerPreferencesRepository,
+                )
+            }
+        }
+    }
+}

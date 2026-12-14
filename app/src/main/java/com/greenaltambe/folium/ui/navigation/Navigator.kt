@@ -47,6 +47,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import com.greenaltambe.folium.ui.folders.FoldersScreen
 import com.greenaltambe.folium.ui.journal.JournalScreen
+import com.greenaltambe.folium.ui.discover.DiscoverScreen
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
@@ -213,6 +214,10 @@ fun Navigator(
                 showWords = wordsAsked,
                 onWordsShown = onWordsShown,
             )
+        }
+
+        page<FoliumAppScreen.Discover>(opening) {
+            DiscoverScreen(navigationBar = gap)
         }
 
         composable<FoliumAppScreen.Reader>(

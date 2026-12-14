@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data
 
+import com.greenaltambe.folium.data.download.BookSaver
 import com.greenaltambe.folium.data.db.ReviewLogDao
 import com.greenaltambe.folium.data.db.WordDao
 import com.greenaltambe.folium.data.backup.LibraryBackup
@@ -36,6 +37,10 @@ class AppContainer(context: Context) {
 
     val libraryFiles: LibraryFiles by lazy {
         LibraryFiles(context, bookRepository, scanDirectoryRepository)
+    }
+
+    val bookSaver: BookSaver by lazy {
+        BookSaver(context, bookRepository, scanDirectoryRepository)
     }
 
     val libraryBackup: LibraryBackup by lazy {
