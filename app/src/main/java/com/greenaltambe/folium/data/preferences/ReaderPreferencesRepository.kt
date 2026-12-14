@@ -51,6 +51,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val PLACES = stringPreferencesKey("places") // "FOLDERS:MENU,…"
         val SHOW_CONTINUE = booleanPreferencesKey("show_continue")
         val APP_THEME = stringPreferencesKey("app_theme")
+        val DAILY_GOAL = intPreferencesKey("daily_goal_minutes")
         val EXTRA_MOTION = booleanPreferencesKey("extra_motion")
         val SHELF_STYLE = stringPreferencesKey("shelf_style")
         val STATUS_PILLS = booleanPreferencesKey("status_pills")
@@ -255,6 +256,13 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
     suspend fun setAppTheme(theme: AppTheme) {
         dataStore.edit { it[APP_THEME] = theme.name }
     }
+
+    /** Minutes of reading aimed at each day; 0 for no goal. */
+    val dailyGoalFlow: Flow<Int> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[DAILY_GOAL] ?: 0 }
+
+    suspend fun setDailyGoal(minutes: Int) = updatePreferences(DAILY_GOAL, minutes)
 
     /** Whether things move beyond pages sliding and swiping. */
     val extraMotionFlow: Flow<Boolean> = dataStore.data

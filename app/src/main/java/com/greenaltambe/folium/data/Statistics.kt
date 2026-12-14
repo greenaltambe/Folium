@@ -71,6 +71,10 @@ fun timeByDay(sessions: List<ReadingSession>): Map<Long, Long> =
 fun currentStreak(sessions: List<ReadingSession>, now: Long): Int =
     streak(sessions.map { it.startedAt }, now)
 
+/** Days in a row with at least [minutes] read. Today not yet there does not break the run. */
+fun goalStreak(sessions: List<ReadingSession>, minutes: Int, now: Long): Int =
+    streak(timeByDay(sessions).filterValues { it >= minutes * 60_000L }.keys.toList(), now)
+
 fun longestStreak(sessions: List<ReadingSession>): Int {
     var longest = 0
     var run = 0

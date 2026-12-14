@@ -1,5 +1,6 @@
 package com.greenaltambe.folium
 
+import com.greenaltambe.folium.data.goalStreak
 import com.greenaltambe.folium.data.daysSoFar
 import com.greenaltambe.folium.data.Span
 import com.greenaltambe.folium.data.backTo
@@ -83,5 +84,17 @@ class StatisticsTest {
         val week = periodOf(Span.WEEK, 0, now)
         assertEquals(1, daysSoFar(week, week.start))
         assertEquals(7, daysSoFar(periodOf(Span.WEEK, 1, now), now))
+    }
+
+    @Test
+    fun aGoalStreakCountsOnlyDaysThatReachedIt() {
+        val now = System.currentTimeMillis()
+        val day = 24 * 60 * 60_000L
+        val sessions = listOf(
+            ReadingSession("a", now - 2 * day, 5 * 60_000L),
+            ReadingSession("a", now - day, 20 * 60_000L),
+            ReadingSession("a", now, 1 * 60_000L),
+        )
+        assertEquals(1, goalStreak(sessions, 10, now))
     }
 }

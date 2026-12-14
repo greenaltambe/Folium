@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.statistics
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.LinearProgressIndicator
+import com.greenaltambe.folium.data.goalStreak
 import com.greenaltambe.folium.data.daysSoFar
 import com.greenaltambe.folium.data.moon.MOON
 import androidx.compose.ui.platform.LocalDensity
@@ -210,6 +214,11 @@ fun StatisticsScreen(
                     modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
                 )
                 return@Column
+            }
+
+            val goal by remember(preferences) { preferences.dailyGoalFlow }.collectAsState(null as Int?)
+            goal?.let { minutes ->
+                Today(sessions, minutes, now) { scope.launch { preferences.setDailyGoal(it) } }
             }
 
             val period = periodOf(span, back, now)
@@ -766,6 +775,63 @@ private fun Books(
         (if (all) read else read.take(5)).forEach { BookLine(it, byHash[it.bookHash], onOpen) }
         if (read.size > 5) BouncyChip(onClick = { all = !all }, modifier = Modifier.fillMaxWidth()) {
             Text(if (all) "Show fewer" else "Show all ${read.size}")
+        }
+    }
+}
+
+private val GOALS = listOf(10, 15, 20, 30, 45, 60, 90)
+
+// today against the goal, if one is set, and where to set it
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Today(sessions: List<ReadingSession>, goal: Int, now: Long, onGoal: (Int) -> Unit) {
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val read = remember(sessions, now) { timeByDay(sessions)[dayAfter(now, 0)] ?: 0L }
+    val run = remember(sessions, goal, now) { goalStreak(sessions, goal, now) }
+    Card {
+        if (goal > 0) {
+            val aim = goal * 60_000L
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                Text(
+                    "Today",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    "${duration(read)} of ${duration(aim)}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            LinearProgressIndicator(
+                progress = { (read.toFloat() / aim).coerceAtMost(1f) },
+                modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
+            )
+            val days = if (run == 1) "1 day" else "$run days"
+            Text(
+                listOfNotNull(
+                    if (read >= aim) "Goal met" else "${duration(aim - read)} to go",
+                    if (run > 0) "$days in a row" else null,
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (choosing) FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            (GOALS + 0).forEach { minutes ->
+                BouncyChip(
+                    onClick = {
+                        onGoal(minutes)
+                        choosing = false
+                    },
+                    selected = minutes == goal,
+                ) { Text(if (minutes == 0) "No goal" else "$minutes min") }
+            }
+        } else BouncyChip(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (goal > 0) "Change goal" else "Set a daily reading goal")
         }
     }
 }
