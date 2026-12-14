@@ -28,3 +28,18 @@ fun contentsOf(books: List<Pair<ShelvedBook, List<String>>>, path: List<String>)
             .sortedWith(compareBy(byName) { it.book.title }),
     )
 }
+
+/** The order of folders among themselves. */
+enum class FolderOrder(val label: String) { NAME("A to Z"), REVERSE("Z to A"), MOST("Most books") }
+
+/** [items] in [order], by the name and number of books each has; folders that tie go by name. */
+fun <T> inOrder(items: List<T>, order: FolderOrder, name: (T) -> String, count: (T) -> Int): List<T> {
+    val byName = compareBy<T, String>(String.CASE_INSENSITIVE_ORDER, name)
+    return items.sortedWith(
+        when (order) {
+            FolderOrder.NAME -> byName
+            FolderOrder.REVERSE -> byName.reversed()
+            FolderOrder.MOST -> compareByDescending<T> { count(it) }.then(byName)
+        }
+    )
+}

@@ -133,7 +133,7 @@ internal fun NoBooks(
 
 
 
-private val LibrarySort.icon
+internal val LibrarySort.icon
     get() = when (this) {
         LibrarySort.RECENT -> Ph.ClockCounterClockwise
         LibrarySort.TITLE -> Ph.SortAscending

@@ -16,6 +16,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.greenaltambe.folium.FoliumApplication
+import com.greenaltambe.folium.ui.folders.FolderOrder
 import android.util.Log
 import androidx.core.net.toUri
 import com.greenaltambe.folium.data.parser.BookMetadataParser
@@ -99,6 +100,14 @@ class LibraryViewModel(
     var foldersGrid by mutableStateOf(true) // the folders page as tiles rather than rows
         private set
 
+    // the folders page keeps an order of its own
+    var folderSort by mutableStateOf(LibrarySort.TITLE)
+        private set
+    var folderReversed by mutableStateOf(false)
+        private set
+    var folderOrder by mutableStateOf(FolderOrder.NAME)
+        private set
+
     var sort by mutableStateOf(LibrarySort.RECENT)
         private set
     var reversed by mutableStateOf(false) // the sort, the other way round
@@ -138,6 +147,17 @@ class LibraryViewModel(
         viewModelScope.launch { preferences.openMotionFlow.collect { openMotion = it } }
         viewModelScope.launch { preferences.holdMotionFlow.collect { holdMotion = it } }
         viewModelScope.launch { preferences.foldersGridFlow.collect { foldersGrid = it } }
+        viewModelScope.launch {
+            preferences.folderSortFlow.collect { saved ->
+                folderSort = LibrarySort.entries.find { it.name == saved } ?: LibrarySort.TITLE
+            }
+        }
+        viewModelScope.launch { preferences.folderReversedFlow.collect { folderReversed = it } }
+        viewModelScope.launch {
+            preferences.folderOrderFlow.collect { saved ->
+                folderOrder = FolderOrder.entries.find { it.name == saved } ?: FolderOrder.NAME
+            }
+        }
         viewModelScope.launch { preferences.gridWrapFlow.collect { gridWrap = it } }
         viewModelScope.launch {
             preferences.statusPillsFlow.collect { statusPills = it }
@@ -166,6 +186,18 @@ class LibraryViewModel(
 
     fun showFoldersAsGrid(grid: Boolean) {
         viewModelScope.launch { preferences.setFoldersGrid(grid) }
+    }
+
+    fun sortFolderBooks(sort: LibrarySort) {
+        viewModelScope.launch { preferences.setFolderSort(sort.name) }
+    }
+
+    fun reverseFolderBooks(reversed: Boolean) {
+        viewModelScope.launch { preferences.setFolderReversed(reversed) }
+    }
+
+    fun orderFolders(order: FolderOrder) {
+        viewModelScope.launch { preferences.setFolderOrder(order.name) }
     }
 
     fun reverse(reversed: Boolean) {

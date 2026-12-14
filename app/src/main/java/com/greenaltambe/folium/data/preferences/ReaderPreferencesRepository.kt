@@ -45,6 +45,9 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val LIBRARY_GRID = booleanPreferencesKey("library_grid")
         val GRID_WRAP = booleanPreferencesKey("grid_wrap")
         val FOLDERS_GRID = booleanPreferencesKey("folders_grid")
+        val FOLDER_SORT = stringPreferencesKey("folder_sort") // of the books on the folders page
+        val FOLDER_REVERSED = booleanPreferencesKey("folder_reversed")
+        val FOLDER_ORDER = stringPreferencesKey("folder_order") // of the folders themselves
         val OPEN_MOTION = booleanPreferencesKey("open_motion")
         val HOLD_MOTION = booleanPreferencesKey("hold_motion")
         val LIBRARY_SORT = stringPreferencesKey("library_sort")
@@ -188,6 +191,24 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         .map { it[FOLDERS_GRID] ?: true }
 
     suspend fun setFoldersGrid(grid: Boolean) = updatePreferences(FOLDERS_GRID, grid)
+
+    val folderSortFlow: Flow<String?> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[FOLDER_SORT] }
+
+    suspend fun setFolderSort(sort: String) = updatePreferences(FOLDER_SORT, sort)
+
+    val folderReversedFlow: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[FOLDER_REVERSED] ?: false }
+
+    suspend fun setFolderReversed(reversed: Boolean) = updatePreferences(FOLDER_REVERSED, reversed)
+
+    val folderOrderFlow: Flow<String?> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[FOLDER_ORDER] }
+
+    suspend fun setFolderOrder(order: String) = updatePreferences(FOLDER_ORDER, order)
 
     val librarySortFlow: Flow<String?> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }

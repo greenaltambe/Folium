@@ -1,5 +1,30 @@
 package com.greenaltambe.folium.ui.folders
 
+import com.greenaltambe.folium.ui.library.components.islandComes
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.AnimatedContent
+import com.greenaltambe.folium.ui.reader.components.cardInset
+import com.greenaltambe.folium.ui.reader.components.SlidingTabs
+import com.greenaltambe.folium.ui.reader.components.SheetTitle
+import com.greenaltambe.folium.ui.reader.components.RowGroup
+import com.greenaltambe.folium.ui.reader.components.ReaderSheet
+import com.greenaltambe.folium.ui.reader.components.MenuRow
+import com.greenaltambe.folium.ui.library.components.icon
+import com.greenaltambe.folium.ui.library.components.TitleIsland
+import com.greenaltambe.folium.ui.library.components.Island
+import com.greenaltambe.folium.ui.library.arrange
+import com.greenaltambe.folium.ui.library.LibrarySort
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.SnackbarHostState
@@ -68,7 +93,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,6 +137,7 @@ fun FoldersScreen(
     val path = down.split('/').filter { it.isNotEmpty() }
     val open = picked?.scanDirectoryList?.find { it.uri == root }
     var removing by remember { mutableStateOf<ScanDirectory?>(null) }
+    var sorting by remember { mutableStateOf(false) }
 
     fun up() {
         if (path.isEmpty()) root = null else down = path.dropLast(1).joinToString("/")
@@ -155,63 +180,91 @@ fun FoldersScreen(
         bottomBar = navigationBar,
         snackbarHost = { SnackbarHost(told) },
         topBar = {
-            TopAppBar(
-                expandedHeight = 52.dp,
-                title = {
-                    Text(
-                        text = path.lastOrNull() ?: open?.displayName ?: "Folders",
-                        maxLines = 1,
-                        style = MaterialTheme.typography.titleMedium,
-                        overflow = TextOverflow.Ellipsis,
-                        // a screen reader cannot pull, so it has the scan here
-                        modifier = Modifier.semantics {
-                            customActions = listOf(
-                                CustomAccessibilityAction("Scan folders for books") {
-                                    folders.scanAllDirectories(); true
-                                }
-                            )
-                        },
-                    )
-                },
-                navigationIcon = {
-                    if (open != null) Box(Modifier.padding(start = 8.dp, end = 4.dp)) {
-                        BouncyToolbarButton(
-                            icon = Ph.ArrowLeft,
-                            contentDescription = "Up one folder",
-                            onClick = ::up,
-                            compact = true,
-                        )
-                    }
-                },
-                actions = {
+            Box {
+                // keeps the status bar readable over what scrolls beneath it
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
+                )
+                val inside = books.count { it.book.directoryUri == open?.uri }
+                val count = when {
+                    open == null -> picked?.scanDirectoryList.orEmpty()
+                        .count { !isLinkedFile(it.uri) }
+                    path.isEmpty() -> inside
+                    else -> placed.count { (_, at) -> at.take(path.size) == path }
+                }
+                val what = if (open == null) "folder" else "book"
+                // the islands change hands as the library's do on entering a group
+                AnimatedContent(
+                    targetState = Heading(
+                        place = open?.let { "${it.uri}\n$down" },
+                        title = path.lastOrNull() ?: open?.displayName ?: "Folders",
+                        detail = if (count == 1) "1 $what" else "$count ${what}s",
+                    ),
+                    contentKey = { it.place },
+                    transitionSpec = {
+                        EnterTransition.None togetherWith
+                                ExitTransition.KeepUntilTransitionsFinished using
+                                SizeTransform(clip = false) // the islands' shadows stay whole
+                    },
+                    label = "bar",
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding(),
+                ) { at ->
                     Row(
-                        modifier = Modifier.padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
                     ) {
-                        val grid = library.foldersGrid
-                        BouncyToolbarButton(
-                            icon = if (grid) Ph.ListBullets else Ph.SquaresFour,
-                            contentDescription = if (grid) "Show as a list" else "Show as a grid",
-                            onClick = { library.showFoldersAsGrid(!grid) },
-                            compact = true,
-                        )
-                        BouncyToolbarButton(
-                            icon = Ph.FolderPlus,
-                            contentDescription = "Add a folder",
-                            compact = true,
-                            onClick = addFolder,
-                        )
+                        TitleIsland(
+                            title = at.title,
+                            detail = at.detail,
+                            modifier = islandComes(0f),
+                            // a screen reader cannot pull, so it has the scan here
+                            words = Modifier.semantics {
+                                customActions = listOf(
+                                    CustomAccessibilityAction("Scan folders for books") {
+                                        folders.scanAllDirectories(); true
+                                    }
+                                )
+                            },
+                        ) {
+                            if (at.place != null) {
+                                BouncyToolbarButton(
+                                    Ph.ArrowLeft, "Up one folder", ::up, compact = true,
+                                )
+                            } else Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                Icon(Ph.Folder, contentDescription = null)
+                            }
+                        }
+                        Island(islandComes(1f)) {
+                            val grid = library.foldersGrid
+                            BouncyToolbarButton(
+                                Ph.SlidersHorizontal, "Sort", { sorting = true }, compact = true,
+                            )
+                            BouncyToolbarButton(
+                                icon = if (grid) Ph.ListBullets else Ph.SquaresFour,
+                                contentDescription = if (grid) "Show as a list"
+                                else "Show as a grid",
+                                onClick = { library.showFoldersAsGrid(!grid) },
+                                compact = true,
+                            )
+                            BouncyToolbarButton(
+                                Ph.FolderPlus, "Add a folder", addFolder, compact = true,
+                            )
+                        }
                     }
-                },
-            )
+                }
+            }
         },
     ) { paddingValues ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(top = paddingValues.calculateTopPadding())
-        ) {
+        val over = paddingValues.calculateTopPadding()
+        Box(Modifier.fillMaxSize()) {
             // the folders here: those picked, or those inside the one opened
-            val tiles = if (contents == null) {
+            val unordered = if (contents == null) {
                 // single files linked by hand are not folders to walk through
                 picked?.scanDirectoryList.orEmpty()
                     .filterNot { isLinkedFile(it.uri) }
@@ -221,7 +274,8 @@ fun FoldersScreen(
                             key = directory.uri,
                             name = directory.displayName,
                             count = within.size,
-                            covers = within.take(4),
+                            covers = arrange(within, "", library.folderSort, library.folderReversed)
+                                .take(4),
                             open = { root = directory.uri; down = "" },
                             remove = { removing = directory },
                         )
@@ -232,12 +286,17 @@ fun FoldersScreen(
                     key = "folder:${folder.name}",
                     name = folder.name,
                     count = folder.books,
-                    covers = placed.filter { (_, at) -> at.take(inside.size) == inside }
-                        .take(4).map { it.first },
+                    covers = arrange(
+                        placed.filter { (_, at) -> at.take(inside.size) == inside }.map { it.first },
+                        "", library.folderSort, library.folderReversed,
+                    ).take(4),
                     open = { down = inside.joinToString("/") },
                 )
             }
-            val here = contents?.books.orEmpty()
+            val tiles = inOrder(unordered, library.folderOrder, { it.name }, { it.count })
+            val here = arrange(
+                contents?.books.orEmpty(), "", library.folderSort, library.folderReversed,
+            )
             val empty = when {
                 contents == null && picked != null && tiles.isEmpty() ->
                     "No folders yet. Add one with the button at the top."
@@ -247,10 +306,20 @@ fun FoldersScreen(
             }
             val bottom = paddingValues.calculateBottomPadding()
 
+            val pull = rememberPullToRefreshState()
             PullToRefreshBox(
                 isRefreshing = picked?.isScanningForBooks == true,
                 onRefresh = folders::scanAllDirectories,
+                state = pull,
                 modifier = Modifier.fillMaxSize(),
+                indicator = {
+                    // below what floats over the folders
+                    PullToRefreshDefaults.Indicator(
+                        state = pull,
+                        isRefreshing = picked?.isScanningForBooks == true,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = over),
+                    )
+                },
             ) {
                 // each folder keeps its own place
                 if (library.foldersGrid) key(root, down) {
@@ -260,7 +329,7 @@ fun FoldersScreen(
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(96.dp * wider),
                             contentPadding = PaddingValues(
-                                start = 20.dp, top = 12.dp, end = 20.dp, bottom = 16.dp + bottom,
+                                start = 20.dp, top = over + 12.dp, end = 20.dp, bottom = 16.dp + bottom,
                             ),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -288,7 +357,7 @@ fun FoldersScreen(
                 } else key(root, down) {
                     LazyColumn(
                         // flat rows parted by thin lines, like the reader's list of chapters
-                        contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp + bottom),
+                        contentPadding = PaddingValues(top = over + 8.dp, bottom = 8.dp + bottom),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         empty?.let { item { Note(it) } }
@@ -299,15 +368,58 @@ fun FoldersScreen(
                         itemsIndexed(here, key = { _, it -> it.book.uri }) { at, it ->
                             if (at > 0 || tiles.isNotEmpty()) Line()
                             LibraryListItem(
-                            shelved = it,
-                            onClick = { uri ->
-                                opening.forget() // a row has no cover to take out
-                                onBookClick(uri)
-                            },
-                            flat = true,
-                        )
+                                shelved = it,
+                                onClick = { uri ->
+                                    opening.forget() // a row has no cover to take out
+                                    onBookClick(uri)
+                                },
+                                flat = true,
+                            )
                         }
                     }
+                }
+            }
+        }
+    }
+
+    ReaderSheet(
+        visible = sorting,
+        onDismiss = { sorting = false },
+        heightFraction = 0.5f,
+        header = { SheetTitle("Sort") },
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+        ) {
+            RowGroup("Books") {
+                val sort = library.folderSort
+                MenuRow(
+                    label = "Sort by",
+                    options = LibrarySort.entries,
+                    selected = sort,
+                    name = { it.label },
+                    icon = { it.icon },
+                    leading = sort.icon,
+                    onSelected = library::sortFolderBooks,
+                )
+                Box(Modifier.cardInset()) {
+                    SlidingTabs(
+                        titles = listOf(sort.forward, sort.backward),
+                        selected = if (library.folderReversed) 1 else 0,
+                        onSelected = { library.reverseFolderBooks(it == 1) },
+                    )
+                }
+            }
+            RowGroup("Folders") {
+                Box(Modifier.cardInset()) {
+                    SlidingTabs(
+                        titles = FolderOrder.entries.map { it.label },
+                        selected = library.folderOrder.ordinal,
+                        onSelected = { library.orderFolders(FolderOrder.entries[it]) },
+                    )
                 }
             }
         }
@@ -369,6 +481,9 @@ private fun Note(text: String) {
 private fun Line() {
     HorizontalDivider(Modifier.padding(horizontal = 24.dp))
 }
+
+// what the top bar says of where we are; [place] is null at the top
+private data class Heading(val place: String?, val title: String, val detail: String)
 
 // one folder as it is shown, whether picked or found inside another
 private class Tile(

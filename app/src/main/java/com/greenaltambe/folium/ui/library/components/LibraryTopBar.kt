@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -101,14 +102,8 @@ fun LibraryTopBar(
             .fillMaxWidth()
             .statusBarsPadding(),
     ) { (picking, shelf, configurable) ->
-        // each from its own end of the bar, growing without a bounce
-        fun comes(end: Float) = Modifier.animateEnterExit(
-            enter = scaleIn(tween(280, ARRIVES), 0.5f, TransformOrigin(end, 0.5f)) +
-                    fadeIn(tween(180, ARRIVES)),
-            exit = scaleOut(tween(220), 0.3f, TransformOrigin(end, 0.5f)) + fadeOut(tween(200)),
-        )
-        val left = comes(0f)
-        val right = comes(1f)
+        val left = islandComes(0f)
+        val right = islandComes(1f)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -163,6 +158,13 @@ fun LibraryTopBar(
         }
     }
 }
+
+// each island comes from its own end of the bar, growing without a bounce
+internal fun AnimatedVisibilityScope.islandComes(end: Float) = Modifier.animateEnterExit(
+    enter = scaleIn(tween(280, ARRIVES), 0.5f, TransformOrigin(end, 0.5f)) +
+            fadeIn(tween(180, ARRIVES)),
+    exit = scaleOut(tween(220), 0.3f, TransformOrigin(end, 0.5f)) + fadeOut(tween(200)),
+)
 
 // when the new islands start up, the old being all but gone
 private const val ARRIVES = 140
@@ -323,7 +325,7 @@ private fun SearchInput(
 
 // a pill raised off whatever is under it
 @Composable
-private fun Island(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+internal fun Island(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Surface(
         shape = RoundedCornerShape(32.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -340,16 +342,17 @@ private fun Island(modifier: Modifier = Modifier, content: @Composable RowScope.
 
 // where we are: what stands [before] the name, the name, and a line under it
 @Composable
-private fun RowScope.TitleIsland(
+internal fun RowScope.TitleIsland(
     title: String,
     detail: String? = null,
     modifier: Modifier = Modifier,
+    words: Modifier = Modifier, // on the name itself, which is what a screen reader lands on
     before: @Composable () -> Unit,
 ) {
     // gives way to the buttons beside it when the name or the text is large
     Island(modifier.weight(1f, fill = false).padding(end = 8.dp)) {
         before()
-        Column(Modifier.padding(end = 16.dp).semantics(mergeDescendants = true) { heading() }) {
+        Column(words.padding(end = 16.dp).semantics(mergeDescendants = true) { heading() }) {
             Title(title, detail)
         }
     }
