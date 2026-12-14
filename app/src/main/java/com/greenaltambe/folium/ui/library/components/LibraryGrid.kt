@@ -417,17 +417,33 @@ internal fun HeldCover(
     over: @Composable BoxScope.(front: Modifier) -> Unit = {},
 ) {
     val opening = LocalBookOpening.current
+    HeldFront(
+        press, out,
+        // before the book is moved
+        modifier.onGloballyPositioned {
+            val bounds = Rect(it.positionInRoot(), it.size.toSize())
+            onBounds(bounds)
+            opening.placed(book.uri, copy, bounds)
+        },
+        gone = { opening.emptied(book.uri, copy) },
+        over = over,
+    ) { front -> Cover(book, front, mark = mark, shape = FRONT) }
+}
+
+/** The motion by itself, for any [cover]: a book in the library, or one only offered. */
+@Composable
+internal fun HeldFront(
+    press: MutableInteractionSource,
+    out: Float,
+    modifier: Modifier = Modifier,
+    gone: () -> Boolean = { false }, // away from its place, being opened
+    over: @Composable BoxScope.(front: Modifier) -> Unit = {},
+    cover: @Composable (front: Modifier) -> Unit,
+) {
     Box(
         modifier
-            // before the book is moved
-            .onGloballyPositioned {
-                val bounds = Rect(it.positionInRoot(), it.size.toSize())
-                onBounds(bounds)
-                opening.placed(book.uri, copy, bounds)
-            }
             .graphicsLayer {
-                // gone from its place while it is being opened
-                alpha = if (opening.emptied(book.uri, copy)) 0f else 1f
+                alpha = if (gone()) 0f else 1f
                 translationY = -6.dp.toPx() * out
                 scaleX = 1f + 0.04f * out
                 scaleY = 1f + 0.04f * out
@@ -436,32 +452,32 @@ internal fun HeldCover(
             }
             .dropShadow(FRONT, LIFT)
     ) {
-            // a grid cover has no spine: what shows as it opens is the first page, a little
-            // within the cover's edges and rounded as it is
-            if (out > 0f) Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(top = 2.dp, bottom = 2.dp, end = 2.dp)
-                    .clip(FRONT)
-                    .background(PAPER)
-                    .background(
-                        Brush.horizontalGradient(
-                            0f to Color.Black.copy(alpha = 0.35f), 0.35f to Color.Transparent,
-                        )
+        // a grid cover has no spine: what shows as it opens is the first page, a little
+        // within the cover's edges and rounded as it is
+        if (out > 0f) Box(
+            Modifier
+                .fillMaxSize()
+                .padding(top = 2.dp, bottom = 2.dp, end = 2.dp)
+                .clip(FRONT)
+                .background(PAPER)
+                .background(
+                    Brush.horizontalGradient(
+                        0f to Color.Black.copy(alpha = 0.35f), 0.35f to Color.Transparent,
                     )
-            )
-            // the cover and whatever is laid on it swing as one
-            val front = Modifier.fillMaxSize().graphicsLayer {
-                transformOrigin = TransformOrigin(0f, 0.5f) // hinged at the spine
-                rotationY = -OPENING * out
-                cameraDistance = 14f * density
-            }
-            Cover(book, front, mark = mark, shape = FRONT)
-            // without the motion, a ripple says that the finger is felt
-            if (!LocalHoldMotion.current) {
-                Box(Modifier.fillMaxSize().clip(FRONT).indication(press, ripple()))
-            }
-            over(front)
+                )
+        )
+        // the cover and whatever is laid on it swing as one
+        val front = Modifier.fillMaxSize().graphicsLayer {
+            transformOrigin = TransformOrigin(0f, 0.5f) // hinged at the spine
+            rotationY = -OPENING * out
+            cameraDistance = 14f * density
+        }
+        cover(front)
+        // without the motion, a ripple says that the finger is felt
+        if (!LocalHoldMotion.current) {
+            Box(Modifier.fillMaxSize().clip(FRONT).indication(press, ripple()))
+        }
+        over(front)
     }
 }
 

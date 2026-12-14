@@ -1,5 +1,13 @@
 package com.greenaltambe.folium.ui.discover
 
+import com.greenaltambe.folium.ui.library.components.heldStage
+import com.greenaltambe.folium.ui.library.components.LocalHoldMotion
+import com.greenaltambe.folium.ui.library.components.HeldFront
+import com.greenaltambe.folium.FoliumApplication
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.ripple
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.updateTransition
@@ -98,6 +106,9 @@ fun DiscoverScreen(
     val scrolled = remember { mutableStateOf(false) }
     ReportScroll(state, scrolled)
     BackHandler(open != null || discover.query != null) { discover.back() }
+    val preferences = (LocalContext.current.applicationContext as FoliumApplication)
+        .container.readerPreferencesRepository
+    val holdMotion by remember(preferences) { preferences.holdMotionFlow }.collectAsState(false)
 
     Scaffold(
         bottomBar = navigationBar,
@@ -138,15 +149,17 @@ fun DiscoverScreen(
             }
         },
     ) { padding ->
-        LazyColumn(
-            state = state,
-            contentPadding = PaddingValues(
-                top = padding.calculateTopPadding() + 4.dp,
-                bottom = padding.calculateBottomPadding() + 16.dp,
-            ),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            if (open == null) front(discover) else list(discover, open.listing)
+        CompositionLocalProvider(LocalHoldMotion provides holdMotion) {
+            LazyColumn(
+                state = state,
+                contentPadding = PaddingValues(
+                    top = padding.calculateTopPadding() + 4.dp,
+                    bottom = padding.calculateBottomPadding() + 16.dp,
+                ),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                if (open == null) front(discover) else list(discover, open.listing)
+            }
         }
     }
 
@@ -287,32 +300,38 @@ private fun Heading(title: String, action: String? = null, onAction: () -> Unit 
 
 private fun byline(entry: Entry) = entry.detail.ifEmpty { entry.authors.joinToString() }
 
-// a cover as the library's grid stands it: rounded, and lifted off the page
+// a cover as the library's grid stands it, drawing out and opening while its line is held
 @Composable
-private fun Front(entry: Entry, author: String?, width: Dp, modifier: Modifier = Modifier) {
-    // silent: the name and author are said by what stands beside it
-    Box(
-        modifier.width(width).aspectRatio(2f / 3f).dropShadow(FRONT, LIFT)
-            .clearAndSetSemantics {},
-    ) {
-        Cover(
-            entry.title, author, remoteCover(coverOf(entry)),
-            Modifier.fillMaxSize(), shape = FRONT,
-        )
-    }
+private fun Front(
+    entry: Entry, author: String?, width: Dp, press: MutableInteractionSource,
+    modifier: Modifier = Modifier,
+) {
+    val pressed by press.collectIsPressedAsState()
+    val (_, out) = heldStage(pressed)
+    val picture = remoteCover(coverOf(entry))
+    HeldFront(
+        press, out,
+        // silent: the name and author are said by what stands beside it
+        modifier.width(width).aspectRatio(2f / 3f).clearAndSetSemantics {},
+    ) { front -> Cover(entry.title, author, picture, front, shape = FRONT) }
 }
 
 @Composable
 private fun BigCover(discover: DiscoverViewModel, entry: Entry) {
+    val press = remember { MutableInteractionSource() }
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
             .width(140.dp)
-            .clickable(onClickLabel = "About this book") { discover.open(entry) }
+            .clickable(
+                interactionSource = press,
+                indication = null, // the cover answers the finger
+                onClickLabel = "About this book",
+            ) { discover.open(entry) }
             .semantics(mergeDescendants = true) {},
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Front(entry, byline(entry), 140.dp)
+            Front(entry, byline(entry), 140.dp, press)
             if (discover.opening === entry || discover.isFetching(entry)) CircularProgressIndicator()
         }
         Caption(entry.title, byline(entry))
@@ -323,18 +342,23 @@ private fun BigCover(discover: DiscoverViewModel, entry: Entry) {
 @Composable
 private fun BookRow(discover: DiscoverViewModel, entry: Entry) {
     val book = isBook(entry)
+    val press = remember { MutableInteractionSource() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = if (book) "About this book" else "Open") {
+            .clickable(
+                interactionSource = press,
+                indication = ripple(), // over the whole row; the cover moves besides
+                onClickLabel = if (book) "About this book" else "Open",
+            ) {
                 discover.open(entry)
             }
             .heightIn(min = 64.dp)
             .padding(horizontal = 24.dp, vertical = 14.dp),
     ) {
-        if (book) Front(entry, null, 88.dp)
+        if (book) Front(entry, null, 88.dp, press)
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.weight(1f),
@@ -376,13 +400,13 @@ private fun Line() {
 // each kind has its own colour: pale with dark lettering by day, deep with pale lettering by night
 private fun look(topic: Topic): Pair<ImageVector, Color> = when (topic) {
     Topic.FICTION -> Ph.BookOpen to Color(0xFFFFC49B)
-    Topic.ADVENTURE -> Ph.Globe to Color(0xFFFFE57A)
-    Topic.DETECTIVE -> Ph.MagnifyingGlass to Color(0xFFA9E5E3)
-    Topic.ROMANCE -> Ph.Coffee to Color(0xFFFFC7DC)
-    Topic.SCIENCE_FICTION -> Ph.Moon to Color(0xFFCFC4FF)
-    Topic.POETRY -> Ph.TextItalic to Color(0xFFC8EBA8)
-    Topic.HISTORY -> Ph.Clock to Color(0xFFE6D3B5)
-    Topic.CHILDREN -> Ph.Sun to Color(0xFFB7DCFF)
+    Topic.ADVENTURE -> Ph.Compass to Color(0xFFFFE57A)
+    Topic.DETECTIVE -> Ph.Detective to Color(0xFFA9E5E3)
+    Topic.ROMANCE -> Ph.Heart to Color(0xFFFFC7DC)
+    Topic.SCIENCE_FICTION -> Ph.Planet to Color(0xFFCFC4FF)
+    Topic.POETRY -> Ph.Feather to Color(0xFFC8EBA8)
+    Topic.HISTORY -> Ph.Scroll to Color(0xFFE6D3B5)
+    Topic.CHILDREN -> Ph.Balloon to Color(0xFFB7DCFF)
 }
 
 @Composable
