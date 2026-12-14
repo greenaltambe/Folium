@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.data.download
 
+import java.util.concurrent.ConcurrentHashMap
+import java.io.FileNotFoundException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -31,6 +33,7 @@ object Catalogue {
                     if (code in 300..399) {
                         address = URL(address, connection.getHeaderField("Location"))
                     } else {
+                        if (code == 404) throw FileNotFoundException(address.toString())
                         if (code != 200) throw IOException("Server said $code")
                         return@withContext connection.inputStream.use { use(it, connection) }
                     }
@@ -47,11 +50,14 @@ object Catalogue {
 
     // a few pictures at a time, as a browser would
     private val pictures = Semaphore(3)
+    // those the server says it has not got, so as not to ask again each time one scrolls past
+    private val missing: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** The picture at [url], fetched once and then kept in [folder]. Null if it cannot be had. */
     suspend fun picture(url: String, folder: File): File? {
         val kept = File(folder, url.hashCode().toUInt().toString(16) + ".img")
         if (kept.length() > 0) return kept
+        if (url in missing) return null
         return pictures.withPermit {
             try {
                 val bytes = bytes(url)
@@ -63,8 +69,11 @@ object Catalogue {
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (_: FileNotFoundException) {
+                missing += url
                 null
+            } catch (_: Exception) {
+                null // no connection, perhaps: worth asking again
             }
         }
     }

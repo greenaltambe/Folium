@@ -258,7 +258,13 @@ fun Navigator(
         }
 
         page<FoliumAppScreen.Discover>(opening) {
-            DiscoverScreen(navigationBar = gap)
+            DiscoverScreen(
+                navigationBar = gap,
+                onRead = {
+                    opening.forget() // not from a shelf, so nothing goes back to it
+                    openBook(it)
+                },
+            )
         }
 
         composable<FoliumAppScreen.Reader>(

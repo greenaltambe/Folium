@@ -49,7 +49,7 @@ import com.greenaltambe.folium.ui.reader.components.SheetTitle
 
 /** A book from the catalogue: what it is, where it would be saved, and the button that does it. */
 @Composable
-internal fun BookSheet(discover: DiscoverViewModel) {
+internal fun BookSheet(discover: DiscoverViewModel, onRead: (String) -> Unit) {
     val open = discover.chosen
     // kept while the sheet slides away
     var last by remember { mutableStateOf(open) }
@@ -204,11 +204,19 @@ internal fun BookSheet(discover: DiscoverViewModel) {
                 progress = { progress }, modifier = Modifier.fillMaxWidth(),
             )
             val waiting = chosen.placing && destination == null
+            val fetching = progress != null && !chosen.writing
+            val read = chosen.saved
             BouncyChip(
                 onClick = {
                     when {
+                        read != null -> {
+                            discover.close()
+                            onRead(read)
+                        }
+
                         chosen.done -> discover.close()
-                        waiting -> Unit
+                        fetching -> discover.cancel(chosen)
+                        progress != null || waiting -> Unit
                         destination == null -> booksFolder.launch(null)
                         else -> discover.download()
                     }
@@ -218,9 +226,11 @@ internal fun BookSheet(discover: DiscoverViewModel) {
             ) {
                 Text(
                     when {
+                        read != null -> "Read now"
                         chosen.done -> "Saved · Close"
+                        fetching -> "Cancel download"
                         chosen.adding -> "Adding to your library…"
-                        progress != null -> "Downloading…"
+                        progress != null -> "Saving…"
                         waiting -> "Looking at your folders…"
                         destination == null -> "Choose your books folder"
                         else -> "Download"

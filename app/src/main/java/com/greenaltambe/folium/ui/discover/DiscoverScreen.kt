@@ -88,6 +88,7 @@ internal fun remoteCover(url: String?): File? {
 @Composable
 fun DiscoverScreen(
     navigationBar: @Composable () -> Unit,
+    onRead: (String) -> Unit, // a book just saved
     discover: DiscoverViewModel = viewModel(factory = DiscoverViewModel.Factory),
 ) {
     val open = discover.open
@@ -149,7 +150,7 @@ fun DiscoverScreen(
         }
     }
 
-    BookSheet(discover)
+    BookSheet(discover, onRead)
 }
 
 private val SIDE = Modifier.padding(horizontal = 16.dp)

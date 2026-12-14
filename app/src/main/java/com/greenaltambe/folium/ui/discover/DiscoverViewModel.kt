@@ -77,7 +77,10 @@ class Chosen(val book: Entry, val key: String) {
     var placing by mutableStateOf(true) // still working out where it would go
     var folders by mutableStateOf<List<String>>(emptyList())
     var progress by mutableStateOf<Float?>(null) // while fetching and saving
+    var writing by mutableStateOf(false) // fetched, and being saved: too late to cancel
     var adding by mutableStateOf(false) // saved, and being added to the library
+    var saved by mutableStateOf<String?>(null) // where to open it from, once in the library
+    var job: Job? = null
     var done by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
 }
@@ -287,7 +290,7 @@ class DiscoverViewModel(
         book.progress = 0f
         book.error = null
         running[book.key] = book
-        viewModelScope.launch {
+        book.job = viewModelScope.launch {
             val temp = File.createTempFile("book", ".epub", context.cacheDir)
             try {
                 Catalogue.download(file.url, temp) { book.progress = it * 0.95f }
@@ -295,10 +298,12 @@ class DiscoverViewModel(
                 if (!temp.inputStream().use { it.read() == 'P'.code && it.read() == 'K'.code }) {
                     error("The download was not a book.")
                 }
+                book.writing = true
                 val saved = saver.save(
                     temp, destination, fileName(book.book.title, book.author),
                 ) { book.adding = true }
                 book.done = true
+                book.saved = saved.book
                 val where = when {
                     !saved.inLibrary ->
                         " It couldn't be added to your library: scan your folders in Settings."
@@ -317,11 +322,24 @@ class DiscoverViewModel(
                 book.error = "Couldn't download this. Check your connection and the folder."
             } finally {
                 temp.delete()
-                book.progress = null
-                book.adding = false
-                running.remove(book.key)
+                // unless cancelled and started again, when these are the new one's
+                if (book.job === coroutineContext[Job]) {
+                    book.progress = null
+                    book.writing = false
+                    book.adding = false
+                    running.remove(book.key)
+                }
             }
         }
+    }
+
+    /** Stops a download that is still coming in. */
+    fun cancel(book: Chosen) {
+        if (book.writing) return
+        book.job?.cancel()
+        book.job = null
+        book.progress = null
+        running.remove(book.key)
     }
 
     companion object {

@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data.download
 
+import com.greenaltambe.folium.data.util.sha256
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -48,8 +49,11 @@ private fun within(inner: String, outer: String): Boolean {
     return by == other && (a == b || a.startsWith(if (b.endsWith(':')) b else "$b/"))
 }
 
-/** A book written: the folder [added] to the library for it, and whether the library has it. */
-data class Saved(val added: String?, val inLibrary: Boolean)
+/**
+ * A book written: the folder [added] to the library for it, whether the library has it, and if
+ * it does, where to open it from.
+ */
+data class Saved(val added: String?, val inLibrary: Boolean, val book: String? = null)
 
 /** Writes downloaded books into the reader's folders, and sees that the library has them. */
 class BookSaver(
@@ -110,7 +114,8 @@ class BookSaver(
             adding()
             // the book is on the phone now, whatever comes of adding it
             try {
-                Saved(addToLibrary(destination), inLibrary = true)
+                val added = addToLibrary(destination)
+                Saved(added, inLibrary = true, book = find(file, made.uri))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -118,6 +123,17 @@ class BookSaver(
                 Saved(null, inLibrary = false)
             }
         }
+
+    // the scan lists the book by a way of its own: the same file, told by its contents, and
+    // the one just written where there are several
+    private suspend fun find(file: File, made: Uri): String? {
+        val hash = file.inputStream().use(::sha256)
+        val same = books.observeBooks().first().filter { it.contentHash == hash }
+        val id = DocumentsContract.getDocumentId(made)
+        return (same.firstOrNull {
+            runCatching { DocumentsContract.getDocumentId(it.uri.toUri()) }.getOrNull() == id
+        } ?: same.firstOrNull())?.uri
+    }
 
     // the name of the folder added to the library, or null if the library had it covered
     private suspend fun addToLibrary(destination: Destination): String? {
