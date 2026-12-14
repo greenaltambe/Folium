@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.draw.alpha
 import com.greenaltambe.folium.ui.theme.shrinkVertically
 import com.greenaltambe.folium.ui.theme.expandVertically
 import com.greenaltambe.folium.ui.icons.Ph
@@ -965,19 +966,25 @@ internal fun SwitchRow(
     label: String,
     checked: Boolean,
     icon: ImageVector? = null,
+    enabled: Boolean = true, // greyed, and not to be touched, when it depends on another
     onChange: (Boolean) -> Unit,
 ) {
     val indication = LocalIndication.current
     BouncyRow(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
         action = {
-            toggleable(checked, it, indication, role = Role.Switch, onValueChange = onChange)
+            toggleable(
+                checked, it, indication, enabled = enabled, role = Role.Switch,
+                onValueChange = onChange,
+            )
         },
     ) {
-        if (icon != null) Icon(icon, contentDescription = null, Modifier.size(20.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        val faded = if (enabled) Modifier else Modifier.alpha(0.38f)
+        if (icon != null) Icon(icon, contentDescription = null, faded.size(20.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = faded.weight(1f))
         Switch(
             checked = checked,
+            enabled = enabled,
             onCheckedChange = null,
             thumbContent = {
                 // the tick pops in as it turns on

@@ -171,6 +171,7 @@ private fun Home(open: (SettingsPage) -> Unit) {
     val monochrome by remember(preferences) { preferences.monochromeFlow }.collectAsState(false)
     val opens by remember(preferences) { preferences.openMotionFlow }.collectAsState(false)
     val holds by remember(preferences) { preferences.holdMotionFlow }.collectAsState(false)
+    val extras by remember(preferences) { preferences.extraMotionFlow }.collectAsState(true)
     val moved by remember(preferences) { preferences.placesFlow }.collectAsState(emptyMap())
     val words by remember(preferences) { preferences.saveWordsFlow }.collectAsState(true)
     val timed by remember(preferences) { preferences.recordReadingFlow }.collectAsState(true)
@@ -190,7 +191,7 @@ private fun Home(open: (SettingsPage) -> Unit) {
         Entry(
             SettingsPage.LOOK, Ph.Palette,
             "${theme.label} · " + (if (monochrome) "Monochrome" else "Folium") +
-                    if (opens || holds) " · animations on" else " · animations off",
+                    if (extras) " · animations on" else " · animations off",
         )
         Entry(
             SettingsPage.BUTTONS, Ph.HandTap,

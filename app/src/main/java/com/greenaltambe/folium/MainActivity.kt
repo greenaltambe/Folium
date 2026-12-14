@@ -1,9 +1,7 @@
 package com.greenaltambe.folium
 
 import com.greenaltambe.folium.ui.theme.Motion
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import com.greenaltambe.folium.ui.theme.appDark
 import androidx.compose.runtime.DisposableEffect
 import androidx.activity.SystemBarStyle
@@ -77,8 +75,7 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             val preferences = (application as FoliumApplication).container.readerPreferencesRepository
-            val extras by remember { preferences.extraMotionFlow }.collectAsState(true)
-            SideEffect { Motion.extras = extras }
+            LaunchedEffect(preferences) { preferences.extraMotionFlow.collect { Motion.extras = it } }
             FoliumTheme {
                 FoliumApp(wordsAsked = wordsAsked, onWordsShown = { wordsAsked = false })
             }

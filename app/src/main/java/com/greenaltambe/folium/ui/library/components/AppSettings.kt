@@ -182,13 +182,12 @@ internal fun MotionSettings() {
         SwitchRow("Extra animations", extras, Ph.ArrowsClockwise) {
             scope.launch { preferences.setExtraMotion(it) }
         }
-        if (extras) {
-            SwitchRow("Book opening", opens, Ph.BookOpen) {
-                scope.launch { preferences.setOpenMotion(it) }
-            }
-            SwitchRow("Book hold", holds, Ph.HandTap) {
-                scope.launch { preferences.setHoldMotion(it) }
-            }
+        // part of the extra ones: off with them, and as they were when those come back
+        SwitchRow("Book opening", extras && opens, Ph.BookOpen, enabled = extras) {
+            scope.launch { preferences.setOpenMotion(it) }
+        }
+        SwitchRow("Book hold", extras && holds, Ph.HandTap, enabled = extras) {
+            scope.launch { preferences.setHoldMotion(it) }
         }
         Text(
             "Pages still slide, and swiping works as before.",
