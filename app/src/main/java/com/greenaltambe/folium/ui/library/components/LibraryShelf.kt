@@ -234,6 +234,7 @@ fun LibraryShelf(
         // a book coming back may have moved along: its shelf has to be in sight to take it
         val rows = rememberLazyListState()
         val returning = LocalBookOpening.current.from
+        ReportScroll(rows)
         LaunchedEffect(shelves, returning?.book?.uri, returning?.copy) {
             val row = shelves.indexOfFirst { (_, entries, copy) ->
                 copy == returning?.copy &&

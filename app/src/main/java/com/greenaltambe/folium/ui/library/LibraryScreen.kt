@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.ui.library.components.LocalScrolled
 import com.greenaltambe.folium.ui.library.components.CollectionSheet
 import com.greenaltambe.folium.data.db.FAVOURITES
 import com.greenaltambe.folium.ui.folders.rememberFolderPicker
@@ -83,6 +84,7 @@ fun LibraryScreen(
     val uiState = viewModel.uiState
 
     val opening = LocalBookOpening.current
+    val offTop = remember { mutableStateOf(false) } // for the islands' shadows
     LaunchedEffect(viewModel.openSeries, viewModel.openGroup, viewModel.only) { onMoved() }
     // with the animation off, a book simply opens
     val take: (TakenBook) -> Unit = {
@@ -237,37 +239,39 @@ fun LibraryScreen(
                         .windowInsetsTopHeight(WindowInsets.statusBars)
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
                 )
-                LibraryTopBar(
-                    count = chosenBooks.size,
-                    query = viewModel.query,
-                    onQueryChange = {
-                        viewModel.query = it
-                        if (it == null) typing = false // the field leaves without saying
-                    },
-                    onSearchFocus = { typing = it },
-                    onOptions = { sorting = true },
-                    series = viewModel.openSeries ?: openName,
-                    onCloseSeries = {
-                        if (viewModel.openSeries != null) viewModel.openSeries = null
-                        else viewModel.openGroup = null
-                    },
-                    picked = selected?.size,
-                    onStopPicking = { viewModel.selected = null },
-                    onSetSeries = { editing = selected },
-                    // all that are showing, added to those already picked
-                    onSelectAll = {
-                        viewModel.selected = (selected.orEmpty() +
-                                sections.flatMap { it.entries }.flatMap { entry ->
-                                    when (entry) {
-                                        is ShelfEntry.One -> listOf(entry.shelved)
-                                        is ShelfEntry.Stack -> entry.books
-                                    }
-                                }.map { it.book.uri }).distinct().ifEmpty { null }
-                    },
-                    onPickedOptions = { acting = true },
-                    onSearch = { viewModel.query = "" },
-                    onSeriesOptions = viewModel.openSeries?.let { name -> { seriesMenu = name } },
-                )
+                CompositionLocalProvider(LocalScrolled provides offTop) {
+                    LibraryTopBar(
+                        count = chosenBooks.size,
+                        query = viewModel.query,
+                        onQueryChange = {
+                            viewModel.query = it
+                            if (it == null) typing = false // the field leaves without saying
+                        },
+                        onSearchFocus = { typing = it },
+                        onOptions = { sorting = true },
+                        series = viewModel.openSeries ?: openName,
+                        onCloseSeries = {
+                            if (viewModel.openSeries != null) viewModel.openSeries = null
+                            else viewModel.openGroup = null
+                        },
+                        picked = selected?.size,
+                        onStopPicking = { viewModel.selected = null },
+                        onSetSeries = { editing = selected },
+                        // all that are showing, added to those already picked
+                        onSelectAll = {
+                            viewModel.selected = (selected.orEmpty() +
+                                    sections.flatMap { it.entries }.flatMap { entry ->
+                                        when (entry) {
+                                            is ShelfEntry.One -> listOf(entry.shelved)
+                                            is ShelfEntry.Stack -> entry.books
+                                        }
+                                    }.map { it.book.uri }).distinct().ifEmpty { null }
+                        },
+                        onPickedOptions = { acting = true },
+                        onSearch = { viewModel.query = "" },
+                        onSeriesOptions = viewModel.openSeries?.let { name -> { seriesMenu = name } },
+                    )
+                }
             }
         }) { paddingValues ->
         Box(modifier = modifier.nestedScroll(scrolls)) {
@@ -300,7 +304,10 @@ fun LibraryScreen(
                             )
                         },
                     ) {
-                        CompositionLocalProvider(LocalHoldMotion provides viewModel.holdMotion) {
+                        CompositionLocalProvider(
+                            LocalHoldMotion provides viewModel.holdMotion,
+                            LocalScrolled provides offTop,
+                        ) {
                             when (viewModel.asGrid) {
                                 true -> LibraryGrid(
                                     sections = shown,

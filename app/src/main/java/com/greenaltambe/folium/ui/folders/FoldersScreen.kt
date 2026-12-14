@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.folders
 
+import com.greenaltambe.folium.ui.library.components.ReportScroll
+import com.greenaltambe.folium.ui.library.components.LocalScrolled
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.greenaltambe.folium.ui.library.components.rearranging
 import com.greenaltambe.folium.ui.library.components.arriving
 import com.greenaltambe.folium.ui.library.components.islandComes
@@ -140,6 +144,7 @@ fun FoldersScreen(
     val open = picked?.scanDirectoryList?.find { it.uri == root }
     var removing by remember { mutableStateOf<ScanDirectory?>(null) }
     var sorting by remember { mutableStateOf(false) }
+    val offTop = remember { mutableStateOf(false) } // for the islands' shadows
 
     fun up() {
         if (path.isEmpty()) root = null else down = path.dropLast(1).joinToString("/")
@@ -199,64 +204,66 @@ fun FoldersScreen(
                 }
                 val what = if (open == null) "folder" else "book"
                 // the islands change hands as the library's do on entering a group
-                AnimatedContent(
-                    targetState = Heading(
-                        place = open?.let { "${it.uri}\n$down" },
-                        title = path.lastOrNull() ?: open?.displayName ?: "Folders",
-                        detail = if (count == 1) "1 $what" else "$count ${what}s",
-                    ),
-                    contentKey = { it.place },
-                    transitionSpec = {
-                        EnterTransition.None togetherWith
-                                ExitTransition.KeepUntilTransitionsFinished using
-                                SizeTransform(clip = false) // the islands' shadows stay whole
-                    },
-                    label = "bar",
-                    modifier = Modifier.fillMaxWidth().statusBarsPadding(),
-                ) { at ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                    ) {
-                        TitleIsland(
-                            title = at.title,
-                            detail = at.detail,
-                            modifier = islandComes(0f),
-                            // a screen reader cannot pull, so it has the scan here
-                            words = Modifier.semantics {
-                                customActions = listOf(
-                                    CustomAccessibilityAction("Scan folders for books") {
-                                        folders.scanAllDirectories(); true
-                                    }
-                                )
-                            },
+                CompositionLocalProvider(LocalScrolled provides offTop) {
+                    AnimatedContent(
+                        targetState = Heading(
+                            place = open?.let { "${it.uri}\n$down" },
+                            title = path.lastOrNull() ?: open?.displayName ?: "Folders",
+                            detail = if (count == 1) "1 $what" else "$count ${what}s",
+                        ),
+                        contentKey = { it.place },
+                        transitionSpec = {
+                            EnterTransition.None togetherWith
+                                    ExitTransition.KeepUntilTransitionsFinished using
+                                    SizeTransform(clip = false) // the islands' shadows stay whole
+                        },
+                        label = "bar",
+                        modifier = Modifier.fillMaxWidth().statusBarsPadding(),
+                    ) { at ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
                         ) {
-                            if (at.place != null) {
-                                BouncyToolbarButton(
-                                    Ph.ArrowLeft, "Up one folder", ::up, compact = true,
-                                )
-                            } else Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                Icon(Ph.Folder, contentDescription = null)
+                            TitleIsland(
+                                title = at.title,
+                                detail = at.detail,
+                                modifier = islandComes(0f),
+                                // a screen reader cannot pull, so it has the scan here
+                                words = Modifier.semantics {
+                                    customActions = listOf(
+                                        CustomAccessibilityAction("Scan folders for books") {
+                                            folders.scanAllDirectories(); true
+                                        }
+                                    )
+                                },
+                            ) {
+                                if (at.place != null) {
+                                    BouncyToolbarButton(
+                                        Ph.ArrowLeft, "Up one folder", ::up, compact = true,
+                                    )
+                                } else Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                    Icon(Ph.Folder, contentDescription = null)
+                                }
                             }
-                        }
-                        Island(islandComes(1f)) {
-                            val grid = library.foldersGrid
-                            BouncyToolbarButton(
-                                Ph.SlidersHorizontal, "Sort", { sorting = true }, compact = true,
-                            )
-                            BouncyToolbarButton(
-                                icon = if (grid) Ph.ListBullets else Ph.SquaresFour,
-                                contentDescription = if (grid) "Show as a list"
-                                else "Show as a grid",
-                                onClick = { library.showFoldersAsGrid(!grid) },
-                                compact = true,
-                            )
-                            BouncyToolbarButton(
-                                Ph.FolderPlus, "Add a folder", addFolder, compact = true,
-                            )
+                            Island(islandComes(1f)) {
+                                val grid = library.foldersGrid
+                                BouncyToolbarButton(
+                                    Ph.SlidersHorizontal, "Sort", { sorting = true }, compact = true,
+                                )
+                                BouncyToolbarButton(
+                                    icon = if (grid) Ph.ListBullets else Ph.SquaresFour,
+                                    contentDescription = if (grid) "Show as a list"
+                                    else "Show as a grid",
+                                    onClick = { library.showFoldersAsGrid(!grid) },
+                                    compact = true,
+                                )
+                                BouncyToolbarButton(
+                                    Ph.FolderPlus, "Add a folder", addFolder, compact = true,
+                                )
+                            }
                         }
                     }
                 }
@@ -336,8 +343,11 @@ fun FoldersScreen(
                 if (drawn.grid) key(drawn.root, drawn.down) {
                     // large text gets fewer, wider covers, as in the library's grid
                     val wider = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+                    val state = rememberLazyGridState()
+                    ReportScroll(state, offTop)
                     CompositionLocalProvider(LocalHoldMotion provides library.holdMotion) {
                         LazyVerticalGrid(
+                            state = state,
                             columns = GridCells.Adaptive(96.dp * wider),
                             contentPadding = PaddingValues(
                                 start = 20.dp, top = over + 12.dp, end = 20.dp, bottom = 16.dp + bottom,
@@ -366,7 +376,10 @@ fun FoldersScreen(
                         }
                     }
                 } else key(drawn.root, drawn.down) {
+                    val state = rememberLazyListState()
+                    ReportScroll(state, offTop)
                     LazyColumn(
+                        state = state,
                         // flat rows parted by thin lines, like the reader's list of chapters
                         contentPadding = PaddingValues(top = over + 8.dp, bottom = 8.dp + bottom),
                         modifier = Modifier.fillMaxSize().arriving(moving.shown),

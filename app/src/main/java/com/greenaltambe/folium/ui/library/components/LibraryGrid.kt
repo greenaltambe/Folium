@@ -181,6 +181,7 @@ fun LibraryGrid(
     // a book coming back may have moved along: its place has to be in sight to take it
     val returning = LocalBookOpening.current.from
     val grid = if (page == null) whole else opened
+    ReportScroll(if (shelves.isNotEmpty() && !wrapped) rows else grid)
     LaunchedEffect(sections, wrapped, returning?.book?.uri, returning?.copy) {
         val back = returning ?: return@LaunchedEffect
         fun isIt(shelved: ShelvedBook) = shelved.book.uri == back.book.uri

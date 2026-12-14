@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -336,10 +337,14 @@ private fun SearchInput(
 // a pill raised off whatever is under it
 @Composable
 internal fun Island(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    // flat at the top of the page; the shadow comes once there is something beneath
+    val shadow by animateDpAsState(
+        if (LocalScrolled.current.value) 6.dp else 0.dp, tween(220), label = "shadow",
+    )
     Surface(
         shape = RoundedCornerShape(32.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        shadowElevation = 6.dp,
+        shadowElevation = shadow,
         modifier = modifier,
     ) {
         Row(
