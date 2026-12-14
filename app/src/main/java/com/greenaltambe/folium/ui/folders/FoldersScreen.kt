@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.folders
 
+import androidx.compose.foundation.shape.CircleShape
+import com.greenaltambe.folium.ui.navigation.Page
+import com.greenaltambe.folium.ui.navigation.FoldersSwitch
+import com.greenaltambe.folium.ui.navigation.SettingsButton
 import com.greenaltambe.folium.ui.library.components.ReportScroll
 import com.greenaltambe.folium.ui.library.components.LocalScrolled
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -227,12 +231,19 @@ fun FoldersScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
                         ) {
+                            var choosing by remember { mutableStateOf(false) }
+                            val top = at.place == null
                             TitleIsland(
                                 title = at.title,
                                 detail = at.detail,
                                 modifier = islandComes(0f),
                                 // a screen reader cannot pull, so it has the scan here
-                                words = Modifier.semantics {
+                                // at the top, the name leads back to all the books
+                                caret = top,
+                                open = choosing,
+                                words = (if (top) Modifier.clip(RoundedCornerShape(16.dp)).clickable(
+                                    onClickLabel = "Books or folders", role = Role.Button,
+                                ) { choosing = true } else Modifier).semantics {
                                     customActions = listOf(
                                         CustomAccessibilityAction("Scan folders for books") {
                                             folders.scanAllDirectories(); true
@@ -244,8 +255,19 @@ fun FoldersScreen(
                                     BouncyToolbarButton(
                                         Ph.ArrowLeft, "Up one folder", ::up, compact = true,
                                     )
-                                } else Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                } else Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            onClickLabel = "Books or folders", role = Role.Button,
+                                        ) { choosing = true },
+                                ) {
                                     Icon(Ph.Folder, contentDescription = null)
+                                    FoldersSwitch(choosing, Page.FOLDERS, offset = (-2).dp) {
+                                        choosing = false
+                                    }
                                 }
                             }
                             Island(islandComes(1f)) {
@@ -260,9 +282,7 @@ fun FoldersScreen(
                                     onClick = { library.showFoldersAsGrid(!grid) },
                                     compact = true,
                                 )
-                                BouncyToolbarButton(
-                                    Ph.FolderPlus, "Add a folder", addFolder, compact = true,
-                                )
+                                SettingsButton()
                             }
                         }
                     }
@@ -308,7 +328,7 @@ fun FoldersScreen(
             )
             val empty = when {
                 contents == null && picked != null && tiles.isEmpty() ->
-                    "No folders yet. Add one with the button at the top."
+                    "No folders yet."
                 contents != null && tiles.isEmpty() && here.isEmpty() ->
                     "No books here. Pull down to look again."
                 else -> null
@@ -373,6 +393,7 @@ fun FoldersScreen(
                                     onMore = null, picking = false, picked = null, numbered = false,
                                 )
                             }
+                            if (drawn.root == null) item(key = "add") { AddFolderTile(addFolder) }
                         }
                     }
                 } else key(drawn.root, drawn.down) {
@@ -399,6 +420,10 @@ fun FoldersScreen(
                                 },
                                 flat = true,
                             )
+                        }
+                        if (drawn.root == null) item(key = "add") {
+                            if (drawn.tiles.isNotEmpty()) Line()
+                            AddFolderRow(addFolder)
                         }
                     }
                 }
@@ -557,6 +582,56 @@ private fun Preview(tile: Tile, shape: Shape, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+// the place for one more folder, after the last
+@Composable
+private fun AddFolderTile(onClick: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = press,
+                indication = null, // drawn on the tile, as on a folder's
+                role = Role.Button, onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {},
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, FRONT),
+        ) {
+            Box(Modifier.fillMaxSize().clip(FRONT).indication(press, ripple()))
+            Icon(Ph.FolderPlus, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        }
+        Caption("Add folder", "")
+    }
+}
+
+@Composable
+private fun AddFolderRow(onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(width = 56.dp, height = 84.dp)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
+        ) {
+            Icon(Ph.FolderPlus, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        }
+        Text("Add folder", style = MaterialTheme.typography.titleMedium)
     }
 }
 

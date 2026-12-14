@@ -1,5 +1,11 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.foundation.background
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import com.greenaltambe.folium.ui.navigation.FoldersSwitch
+import com.greenaltambe.folium.ui.navigation.Page
+import com.greenaltambe.folium.ui.navigation.SettingsButton
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.TransformOrigin
@@ -157,6 +163,8 @@ fun LibraryTopBar(
                         exit = islandOut(0f, after = 80),
                     ),
                     actions = right,
+                    switches = true,
+                    links = { SettingsButton() },
                 )
             }
         }
@@ -204,6 +212,8 @@ internal fun RowScope.SearchIslands(
     name: Modifier,
     actions: Modifier,
     onSubmit: () -> Unit = {}, // the keyboard's search key, where typing alone does not search
+    switches: Boolean = false, // whether the name offers Folders
+    links: @Composable () -> Unit = {}, // to other pages, at the far end
 ) {
     val searching = query != null
     // one curve for everything, so the widths always add up to what there is room for
@@ -219,15 +229,18 @@ internal fun RowScope.SearchIslands(
         }
     }
 
+    var choosing by remember { mutableStateOf(false) }
     Island(name) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(width = 48.dp, height = 48.dp)
                 .clip(CircleShape)
-                .clickable(enabled = searching, onClickLabel = "Close search", role = Role.Button) {
-                    onQueryChange(null)
-                },
+                .clickable(
+                    enabled = searching || switches,
+                    onClickLabel = if (searching) "Close search" else "Books or folders",
+                    role = Role.Button,
+                ) { if (searching) onQueryChange(null) else choosing = true },
         ) {
             Icon(icon, contentDescription = if (searching) "Close search" else null)
         }
@@ -242,13 +255,26 @@ internal fun RowScope.SearchIslands(
                 enter = expandHorizontally(tween(SEARCH_OPENS_IN)) + fadeIn(tween(SEARCH_OPENS_IN)),
                 exit = shrinkHorizontally(tween(SEARCH_OPENS_IN)) + fadeOut(tween(SEARCH_OPENS_IN / 2)),
             ) {
-                Column(
-                    Modifier
-                        .widthIn(max = 128.dp) // large text must leave the buttons their room
-                        .padding(end = 16.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .then(
+                            if (switches) Modifier.clickable(
+                                onClickLabel = "Books or folders", role = Role.Button,
+                            ) { choosing = true } else Modifier
+                        )
+                        // in from the rounded corners, which would otherwise cut the letters
+                        .padding(
+                            start = if (switches) 6.dp else 0.dp, top = 2.dp, bottom = 2.dp,
+                            end = if (switches) 8.dp else 16.dp,
+                        )
                         .semantics(mergeDescendants = true) { heading() },
                 ) {
-                    Title(title, detail)
+                    // large text must leave the buttons their room
+                    Column(Modifier.widthIn(max = 128.dp)) { Title(title, detail) }
+                    if (switches) Caret(choosing)
+                    FoldersSwitch(choosing, Page.LIBRARY, offset = (-50).dp) { choosing = false }
                 }
             }
         }
@@ -294,6 +320,7 @@ internal fun RowScope.SearchIslands(
                     if (onOptions != null) BouncyToolbarButton(
                         Ph.SlidersHorizontal, "View options", onOptions, compact = true,
                     )
+                    links()
                 }
             }
         }
@@ -377,13 +404,24 @@ internal fun RowScope.TitleIsland(
     detail: String? = null,
     modifier: Modifier = Modifier,
     words: Modifier = Modifier, // on the name itself, which is what a screen reader lands on
+    caret: Boolean = false, // the name opens a choice
+    open: Boolean = false, // that choice is showing
     before: @Composable () -> Unit,
 ) {
     // gives way to the buttons beside it when the name or the text is large
     Island(modifier.weight(1f, fill = false).padding(end = 8.dp)) {
         before()
-        Column(words.padding(end = 16.dp).semantics(mergeDescendants = true) { heading() }) {
-            Title(title, detail)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = words
+                .padding(
+                    start = if (caret) 6.dp else 0.dp, top = 2.dp, bottom = 2.dp,
+                    end = if (caret) 8.dp else 16.dp,
+                )
+                .semantics(mergeDescendants = true) { heading() },
+        ) {
+            Column(Modifier.weight(1f, fill = false)) { Title(title, detail) }
+            if (caret) Caret(open)
         }
     }
 }
@@ -403,4 +441,22 @@ private fun Title(title: String, detail: String?) {
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
+}
+
+// in a disc of its own, so it reads as something to press; turns over while the choice shows
+@Composable
+private fun Caret(open: Boolean) {
+    val turn by animateFloatAsState(if (open) 180f else 0f, tween(200), label = "caret")
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .padding(start = 8.dp)
+            .size(24.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+    ) {
+        Icon(
+            Ph.CaretDown, contentDescription = null,
+            modifier = Modifier.size(12.dp).graphicsLayer { rotationZ = turn },
+        )
+    }
 }

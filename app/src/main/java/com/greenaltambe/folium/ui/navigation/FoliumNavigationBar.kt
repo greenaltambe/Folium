@@ -23,7 +23,7 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,7 +62,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalConfiguration
 
 /** The app's pages. */
 enum class Page(
@@ -83,6 +82,8 @@ enum class Page(
     ),
 }
 
+private val BAR = listOf(Page.LIBRARY, Page.DISCOVER, Page.JOURNAL)
+
 /**
  * The reader's floating pill, holding the pages, with the way back into the book being read
  * beside it. [reading] is that book's title, null when there is none.
@@ -96,12 +97,8 @@ fun FoliumNavigationBar(
     onContinue: () -> Unit,
     onDetails: () -> Unit, // of the book to go on with, asked for by holding
 ) {
-    // five pages and the book to go on with: on a narrow screen the buttons close up
-    val tight = LocalConfiguration.current.screenWidthDp < 400
     Row(
-        horizontalArrangement = Arrangement.spacedBy(
-            if (tight) 4.dp else 8.dp, Alignment.CenterHorizontally,
-        ),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
@@ -114,18 +111,18 @@ fun FoliumNavigationBar(
     ) {
         HorizontalFloatingToolbar(
             expanded = true,
-            contentPadding = PaddingValues(if (tight) 4.dp else 6.dp),
+            contentPadding = PaddingValues(6.dp),
             modifier = Modifier.floating(),
             content = {
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Page.entries.forEach { page ->
-                        val chosen = page == current
+                    BAR.forEach { page ->
+                        // Folders is another view of the Library, and has no button of its own
+                        val chosen = page == if (current == Page.FOLDERS) Page.LIBRARY else current
                         NavButton(
                             icon = if (chosen) page.chosenIcon else page.icon,
                             label = page.label,
                             chosen = chosen,
-                            tight = tight,
-                            onClick = { if (!chosen) onSelect(page) },
+                            onClick = { if (page != current) onSelect(page) },
                         )
                     }
                 }
@@ -167,13 +164,11 @@ private fun pressedBy(source: MutableInteractionSource): Boolean {
 
 // the toolbar button with its name under it: chosen, it fills and widens; held, it squares off
 @Composable
-private fun NavButton(
-    icon: ImageVector, label: String, chosen: Boolean, tight: Boolean, onClick: () -> Unit,
-) {
+private fun NavButton(icon: ImageVector, label: String, chosen: Boolean, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed = pressedBy(source)
     val width by animateDpAsState(
-        if (chosen) { if (tight) 62.dp else 72.dp } else { if (tight) 48.dp else 56.dp },
+        if (chosen) 84.dp else 76.dp,
         spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow), label = "width",
     )
     val corner by animateDpAsState(
@@ -204,7 +199,8 @@ private fun NavButton(
         color = container,
         contentColor = content,
         modifier = Modifier
-            .width(width)
+            // no narrower than this; a large text size widens it rather than cutting the name
+            .widthIn(min = width)
             .heightIn(min = 52.dp)
             .scale(scale)
             .semantics { role = Role.Tab },
@@ -212,7 +208,7 @@ private fun NavButton(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
         ) {
             Crossfade(icon, label = "icon") { Icon(it, contentDescription = null) }
             Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)

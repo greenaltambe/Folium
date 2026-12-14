@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.navigation
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.background
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.greenaltambe.folium.ui.library.LibraryViewModel
 import com.greenaltambe.folium.ui.library.LibraryUiState
@@ -142,7 +145,10 @@ fun Navigator(
         Unit
     }
 
-    Box(Modifier.fillMaxSize().nestedScroll(scrolls)) {
+    CompositionLocalProvider(LocalShowPage provides show) {
+    // painted, as the window behind is white and would show through pages fading into each other
+    val behind = MaterialTheme.colorScheme.background
+    Box(Modifier.fillMaxSize().background(behind).nestedScroll(scrolls)) {
     NavHost(
         navController = navController,
         startDestination = FoliumAppScreen.Library,
@@ -276,6 +282,7 @@ fun Navigator(
     }
     }
     ContinueSheet(peeking, reading, onContinue = goOn, onDismiss = { peeking = false })
+    }
 }
 
 private fun NavBackStackEntry.isPage() = Page.entries.any { destination.hasRoute(it.route::class) }
