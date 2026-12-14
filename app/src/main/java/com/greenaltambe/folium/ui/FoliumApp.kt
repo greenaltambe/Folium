@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui
 
+import com.greenaltambe.folium.ui.incoming.IncomingSheet
+import com.greenaltambe.folium.FoliumApplication
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -42,9 +45,20 @@ fun FoliumApp(
             if (wasReading && !reading) opening.close()
             wasReading = reading
         }
+        val incoming = (LocalContext.current.applicationContext as FoliumApplication)
+            .container.incomingBooks
+        LaunchedEffect(incoming.toOpen, entry == null) {
+            val book = incoming.toOpen
+            if (book == null || entry == null) return@LaunchedEffect
+            incoming.opened()
+            navController.navigate(FoliumAppScreen.Reader(bookId = book)) {
+                popUpTo(FoliumAppScreen.Library)
+            }
+        }
         Box(Modifier.fillMaxSize()) {
             Navigator(navController, wordsAsked, onWordsShown)
             BookOpening(opening) { navController.navigate(FoliumAppScreen.Reader(bookId = it)) }
+            IncomingSheet(incoming)
         }
     }
 }

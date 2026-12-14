@@ -34,6 +34,15 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(OPEN_WORDS, false)) wordsAsked = true
+        takeBook(intent)
+    }
+
+    // "Open with Folium"; not again when brought back from the list of recent apps
+    private fun takeBook(intent: Intent) {
+        if (intent.action != Intent.ACTION_VIEW) return
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val uri = intent.data ?: return
+        (application as FoliumApplication).container.incomingBooks.take(uri)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -62,6 +71,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && intent.getBooleanExtra(OPEN_WORDS, false)) {
             wordsAsked = true
         }
+        if (savedInstanceState == null) takeBook(intent)
         setContent {
             // the clock and the like are drawn to suit the app, which need not be as the phone is
             val dark = appDark()

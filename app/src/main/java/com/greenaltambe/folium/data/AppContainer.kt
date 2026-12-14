@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data
 
+import com.greenaltambe.folium.ui.incoming.IncomingBooks
 import com.greenaltambe.folium.data.moon.MoonImport
 import com.greenaltambe.folium.data.db.ReadingSessionDao
 import com.greenaltambe.folium.data.download.BookSaver
@@ -43,6 +44,12 @@ class AppContainer(context: Context) {
 
     val bookSaver: BookSaver by lazy {
         BookSaver(context, bookRepository, scanDirectoryRepository)
+    }
+
+    val incomingBooks: IncomingBooks by lazy {
+        IncomingBooks(
+            context, bookRepository, bookSaver, readerPreferencesRepository, epubMetadataParser,
+        )
     }
 
     val libraryBackup: LibraryBackup by lazy {
