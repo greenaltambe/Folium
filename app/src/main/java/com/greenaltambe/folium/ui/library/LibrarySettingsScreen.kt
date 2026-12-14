@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.ui.library.components.MoonSetting
 import com.greenaltambe.folium.data.preferences.AppTheme
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -151,6 +152,7 @@ fun LibrarySettingsScreen(
                                 DuplicatesSetting()
                                 RemovedBooksSetting()
                                 BackupSetting()
+                                MoonSetting()
                             }
                         }
                     }
@@ -207,6 +209,6 @@ private fun Home(open: (SettingsPage) -> Unit) {
         )
     }
     RowGroup("Your library") {
-        Entry(SettingsPage.DATA, Ph.ArrowSquareOut, "Export, import and spare copies")
+        Entry(SettingsPage.DATA, Ph.ArrowSquareOut, "Export, import, Moon+ Reader")
     }
 }

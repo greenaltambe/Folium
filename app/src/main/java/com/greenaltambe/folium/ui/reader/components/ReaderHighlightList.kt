@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.theme.Motion
 import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
@@ -68,7 +69,7 @@ internal fun ReaderHighlightList(
                 onClick = { onSelected(highlight) },
                 onDelete = { onDelete(highlight) },
                 deleteLabel = "Delete highlight",
-                modifier = Modifier.animateItem(),
+                modifier = Modifier.then(if (Motion.extras) Modifier.animateItem() else Modifier),
             ) {
                 val color = colors[highlight.color.coerceIn(colors.indices)]
                 Text(

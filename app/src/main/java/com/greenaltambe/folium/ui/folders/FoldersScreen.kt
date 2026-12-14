@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.folders
 
+import com.greenaltambe.folium.ui.theme.Motion
 import com.greenaltambe.folium.ui.navigation.LocalMenuPages
 import com.greenaltambe.folium.ui.navigation.Page
 import com.greenaltambe.folium.ui.navigation.PagesMenu
@@ -14,7 +15,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.greenaltambe.folium.ui.library.components.rearranging
 import com.greenaltambe.folium.ui.library.components.arriving
 import com.greenaltambe.folium.ui.library.components.islandComes
-import androidx.compose.animation.togetherWith
+import com.greenaltambe.folium.ui.theme.togetherWith
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.EnterTransition
@@ -386,7 +387,7 @@ fun FoldersScreen(
                                 BookCell(
                                     shelved,
                                     onTake = {
-                                        if (library.openMotion) opening.take(it) else {
+                                        if (library.openMotion && Motion.extras) opening.take(it) else {
                                             opening.forget()
                                             onBookClick(it.book.uri)
                                         }
@@ -423,7 +424,7 @@ fun FoldersScreen(
                                 },
                                 flat = true,
                                 onTake = {
-                                    if (library.openMotion) opening.take(it) else {
+                                    if (library.openMotion && Motion.extras) opening.take(it) else {
                                         opening.forget()
                                         onBookClick(it.book.uri)
                                     }

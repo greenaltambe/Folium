@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.theme.Motion
 import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.data.parser.normalizeForSearch
 import androidx.compose.runtime.remember
@@ -61,7 +62,7 @@ internal fun ReaderBookmarkList(
                 onClick = { onSelected(bookmark) },
                 onDelete = { onDelete(bookmark) },
                 deleteLabel = "Delete bookmark",
-                modifier = Modifier.animateItem(),
+                modifier = Modifier.then(if (Motion.extras) Modifier.animateItem() else Modifier),
             ) {
                 Text(
                     text = bookmark.snippet.ifEmpty { "Saved place" },

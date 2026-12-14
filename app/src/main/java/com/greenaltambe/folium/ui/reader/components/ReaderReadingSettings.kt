@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.theme.shrinkVertically
+import com.greenaltambe.folium.ui.theme.expandVertically
+import com.greenaltambe.folium.ui.theme.fadeOut
+import com.greenaltambe.folium.ui.theme.fadeIn
 import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +35,7 @@ internal fun ScreenSettings(reading: ReadingPreferences, onChange: (ReadingPrefe
                 )
             )
         }
-        AnimatedVisibility(reading.brightness >= 0) {
+        AnimatedVisibility(reading.brightness >= 0, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             ActionRow("Use the phone's brightness", icon = null) {
                 onChange(reading.copy(brightness = ReadingPreferences.PHONE_BRIGHTNESS))
             }
@@ -42,7 +46,7 @@ internal fun ScreenSettings(reading: ReadingPreferences, onChange: (ReadingPrefe
         SwitchRow("Remind me to take breaks", reading.breakReminder) {
             onChange(reading.copy(breakReminder = it))
         }
-        AnimatedVisibility(reading.breakReminder) {
+        AnimatedVisibility(reading.breakReminder, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             var preview by remember { mutableStateOf(false) }
             if (preview) {
                 BreakScreen(

@@ -1,6 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
-import androidx.compose.animation.animateContentSize
+import com.greenaltambe.folium.ui.theme.animateContentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding

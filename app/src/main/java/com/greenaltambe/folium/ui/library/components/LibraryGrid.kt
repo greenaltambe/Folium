@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
+import com.greenaltambe.folium.ui.theme.Motion
 import com.greenaltambe.folium.data.db.Book
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.setValue
@@ -21,7 +22,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.getValue
-import androidx.compose.animation.core.animateFloatAsState
+import com.greenaltambe.folium.ui.theme.animateFloatAsState
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.Color
@@ -474,7 +475,7 @@ internal fun HeldFront(
         }
         cover(front)
         // without the motion, a ripple says that the finger is felt
-        if (!LocalHoldMotion.current) {
+        if (!LocalHoldMotion.current || !Motion.extras) {
             Box(Modifier.fillMaxSize().clip(FRONT).indication(press, ripple()))
         }
         over(front)

@@ -6,11 +6,11 @@ import kotlinx.coroutines.delay
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateColorAsState
+import com.greenaltambe.folium.ui.theme.Crossfade
+import com.greenaltambe.folium.ui.theme.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
+import com.greenaltambe.folium.ui.theme.animateDpAsState
+import com.greenaltambe.folium.ui.theme.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction

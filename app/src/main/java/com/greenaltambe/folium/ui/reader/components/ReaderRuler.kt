@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.theme.shrinkVertically
+import com.greenaltambe.folium.ui.theme.expandVertically
+import com.greenaltambe.folium.ui.theme.fadeOut
+import com.greenaltambe.folium.ui.theme.fadeIn
 import com.greenaltambe.folium.ui.icons.Ph
 import kotlin.math.abs
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -15,7 +19,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
+import com.greenaltambe.folium.ui.theme.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -393,7 +397,7 @@ internal fun RulerLook(
             pageColor = pageColor,
             onSelected = { onChange(reading.copy(rulerColor = it)) },
         )
-        AnimatedVisibility(visible = reading.rulerColor == rulerColors.size) {
+        AnimatedVisibility(visible = reading.rulerColor == rulerColors.size, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             ColorPicker(reading.rulerCustomColor) {
                 onChange(reading.copy(rulerCustomColor = it))
             }

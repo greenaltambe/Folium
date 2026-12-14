@@ -2,10 +2,10 @@ package com.greenaltambe.folium.ui.reader.components
 
 import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import com.greenaltambe.folium.ui.theme.fadeIn
+import com.greenaltambe.folium.ui.theme.fadeOut
+import com.greenaltambe.folium.ui.theme.scaleIn
+import com.greenaltambe.folium.ui.theme.scaleOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row

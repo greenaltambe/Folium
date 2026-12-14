@@ -34,8 +34,8 @@ import com.greenaltambe.folium.MainActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.scaleIn
+import com.greenaltambe.folium.ui.theme.scaleOut
+import com.greenaltambe.folium.ui.theme.scaleIn
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import com.greenaltambe.folium.data.preferences.TapPreferences
@@ -56,7 +56,7 @@ import com.greenaltambe.folium.data.db.Highlight
 import com.greenaltambe.folium.data.parser.SearchResult
 import com.greenaltambe.folium.ui.reader.SearchTarget
 import androidx.compose.ui.unit.coerceAtLeast
-import androidx.compose.animation.core.animateDpAsState
+import com.greenaltambe.folium.ui.theme.animateDpAsState
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import com.greenaltambe.folium.ui.reader.buildReadProgressScript
 import androidx.compose.runtime.rememberUpdatedState
@@ -80,10 +80,10 @@ import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import com.greenaltambe.folium.ui.theme.fadeIn
+import com.greenaltambe.folium.ui.theme.fadeOut
+import com.greenaltambe.folium.ui.theme.slideInVertically
+import com.greenaltambe.folium.ui.theme.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets

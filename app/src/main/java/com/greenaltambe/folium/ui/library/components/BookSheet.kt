@@ -14,9 +14,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
+import com.greenaltambe.folium.ui.theme.togetherWith
+import com.greenaltambe.folium.ui.theme.fadeOut
+import com.greenaltambe.folium.ui.theme.fadeIn
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedContent
 import android.content.ClipData

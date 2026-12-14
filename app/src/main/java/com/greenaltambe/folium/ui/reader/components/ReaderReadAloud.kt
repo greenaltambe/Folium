@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.theme.shrinkVertically
+import com.greenaltambe.folium.ui.theme.expandVertically
 import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.verticalScroll
@@ -15,12 +17,12 @@ import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import com.greenaltambe.folium.ui.theme.fadeIn
+import com.greenaltambe.folium.ui.theme.fadeOut
+import com.greenaltambe.folium.ui.theme.scaleIn
+import com.greenaltambe.folium.ui.theme.scaleOut
+import com.greenaltambe.folium.ui.theme.slideInVertically
+import com.greenaltambe.folium.ui.theme.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -320,7 +322,7 @@ internal fun ReadAloud(
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
-                    AnimatedVisibility(voice) {
+                    AnimatedVisibility(voice, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                         Column(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,

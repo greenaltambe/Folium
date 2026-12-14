@@ -1,9 +1,9 @@
 package com.greenaltambe.folium.ui.library.components
 
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
+import com.greenaltambe.folium.ui.theme.togetherWith
+import com.greenaltambe.folium.ui.theme.fadeOut
+import com.greenaltambe.folium.ui.theme.fadeIn
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.text.style.TextOverflow

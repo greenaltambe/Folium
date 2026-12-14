@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.theme.Motion
 import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.LaunchedEffect
@@ -13,7 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Row
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
+import com.greenaltambe.folium.ui.theme.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
@@ -117,7 +118,7 @@ fun ReaderChapterList(
 
                     Column(
                         // rows glide into their new places
-                        modifier = Modifier.animateItem(
+                        modifier = if (!Motion.extras) Modifier else Modifier.animateItem(
                             fadeInSpec = tween(200),
                             placementSpec = spring(
                                 dampingRatio = Spring.DampingRatioNoBouncy,

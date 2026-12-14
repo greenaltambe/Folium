@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.theme.Motion
 import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
@@ -9,8 +10,8 @@ import androidx.compose.material3.ripple
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
+import com.greenaltambe.folium.ui.theme.animateFloatAsState
+import com.greenaltambe.folium.ui.theme.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.material3.HorizontalDivider
@@ -109,13 +110,13 @@ internal fun <T> SavedList(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .animateItem()
+                            .then(if (Motion.extras) Modifier.animateItem() else Modifier)
                             .padding(start = 12.dp, top = 16.dp, bottom = 2.dp),
                     )
                 }
             }
             item(key = key(entry)) {
-                Box(modifier = Modifier.animateItem()) { row(entry) }
+                Box(modifier = (if (Motion.extras) Modifier.animateItem() else Modifier)) { row(entry) }
             }
         }
     }

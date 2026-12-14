@@ -1,6 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
-import androidx.compose.animation.animateContentSize
+import com.greenaltambe.folium.ui.theme.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement

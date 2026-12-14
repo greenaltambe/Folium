@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.theme.shrinkVertically
+import com.greenaltambe.folium.ui.theme.expandVertically
 import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.ui.theme.fadeThrough
 import androidx.compose.ui.text.font.FontWeight
@@ -9,7 +11,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.animation.core.animateFloatAsState
+import com.greenaltambe.folium.ui.theme.animateFloatAsState
 import com.greenaltambe.folium.data.preferences.TurnAnimation
 import com.greenaltambe.folium.data.preferences.ReaderFont
 import androidx.compose.runtime.key
@@ -32,14 +34,14 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.animateContentSize
+import com.greenaltambe.folium.ui.theme.togetherWith
+import com.greenaltambe.folium.ui.theme.slideOutVertically
+import com.greenaltambe.folium.ui.theme.slideInVertically
+import com.greenaltambe.folium.ui.theme.slideOutHorizontally
+import com.greenaltambe.folium.ui.theme.slideInHorizontally
+import com.greenaltambe.folium.ui.theme.fadeOut
+import com.greenaltambe.folium.ui.theme.fadeIn
+import com.greenaltambe.folium.ui.theme.animateContentSize
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,9 +66,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.animateDpAsState
+import com.greenaltambe.folium.ui.theme.animateDpAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.animateColorAsState
+import com.greenaltambe.folium.ui.theme.animateColorAsState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -467,7 +469,7 @@ private fun ReadingModeGroup(
             selected = if (preferences.paged) 1 else 0,
             onSelected = { onLayoutChanged(preferences.copy(paged = it == 1)) },
         )
-        AnimatedVisibility(visible = preferences.paged) {
+        AnimatedVisibility(visible = preferences.paged, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Swipe to turn", style = MaterialTheme.typography.bodyMedium)
                 SlidingTabs(
@@ -611,7 +613,7 @@ private fun AlignmentGroup(
             onSelected = { onLayoutChanged(preferences.copy(hyphenate = hyphenation[it])) },
         )
         // the WebView misplaces the selection handles on hyphenated text: say so when it is on
-        AnimatedVisibility(visible = preferences.hyphenate == true) {
+        AnimatedVisibility(visible = preferences.hyphenate == true, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Text(
                 text = "Highlighting may not work properly with hyphenation on. " +
                         "Tip: after holding a word, drag right first, then down.",
@@ -861,7 +863,7 @@ private fun ThemeGroup(
             }
         }
 
-        AnimatedVisibility(visible = custom != null) {
+        AnimatedVisibility(visible = custom != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 BouncyChip(
                     onClick = { custom?.let { onEditTheme(it, darkSlot) } },

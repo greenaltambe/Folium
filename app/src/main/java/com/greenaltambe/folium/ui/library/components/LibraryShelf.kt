@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
+import com.greenaltambe.folium.ui.theme.Motion
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.widthIn
@@ -195,7 +196,7 @@ val LocalHoldMotion = compositionLocalOf { true }
 @Composable
 internal fun heldStage(held: Boolean): Pair<Animatable<Float, AnimationVector1D>, Float> {
     val stage = remember { Animatable(0f) }
-    val out = held && LocalHoldMotion.current
+    val out = held && LocalHoldMotion.current && Motion.extras
     LaunchedEffect(out) { stage.animateTo(if (out) 1f else 0f, tween(if (out) 280 else 240)) }
     return stage to stage.value
 }

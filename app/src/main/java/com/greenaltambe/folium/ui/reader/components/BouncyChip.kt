@@ -3,10 +3,10 @@ package com.greenaltambe.folium.ui.reader.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.Color
-import androidx.compose.animation.animateColorAsState
+import com.greenaltambe.folium.ui.theme.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
+import com.greenaltambe.folium.ui.theme.animateDpAsState
+import com.greenaltambe.folium.ui.theme.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState

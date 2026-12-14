@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.statistics
 
+import com.greenaltambe.folium.data.moon.MOON
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.width
@@ -514,7 +515,11 @@ private fun RowScope.Tile(
 // the month of the period in view, each day the darker for the longer it was read on
 @Composable
 private fun Month(sessions: List<ReadingSession>, of: Long, now: Long, onDay: (Long) -> Unit) {
-    val month = remember(of) { periodOf(Span.MONTH, 0, of) }
+    // follows the period in view, until stepped away from it
+    val start = remember(of) { periodOf(Span.MONTH, 0, of).start }
+    var at by rememberSaveable(start) { mutableStateOf(start) }
+    val month = remember(at) { periodOf(Span.MONTH, 0, at) }
+    val first = sessions.firstOrNull()?.startedAt ?: now
     val days = remember(month) { partsOf(Span.MONTH, month) }
     val times = remember(sessions) { timeByDay(sessions) }
     val most = days.maxOf { times[it.start] ?: 0L }.coerceAtLeast(1L)
@@ -525,10 +530,11 @@ private fun Month(sessions: List<ReadingSession>, of: Long, now: Long, onDay: (L
     val week = periodOf(Span.WEEK, 0, now).start
 
     Card {
-        Text(
-            written("LLLL yyyy", month.start),
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.semantics { heading() },
+        Stepper(
+            title = written("LLLL yyyy", month.start),
+            earlier = if (month.start > first) ({ at = periodOf(Span.MONTH, 1, month.start).start })
+            else null,
+            later = if (month.end <= now) ({ at = month.end }) else null,
         )
         Row(Modifier.clearAndSetSemantics {}) {
             repeat(7) {
@@ -604,7 +610,10 @@ private fun shadeOf(time: Long, most: Long) = when {
  */
 @Composable
 private fun YearPlot(sessions: List<ReadingSession>, of: Long, now: Long, onDay: (Long) -> Unit) {
-    val year = remember(of) { periodOf(Span.YEAR, 0, of) }
+    val start = remember(of) { periodOf(Span.YEAR, 0, of).start }
+    var at by rememberSaveable(start) { mutableStateOf(start) }
+    val year = remember(at) { periodOf(Span.YEAR, 0, at) }
+    val first = sessions.firstOrNull()?.startedAt ?: now
     val times = remember(sessions) { timeByDay(sessions) }
     val days = remember(year) { partsOf(Span.MONTH, year) }
     val weeks = remember(days) {
@@ -627,13 +636,16 @@ private fun YearPlot(sessions: List<ReadingSession>, of: Long, now: Long, onDay:
     }
 
     Card {
+        Stepper(
+            title = "$name at a glance",
+            earlier = if (year.start > first) ({ at = periodOf(Span.YEAR, 1, year.start).start })
+            else null,
+            later = if (year.end <= now) ({ at = year.end }) else null,
+        )
         Text(
-            "$name at a glance",
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.semantics {
-                heading()
-                contentDescription = said
-            },
+            "Read on $read days",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.semantics { contentDescription = said },
         )
         Row(
             horizontalArrangement = Arrangement.spacedBy(BETWEEN),
@@ -736,7 +748,10 @@ private fun BookLine(read: BookTime, shelved: ShelvedBook?, onOpen: (String) -> 
         else Box(size.background(MaterialTheme.colorScheme.surfaceContainerHighest, corners))
         Column(Modifier.weight(1f)) {
             Text(
-                shelved?.book?.title ?: "A book no longer here",
+                shelved?.book?.title
+                    // brought over from elsewhere, and only its file's name known
+                    ?: read.bookHash.takeIf { it.startsWith(MOON) }?.removePrefix(MOON)
+                    ?: "A book no longer here",
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

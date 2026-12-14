@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.theme.shrinkVertically
+import com.greenaltambe.folium.ui.theme.expandVertically
 import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.ui.theme.fadeThrough
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -21,13 +23,13 @@ import com.greenaltambe.folium.data.preferences.TapPreferences
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
+import com.greenaltambe.folium.ui.theme.scaleOut
+import com.greenaltambe.folium.ui.theme.scaleIn
+import com.greenaltambe.folium.ui.theme.animateFloatAsState
+import com.greenaltambe.folium.ui.theme.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.animateColorAsState
+import com.greenaltambe.folium.ui.theme.animateColorAsState
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -47,11 +49,11 @@ import com.greenaltambe.folium.data.preferences.ReaderFont
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import com.greenaltambe.folium.ui.theme.fadeIn
+import com.greenaltambe.folium.ui.theme.fadeOut
+import com.greenaltambe.folium.ui.theme.slideInHorizontally
+import com.greenaltambe.folium.ui.theme.slideOutHorizontally
+import com.greenaltambe.folium.ui.theme.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -604,7 +606,7 @@ private fun StatusText(
             pageColor = pageColor,
             onSelected = { onChange(bar.copy(color = it)) },
         )
-        AnimatedVisibility(visible = bar.color == StatusBarPreferences.CUSTOM_TEXT) {
+        AnimatedVisibility(visible = bar.color == StatusBarPreferences.CUSTOM_TEXT, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             ColorPicker(bar.customColor) { onChange(bar.copy(customColor = it)) }
         }
     }

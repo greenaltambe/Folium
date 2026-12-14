@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.theme.shrinkVertically
+import com.greenaltambe.folium.ui.theme.expandVertically
+import com.greenaltambe.folium.ui.theme.fadeOut
+import com.greenaltambe.folium.ui.theme.fadeIn
 import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
@@ -186,7 +190,7 @@ fun ReaderThemeEditor(
                 TextButton(onClick = { showHex = !showHex }) {
                     Text(if (showHex) "Hide hex codes" else "Enter hex codes")
                 }
-                AnimatedVisibility(visible = showHex) {
+                AnimatedVisibility(visible = showHex, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         HexField("Background", draft.background, Modifier.weight(1f)) {
                             onDraftChange(draft.copy(background = it))

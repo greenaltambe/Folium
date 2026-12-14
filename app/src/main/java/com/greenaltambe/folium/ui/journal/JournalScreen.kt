@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.journal
 
+import com.greenaltambe.folium.ui.theme.Motion
 import com.greenaltambe.folium.ui.navigation.LocalMenuPages
 import com.greenaltambe.folium.ui.navigation.Page
 import com.greenaltambe.folium.ui.navigation.PagesMenu
@@ -8,12 +9,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import com.greenaltambe.folium.ui.theme.expandVertically
+import com.greenaltambe.folium.ui.theme.fadeIn
+import com.greenaltambe.folium.ui.theme.fadeOut
+import com.greenaltambe.folium.ui.theme.shrinkVertically
+import com.greenaltambe.folium.ui.theme.slideInVertically
+import com.greenaltambe.folium.ui.theme.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -410,7 +411,7 @@ fun JournalScreen(
                                 entry === gone.firstOrNull() -> "Not in your library"
                                 else -> null
                             }
-                            Column(Modifier.animateItem()) {
+                            Column((if (Motion.extras) Modifier.animateItem() else Modifier)) {
                                 if (heading != null) Box(
                                     Modifier.padding(start = 16.dp, top = 16.dp, bottom = 12.dp)
                                 ) { SectionTitle(heading) }
@@ -447,7 +448,7 @@ fun JournalScreen(
                         val book = group.book
                         item(key = "book-$kind-${book.contentHash}") {
                             LaunchedEffect(book.uri) { journal.readChapters(book.uri) }
-                            BookHeading(book, Modifier.animateItem())
+                            BookHeading(book, (if (Motion.extras) Modifier.animateItem() else Modifier))
                         }
                         items(group.entries, key = { "$kind-${it.key}" }) { entry ->
                             val what = entry.what
@@ -460,7 +461,7 @@ fun JournalScreen(
                                                 },
                                 onDelete = { remove(entry, what) },
                                 deleteLabel = "Delete ${what.lowercase()}",
-                                modifier = Modifier.animateItem(),
+                                modifier = Modifier.then(if (Motion.extras) Modifier.animateItem() else Modifier),
                             ) {
                                 val serif = MaterialTheme.typography.bodyLarge
                                     .copy(fontFamily = FontFamily.Serif)

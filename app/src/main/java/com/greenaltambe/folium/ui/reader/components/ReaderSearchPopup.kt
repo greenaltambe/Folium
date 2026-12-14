@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.theme.Motion
 import com.greenaltambe.folium.ui.icons.Ph
 import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.semantics
@@ -26,13 +27,13 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
+import com.greenaltambe.folium.ui.theme.togetherWith
+import com.greenaltambe.folium.ui.theme.shrinkVertically
+import com.greenaltambe.folium.ui.theme.expandVertically
+import com.greenaltambe.folium.ui.theme.scaleOut
+import com.greenaltambe.folium.ui.theme.scaleIn
+import com.greenaltambe.folium.ui.theme.fadeOut
+import com.greenaltambe.folium.ui.theme.fadeIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Column
@@ -336,7 +337,7 @@ private fun Results(
                     ChapterHeader(chapterTitle(chapter), matches.size)
                 }
                 items(matches, key = { "${it.value.chapterIndex}:${it.value.start}" }) { (index, result) ->
-                    Box(modifier = Modifier.animateItem()) {
+                    Box(modifier = (if (Motion.extras) Modifier.animateItem() else Modifier)) {
                         SavedCard(onClick = { onSelected(result) }) {
                             Text(
                                 text = snippet(result, mark),
@@ -429,7 +430,7 @@ private fun RecentSearches(history: List<String>, onPicked: (String) -> Unit, on
             }
         }
         items(history, key = { it }) { past ->
-            Box(modifier = Modifier.animateItem()) {
+            Box(modifier = (if (Motion.extras) Modifier.animateItem() else Modifier)) {
                 SavedCard(onClick = { onPicked(past) }) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),

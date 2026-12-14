@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data
 
+import com.greenaltambe.folium.data.moon.MoonImport
 import com.greenaltambe.folium.data.db.ReadingSessionDao
 import com.greenaltambe.folium.data.download.BookSaver
 import com.greenaltambe.folium.data.db.ReviewLogDao
@@ -59,6 +60,13 @@ class AppContainer(context: Context) {
 
     val readingSessionDao: ReadingSessionDao by lazy {
         database.readingSessionDao()
+    }
+
+    val moonImport: MoonImport by lazy {
+        MoonImport(
+            context, bookRepository, database.readingSessionDao(), database.readingProgressDao(),
+            epubParser, database.highlightDao(),
+        )
     }
 
     val readingRecord: ReadingRecord by lazy {

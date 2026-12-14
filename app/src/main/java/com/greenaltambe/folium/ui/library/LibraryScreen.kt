@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.ui.theme.Motion
 import com.greenaltambe.folium.ui.library.components.statusChoices
 import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.snapshotFlow
@@ -24,8 +25,8 @@ import com.greenaltambe.folium.ui.library.components.BulkSheet
 import com.greenaltambe.folium.ui.library.components.BookActions
 import com.greenaltambe.folium.ui.library.components.StatusPills
 import com.greenaltambe.folium.ui.library.components.PILLS_HEIGHT
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.slideInVertically
+import com.greenaltambe.folium.ui.theme.slideOutVertically
+import com.greenaltambe.folium.ui.theme.slideInVertically
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -46,10 +47,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import com.greenaltambe.folium.ui.theme.expandVertically
+import com.greenaltambe.folium.ui.theme.fadeIn
+import com.greenaltambe.folium.ui.theme.fadeOut
+import com.greenaltambe.folium.ui.theme.shrinkVertically
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.platform.LocalFocusManager
@@ -94,7 +95,7 @@ fun LibraryScreen(
     LaunchedEffect(viewModel.openSeries, viewModel.openGroup, viewModel.only) { onMoved() }
     // with the animation off, a book simply opens
     val take: (TakenBook) -> Unit = {
-        if (viewModel.openMotion) opening.take(it) else {
+        if (viewModel.openMotion && Motion.extras) opening.take(it) else {
             opening.forget()
             onBookClick(it.book.uri)
         }

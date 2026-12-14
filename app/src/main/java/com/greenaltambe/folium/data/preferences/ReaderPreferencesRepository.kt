@@ -51,6 +51,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val PLACES = stringPreferencesKey("places") // "FOLDERS:MENU,…"
         val SHOW_CONTINUE = booleanPreferencesKey("show_continue")
         val APP_THEME = stringPreferencesKey("app_theme")
+        val EXTRA_MOTION = booleanPreferencesKey("extra_motion")
         val SHELF_STYLE = stringPreferencesKey("shelf_style")
         val STATUS_PILLS = booleanPreferencesKey("status_pills")
         val COUNT_PLATES = booleanPreferencesKey("count_plates")
@@ -254,6 +255,13 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
     suspend fun setAppTheme(theme: AppTheme) {
         dataStore.edit { it[APP_THEME] = theme.name }
     }
+
+    /** Whether things move beyond pages sliding and swiping. */
+    val extraMotionFlow: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[EXTRA_MOTION] ?: true }
+
+    suspend fun setExtraMotion(on: Boolean) = updatePreferences(EXTRA_MOTION, on)
 
     val shelfStyleFlow: Flow<ShelfStyle> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }

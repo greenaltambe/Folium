@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
+import com.greenaltambe.folium.ui.theme.Motion
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -30,10 +31,11 @@ fun <T> rearranging(arrangement: Any, items: T): Rearranging<T> {
     SideEffect { if (settled) last = items }
     LaunchedEffect(arrangement) {
         if (current != arrangement) {
-            shown.animateTo(0f, tween(70))
+            if (Motion.extras) shown.animateTo(0f, tween(70))
             current = arrangement
         }
-        shown.animateTo(1f, tween(180, easing = LinearOutSlowInEasing))
+        if (Motion.extras) shown.animateTo(1f, tween(180, easing = LinearOutSlowInEasing))
+        else shown.snapTo(1f)
     }
     return Rearranging(if (settled) items else last) { shown.value }
 }

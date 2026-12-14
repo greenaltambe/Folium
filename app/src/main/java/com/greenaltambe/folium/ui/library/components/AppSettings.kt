@@ -177,9 +177,24 @@ internal fun MotionSettings() {
             }
         }
     }
+    val extras by remember(preferences) { preferences.extraMotionFlow }.collectAsState(true)
     SettingsGroup("Animation", Ph.BookOpen) {
-        SwitchRow("Book opening", opens, Ph.BookOpen) { scope.launch { preferences.setOpenMotion(it) } }
-        SwitchRow("Book hold", holds, Ph.HandTap) { scope.launch { preferences.setHoldMotion(it) } }
+        SwitchRow("Extra animations", extras, Ph.ArrowsClockwise) {
+            scope.launch { preferences.setExtraMotion(it) }
+        }
+        if (extras) {
+            SwitchRow("Book opening", opens, Ph.BookOpen) {
+                scope.launch { preferences.setOpenMotion(it) }
+            }
+            SwitchRow("Book hold", holds, Ph.HandTap) {
+                scope.launch { preferences.setHoldMotion(it) }
+            }
+        }
+        Text(
+            "Pages still slide, and swiping works as before.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.cardInset(),
+        )
     }
 }
 
