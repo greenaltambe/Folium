@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.theme
 
+import com.greenaltambe.folium.data.preferences.AppTheme
+import androidx.compose.material3.ColorScheme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -148,22 +150,56 @@ private fun monochrome(): Boolean {
 }
 
 @Composable
+private fun appTheme(): AppTheme {
+    val app = LocalContext.current.applicationContext as? FoliumApplication
+        ?: return AppTheme.SYSTEM
+    val flow = remember(app) { app.container.readerPreferencesRepository.appThemeFlow }
+    return flow.collectAsState(initial = AppTheme.SYSTEM).value
+}
+
+/** Whether the app is dark: as chosen, or as the phone is. */
+@Composable
+fun appDark(): Boolean = when (appTheme()) {
+    AppTheme.SYSTEM -> isSystemInDarkTheme()
+    AppTheme.LIGHT -> false
+    AppTheme.DARK, AppTheme.BLACK -> true
+}
+
+/** The app's colours, for the theme itself and for showing what a choice would look like. */
+fun appColors(plain: Boolean, dark: Boolean, black: Boolean): ColorScheme {
+    val scheme = when {
+        plain -> if (dark) MonochromeDark else MonochromeLight
+        dark -> BookDark
+        else -> BookLight
+    }
+    // the raised surfaces stay a little lighter, so cards can still be told apart
+    return if (!dark || !black) scheme else scheme.copy(
+        background = Color.Black,
+        surface = Color.Black,
+        surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = Color(0xFF0B0B0C),
+        surfaceContainer = Color(0xFF101112),
+        surfaceContainerHigh = Color(0xFF191A1C),
+        surfaceContainerHighest = Color(0xFF242528),
+    )
+}
+
+@Composable
 fun FoliumTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = appDark(),
     // Android 12+ can take colours from the wallpaper instead; off so the app keeps its own colour
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val plain = monochrome()
+    val black = appTheme() == AppTheme.BLACK
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
 
-        plain -> if (darkTheme) MonochromeDark else MonochromeLight
-        darkTheme -> BookDark
-        else -> BookLight
+        else -> appColors(plain, darkTheme, black)
     }
 
     MaterialExpressiveTheme(

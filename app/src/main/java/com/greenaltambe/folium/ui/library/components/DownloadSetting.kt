@@ -21,7 +21,7 @@ import com.greenaltambe.folium.FoliumApplication
 import com.greenaltambe.folium.data.download.keepFolder
 import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.ui.reader.components.ActionRow
-import com.greenaltambe.folium.ui.reader.components.SlidingTabs
+import com.greenaltambe.folium.ui.reader.components.SwitchRow
 import kotlinx.coroutines.launch
 
 /** Where downloaded books go. */
@@ -45,25 +45,16 @@ internal fun DownloadSetting() {
         }
     }
 
-    Text(
-        text = "Downloads",
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
-    )
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(horizontal = 16.dp),
     ) {
         ActionRow(
             "Books folder", Ph.FolderOpen, detail = name ?: "Not chosen yet",
             trailing = Ph.CaretRight,
             onClick = { pick.launch(null) },
         )
-        SlidingTabs(
-            titles = listOf("Series or author folders", "One folder"),
-            selected = if (one) 1 else 0,
-            onSelected = { scope.launch { preferences.setDownloadOneFolder(it == 1) } },
-        )
+        SwitchRow("Sort into series or author folders", !one, Ph.Folder) {
+            scope.launch { preferences.setDownloadOneFolder(!it) }
+        }
     }
 }

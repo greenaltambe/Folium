@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.navigation
 
+import com.greenaltambe.folium.data.preferences.Place
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -86,15 +87,6 @@ fun Navigator(
     val glideFade = tween<Float>(ARRIVE, easing = Glide)
 
     val openBook: (String) -> Unit = { navController.navigate(FoliumAppScreen.Reader(bookId = it)) }
-    // one of each page is kept, over the library, and comes back as it was left
-    val show: (Page) -> Unit = { page ->
-        navController.navigate(page.route) {
-            popUpTo(FoliumAppScreen.Library) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
-        }
-    }
-
     // a reminder leads to the journal, over whatever was open
     LaunchedEffect(wordsAsked) {
         if (wordsAsked) navController.navigate(FoliumAppScreen.Journal) {
@@ -110,7 +102,7 @@ fun Navigator(
     var lastPage by remember { mutableStateOf(Page.LIBRARY) }
     var scrolledAway by remember { mutableStateOf(false) }
     LaunchedEffect(page) {
-        if (page != null) lastPage = page
+        if (page != null && page != Page.SETTINGS) lastPage = page
         scrolledAway = false
     }
     // with a screen reader on, the bar stays where it can be found
@@ -129,7 +121,10 @@ fun Navigator(
     }
     var covered by remember { mutableStateOf(false) } // by a picture filling the screen
     val away by animateFloatAsState(
-        targetValue = if (page == null && entry != null || scrolledAway || covered) 1f else 0f,
+        // settings is a page gone into, with its own way back
+        targetValue = if (page == null && entry != null || page == Page.SETTINGS ||
+            scrolledAway || covered
+        ) 1f else 0f,
         animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
         label = "bar",
     )
@@ -160,12 +155,38 @@ fun Navigator(
         .collectAsState(null as Boolean?)
     val scope = rememberCoroutineScope()
     val toTop = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
-    val showView: (LibraryView) -> Unit = { view ->
+
+    // where the reader has put things
+    val moved by remember(preferences) { preferences.placesFlow }.collectAsState(emptyMap())
+    val goOnShown by remember(preferences) { preferences.showContinueFlow }.collectAsState(true)
+    val places = DEFAULT_PLACES.mapValues { (at, usual) -> moved[at.name] ?: usual }
+    val bar = listOf(Page.LIBRARY) + places.filterValues { it == Place.BAR }.keys
+    val menu = places.filterValues { it == Place.MENU }.keys
+        .let { if (it.isEmpty()) emptyList() else listOf(Page.LIBRARY) + it }
+    val here = if (page == Page.LIBRARY && folderView == true) Page.FOLDERS else page
+
+    // one of each page is kept, over the library, and comes back as it was left
+    val go: (FoliumAppScreen) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(FoliumAppScreen.Library) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+    val show: (Page) -> Unit = { to ->
         scrolledAway = false
-        scope.launch { preferences.setLibraryFolders(view == LibraryView.FOLDERS) }
+        when (to) {
+            Page.SETTINGS -> navController.navigate(to.route) { launchSingleTop = true }
+            Page.LIBRARY, Page.FOLDERS -> {
+                scope.launch { preferences.setLibraryFolders(to == Page.FOLDERS) }
+                if (page != Page.LIBRARY) go(to.route)
+            }
+
+            else -> go(to.route)
+        }
     }
 
-    CompositionLocalProvider(LocalShowPage provides show, LocalShowView provides showView) {
+    CompositionLocalProvider(LocalShowPage provides show, LocalMenuPages provides menu) {
     // painted, as the window behind is white and would show through pages fading into each other
     val behind = MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxSize().background(behind).nestedScroll(scrolls)) {
@@ -294,6 +315,7 @@ fun Navigator(
             LibrarySettingsScreen(
                 navigationBar = gap,
                 modifier = Modifier.fillMaxSize(),
+                onBack = { navController.popBackStack() },
             )
         }
     }
@@ -304,14 +326,23 @@ fun Navigator(
                 .onSizeChanged { barHeight = it.height }
                 .graphicsLayer { translationY = size.height * away }
         ) {
+            // folders without a button of their own count as the Library
+            val at = (here ?: lastPage).let {
+                if (it == Page.FOLDERS && it !in bar) Page.LIBRARY else it
+            }
             FoliumNavigationBar(
-                current = page ?: lastPage,
+                pages = bar,
+                current = at,
                 onSelect = { chosen ->
-                    if (chosen != page) show(chosen)
-                    // the Library's button, pressed where it already is, goes to the top
-                    else if (chosen == Page.LIBRARY) toTop.tryEmit(Unit)
+                    when {
+                        // pressed where it already is, the button goes to the top
+                        chosen == at && page != null -> toTop.tryEmit(Unit)
+                        // back to whichever of its views the Library was left in
+                        chosen == Page.LIBRARY && Page.FOLDERS !in bar -> go(chosen.route)
+                        else -> show(chosen)
+                    }
                 },
-                reading = reading?.book?.title,
+                reading = reading?.book?.title.takeIf { goOnShown },
                 onContinue = goOn,
                 onDetails = { peeking = true },
             )

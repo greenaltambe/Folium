@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.theme.appDark
 import com.greenaltambe.folium.data.dictionary.contextOf
 import com.greenaltambe.folium.data.dictionary.keptAs
 import com.greenaltambe.folium.ui.reader.buildWordContextScript
@@ -70,7 +71,6 @@ import com.greenaltambe.folium.data.preferences.ReaderThemes
 import com.greenaltambe.folium.data.preferences.ReaderTheme
 import com.greenaltambe.folium.ui.theme.FoliumTheme
 import com.greenaltambe.folium.data.preferences.ThemeMode
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.setValue
@@ -328,7 +328,7 @@ fun ReaderContent(
 
     // leaving the reader always brings the system bars back
     // status and navigation bar icons must contrast with our bars, which follow the reader mode
-    val systemDark = isSystemInDarkTheme()
+    val systemDark = appDark()
     LaunchedEffect(shownDark, window) {
         window?.let {
             WindowInsetsControllerCompat(it, view).apply {

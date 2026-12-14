@@ -79,7 +79,7 @@ fun BackupSetting(modifier: Modifier = Modifier) {
 
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 16.dp),
+        modifier = modifier,
     ) {
         RowGroup("Backup") {
             ActionRow(

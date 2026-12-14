@@ -48,6 +48,9 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val LIBRARIES = stringPreferencesKey("libraries") // added catalogues, one to a line
         val LIBRARY_SHOWN = stringPreferencesKey("library_shown") // its address; "" for Gutenberg
         val DISCOVER_SEEN = booleanPreferencesKey("discover_seen")
+        val PLACES = stringPreferencesKey("places") // "FOLDERS:MENU,…"
+        val SHOW_CONTINUE = booleanPreferencesKey("show_continue")
+        val APP_THEME = stringPreferencesKey("app_theme")
         val SHELF_STYLE = stringPreferencesKey("shelf_style")
         val STATUS_PILLS = booleanPreferencesKey("status_pills")
         val COUNT_PLATES = booleanPreferencesKey("count_plates")
@@ -221,6 +224,36 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         .map { it[DISCOVER_SEEN] ?: false }
 
     suspend fun setDiscoverSeen() = updatePreferences(DISCOVER_SEEN, true)
+
+    /** Where the reader has put each page, by its name; those not moved are absent. */
+    val placesFlow: Flow<Map<String, Place>> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { saved ->
+            saved[PLACES].orEmpty().split(',').mapNotNull { pair ->
+                val (page, place) = pair.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
+                Place.entries.find { it.name == place }?.let { page to it }
+            }.toMap()
+        }
+
+    suspend fun setPlaces(places: Map<String, Place>) {
+        dataStore.edit { saved ->
+            saved[PLACES] = places.entries.joinToString(",") { "${it.key}:${it.value.name}" }
+        }
+    }
+
+    val showContinueFlow: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[SHOW_CONTINUE] ?: true }
+
+    suspend fun setShowContinue(on: Boolean) = updatePreferences(SHOW_CONTINUE, on)
+
+    val appThemeFlow: Flow<AppTheme> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { saved -> AppTheme.entries.find { it.name == saved[APP_THEME] } ?: AppTheme.SYSTEM }
+
+    suspend fun setAppTheme(theme: AppTheme) {
+        dataStore.edit { it[APP_THEME] = theme.name }
+    }
 
     val shelfStyleFlow: Flow<ShelfStyle> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
@@ -470,3 +503,6 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
     suspend fun setMarginTop(top: Int?) = updatePreferences(MARGIN_TOP, top)
     suspend fun setMarginBottom(bottom: Int?) = updatePreferences(MARGIN_BOTTOM, bottom)
 }
+
+/** Where a page's way in is: a button in the bar, the menu under the Library's name, or none. */
+enum class Place(val label: String) { BAR("Bar"), MENU("Menu"), HIDDEN("Off") }

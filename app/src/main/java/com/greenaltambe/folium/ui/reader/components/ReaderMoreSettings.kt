@@ -959,7 +959,12 @@ internal fun <T> MenuRow(
 
 // the whole line is the switch
 @Composable
-internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(
+    label: String,
+    checked: Boolean,
+    icon: ImageVector? = null,
+    onChange: (Boolean) -> Unit,
+) {
     val indication = LocalIndication.current
     BouncyRow(
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -967,6 +972,7 @@ internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> U
             toggleable(checked, it, indication, role = Role.Switch, onValueChange = onChange)
         },
     ) {
+        if (icon != null) Icon(icon, contentDescription = null, Modifier.size(20.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Switch(
             checked = checked,

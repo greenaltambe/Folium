@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.navigation
 
+import com.greenaltambe.folium.data.preferences.Place
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -29,13 +30,13 @@ import com.greenaltambe.folium.ui.reader.components.BouncyToolbarButton
 /** The way to a page, for the headers: not every page has a button in the bar. */
 val LocalShowPage = compositionLocalOf<(Page) -> Unit> { {} }
 
-/** The two ways the Library tab shows the books. */
-enum class LibraryView(val label: String, val icon: ImageVector, val chosenIcon: ImageVector) {
-    BOOKS("Library", Ph.Books, Ph.BooksFill),
-    FOLDERS("Folders", Ph.Folder, Ph.FolderFill),
-}
+/** Where each page stands until it is moved. */
+val DEFAULT_PLACES = mapOf(
+    Page.FOLDERS to Place.MENU, Page.DISCOVER to Place.BAR, Page.JOURNAL to Place.BAR,
+)
 
-val LocalShowView = compositionLocalOf<(LibraryView) -> Unit> { {} }
+/** What the Library's name offers, the Library itself first; empty when there is no choice. */
+val LocalMenuPages = compositionLocalOf<List<Page>> { emptyList() }
 
 /** One line of a pill's menu. */
 class PillChoice(
@@ -95,18 +96,16 @@ internal fun PillMenu(open: Boolean, offset: Dp, onDismiss: () -> Unit, choices:
     }
 }
 
-/** The choice between all books and folders, hung from the name of either. */
+/** The menu under the name of the books or the folders, whichever [current] is in view. */
 @Composable
-internal fun FoldersSwitch(
-    open: Boolean, current: LibraryView, offset: Dp, onDismiss: () -> Unit,
-) {
-    val show = LocalShowView.current
+internal fun PagesMenu(open: Boolean, current: Page, offset: Dp, onDismiss: () -> Unit) {
+    val show = LocalShowPage.current
     PillMenu(
         open, offset, onDismiss,
-        LibraryView.entries.map { view ->
-            val chosen = view == current
-            PillChoice(view.label, if (chosen) view.chosenIcon else view.icon, chosen) {
-                if (!chosen) show(view)
+        LocalMenuPages.current.map { page ->
+            val chosen = page == current
+            PillChoice(page.label, if (chosen) page.chosenIcon else page.icon, chosen) {
+                if (!chosen) show(page)
             }
         },
     )

@@ -130,7 +130,9 @@ private class Wood(
 
 // by night the same case with the lamps down
 @Composable
-private fun rememberWood(style: ShelfStyle, dark: Boolean): Wood {
+private fun rememberWood(chosen: ShelfStyle, dark: Boolean): Wood {
+    val style = if (chosen != ShelfStyle.AUTO) chosen
+    else if (dark) ShelfStyle.DARK_WOOD else ShelfStyle.WOOD
     val oak = ImageBitmap.imageResource(R.drawable.wood_oak)
     val walnut = ImageBitmap.imageResource(R.drawable.wood_walnut)
     val scale = LocalDensity.current.density / 2.75f // the grain is the same size on any screen
@@ -163,6 +165,26 @@ private fun rememberWood(style: ShelfStyle, dark: Boolean): Wood {
                 boardTint = if (dark) black(0.5f) else Color.White.copy(alpha = 0.08f),
             )
         }
+    }
+}
+
+/** A corner of the bookcase in [style], to choose by. */
+@Composable
+internal fun ShelfSample(style: ShelfStyle, dark: Boolean, modifier: Modifier = Modifier) {
+    val wood = rememberWood(style, dark)
+    Box(modifier.background(wood.back).background(wood.backShade)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.Bottom,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
+        ) {
+            listOf(Ribbon to 30.dp, Color(0xFF2E5E6E) to 36.dp, Color(0xFFB98B3E) to 27.dp)
+                .forEach { (cover, tall) -> Box(Modifier.size(10.dp, tall).background(cover)) }
+        }
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(10.dp)
+                .background(wood.board).background(wood.boardTint)
+        )
     }
 }
 

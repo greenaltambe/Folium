@@ -1,10 +1,11 @@
 package com.greenaltambe.folium.ui.folders
 
+import com.greenaltambe.folium.ui.navigation.LocalMenuPages
+import com.greenaltambe.folium.ui.navigation.Page
+import com.greenaltambe.folium.ui.navigation.PagesMenu
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.Flow
 import androidx.compose.foundation.shape.CircleShape
-import com.greenaltambe.folium.ui.navigation.LibraryView
-import com.greenaltambe.folium.ui.navigation.FoldersSwitch
 import com.greenaltambe.folium.ui.navigation.SettingsButton
 import com.greenaltambe.folium.ui.library.components.ReportScroll
 import com.greenaltambe.folium.ui.library.components.LocalScrolled
@@ -242,15 +243,16 @@ fun FoldersScreen(
                         ) {
                             var choosing by remember { mutableStateOf(false) }
                             val top = at.place == null
+                            val offers = top && LocalMenuPages.current.isNotEmpty()
                             TitleIsland(
                                 title = at.title,
                                 detail = at.detail,
                                 modifier = islandComes(0f),
                                 // a screen reader cannot pull, so it has the scan here
                                 // at the top, the name leads back to all the books
-                                caret = top,
+                                caret = offers,
                                 open = choosing,
-                                onClick = if (top) ({ choosing = true }) else null,
+                                onClick = if (offers) ({ choosing = true }) else null,
                                 words = Modifier.semantics {
                                     customActions = listOf(
                                         CustomAccessibilityAction("Scan folders for books") {
@@ -265,7 +267,7 @@ fun FoldersScreen(
                                     )
                                 } else Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                                     Icon(Ph.Folder, contentDescription = null)
-                                    FoldersSwitch(choosing, LibraryView.FOLDERS, offset = (-2).dp) {
+                                    PagesMenu(choosing, Page.FOLDERS, offset = (-2).dp) {
                                         choosing = false
                                     }
                                 }

@@ -44,7 +44,7 @@ fun DuplicatesSetting(modifier: Modifier = Modifier) {
 
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 16.dp),
+        modifier = modifier,
     ) {
         found.forEachIndexed { at, copies ->
             // copies of one file share what is kept of them, so they are removed only together

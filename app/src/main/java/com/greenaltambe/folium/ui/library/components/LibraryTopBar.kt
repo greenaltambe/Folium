@@ -1,10 +1,11 @@
 package com.greenaltambe.folium.ui.library.components
 
+import com.greenaltambe.folium.ui.navigation.LocalMenuPages
+import com.greenaltambe.folium.ui.navigation.Page
+import com.greenaltambe.folium.ui.navigation.PagesMenu
 import androidx.compose.foundation.background
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import com.greenaltambe.folium.ui.navigation.FoldersSwitch
-import com.greenaltambe.folium.ui.navigation.LibraryView
 import com.greenaltambe.folium.ui.navigation.SettingsButton
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.withFrameNanos
@@ -152,7 +153,9 @@ fun LibraryTopBar(
                         )
                     }
                 }
-                else -> SearchIslands(
+                else -> {
+                    val pages = LocalMenuPages.current
+                    SearchIslands(
                     Ph.Books, "Library", if (count == 1) "1 book" else "$count books",
                     "Title, author or series", query, onQueryChange, onSearchFocus, onOptions,
                     presence = transition,
@@ -163,11 +166,12 @@ fun LibraryTopBar(
                         exit = islandOut(0f, after = 80),
                     ),
                     actions = right,
-                    menu = { open, dismiss ->
-                        FoldersSwitch(open, LibraryView.BOOKS, offset = (-50).dp, dismiss)
-                    },
+                    menu = if (pages.isEmpty()) null else ({ open, dismiss ->
+                        PagesMenu(open, Page.LIBRARY, offset = (-50).dp, dismiss)
+                    }),
                     links = { SettingsButton() },
                 )
+                }
             }
         }
     }

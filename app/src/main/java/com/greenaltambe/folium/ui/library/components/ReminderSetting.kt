@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.library.components
 
+import com.greenaltambe.folium.ui.reader.components.SwitchRow
+import androidx.compose.foundation.layout.Arrangement
 import android.Manifest
 import android.os.Build
 import android.text.format.DateFormat
@@ -63,26 +65,16 @@ internal fun ReminderSetting() {
         }
     }
 
-    Text(
-        text = "Daily review reminder",
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
-    )
-    Column(Modifier.padding(horizontal = 16.dp)) {
-        SlidingTabs(
-            titles = listOf("On", "Off"),
-            selected = if (on) 0 else 1,
-            onSelected = {
-                if (it == 1) scope.launch {
-                    preferences.setRemind(false)
-                    ReviewReminder.cancel(context)
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    // answered at once if it was already given
-                    ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else enable()
-            },
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SwitchRow("Daily review reminder", on, Ph.Clock) { wanted ->
+            if (!wanted) scope.launch {
+                preferences.setRemind(false)
+                ReviewReminder.cancel(context)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                // answered at once if it was already given
+                ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else enable()
+        }
         if (on) {
             val time = Calendar.getInstance().apply {
                 set(Calendar.HOUR_OF_DAY, hour)

@@ -40,7 +40,7 @@ fun RemovedBooksSetting(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     if (removed.isEmpty()) return
 
-    Column(modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 16.dp)) {
+    Column(modifier) {
         RowGroup("Removed books") {
             removed.forEach { (hash, title) ->
                 Row(

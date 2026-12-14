@@ -1,5 +1,9 @@
 package com.greenaltambe.folium
 
+import com.greenaltambe.folium.ui.theme.appDark
+import androidx.compose.runtime.DisposableEffect
+import androidx.activity.SystemBarStyle
+import android.graphics.Color
 import android.content.Intent
 import android.view.KeyEvent
 import android.os.Bundle
@@ -57,6 +61,17 @@ class MainActivity : ComponentActivity() {
             wordsAsked = true
         }
         setContent {
+            // the clock and the like are drawn to suit the app, which need not be as the phone is
+            val dark = appDark()
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(
+                        Color.argb(0xe6, 0xff, 0xff, 0xff), Color.argb(0x80, 0x1b, 0x1b, 0x1b),
+                    ) { dark },
+                )
+                onDispose {}
+            }
             FoliumTheme {
                 FoliumApp(wordsAsked = wordsAsked, onWordsShown = { wordsAsked = false })
             }

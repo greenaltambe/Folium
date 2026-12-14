@@ -74,14 +74,14 @@ enum class Page(
         FoliumAppScreen.Library, "Library",
         Ph.Books, Ph.BooksFill,
     ),
+    // the Library tab's other view, so it shares its page
+    FOLDERS(FoliumAppScreen.Library, "Folders", Ph.Folder, Ph.FolderFill),
     DISCOVER(FoliumAppScreen.Discover, "Discover", Ph.Globe, Ph.Globe),
     JOURNAL(FoliumAppScreen.Journal, "Journal", Ph.BookmarksSimple, Ph.BookmarksSimpleFill),
     SETTINGS(
         FoliumAppScreen.Settings, "Settings", Ph.Gear, Ph.GearFill,
     ),
 }
-
-private val BAR = listOf(Page.LIBRARY, Page.DISCOVER, Page.JOURNAL)
 
 /**
  * The reader's floating pill, holding the pages, with the way back into the book being read
@@ -90,6 +90,7 @@ private val BAR = listOf(Page.LIBRARY, Page.DISCOVER, Page.JOURNAL)
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun FoliumNavigationBar(
+    pages: List<Page>, // those with a button here
     current: Page,
     onSelect: (Page) -> Unit,
     reading: String?,
@@ -114,7 +115,7 @@ fun FoliumNavigationBar(
             modifier = Modifier.floating(),
             content = {
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    BAR.forEach { page ->
+                    pages.forEach { page ->
                         val chosen = page == current
                         NavButton(
                             icon = if (chosen) page.chosenIcon else page.icon,
