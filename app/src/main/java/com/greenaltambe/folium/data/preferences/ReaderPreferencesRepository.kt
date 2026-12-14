@@ -44,6 +44,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val GROUP_PLATES = booleanPreferencesKey("group_plates")
         val LIBRARY_GRID = booleanPreferencesKey("library_grid")
         val GRID_WRAP = booleanPreferencesKey("grid_wrap")
+        val FOLDERS_GRID = booleanPreferencesKey("folders_grid")
         val OPEN_MOTION = booleanPreferencesKey("open_motion")
         val HOLD_MOTION = booleanPreferencesKey("hold_motion")
         val LIBRARY_SORT = stringPreferencesKey("library_sort")
@@ -181,6 +182,12 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         .map { it[HOLD_MOTION] ?: false }
 
     suspend fun setHoldMotion(on: Boolean) = updatePreferences(HOLD_MOTION, on)
+
+    val foldersGridFlow: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[FOLDERS_GRID] ?: true }
+
+    suspend fun setFoldersGrid(grid: Boolean) = updatePreferences(FOLDERS_GRID, grid)
 
     val librarySortFlow: Flow<String?> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }

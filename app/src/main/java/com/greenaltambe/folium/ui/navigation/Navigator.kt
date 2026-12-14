@@ -53,6 +53,7 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.EnterTransition
 import com.greenaltambe.folium.ui.library.components.LocalBookOpening
+import com.greenaltambe.folium.ui.library.components.BookOpeningState
 import com.greenaltambe.folium.ui.library.LibraryScreen
 import com.greenaltambe.folium.ui.library.LibrarySettingsScreen
 import com.greenaltambe.folium.ui.reader.ReaderScreen
@@ -174,7 +175,7 @@ fun Navigator(navController: NavHostController) {
             },
             // the book going back to the shelf is all the movement there is
             popEnterTransition = {
-                if (opening.from != null) EnterTransition.None
+                if (returning(opening)) EnterTransition.None
                 else if (initialState.isPage()) arrive() else null
             },
             popExitTransition = { if (targetState.isPage()) leave() else null },
@@ -183,6 +184,7 @@ fun Navigator(navController: NavHostController) {
                 onBookClick = openBook,
                 navigationBar = gap,
                 onCovering = { covered = it },
+                onMoved = { scrolledAway = false },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -209,17 +211,15 @@ fun Navigator(navController: NavHostController) {
             )
         }
 
-        page<FoliumAppScreen.Folders> {
+        page<FoliumAppScreen.Folders>(opening) {
             FoldersScreen(
-                onBookClick = {
-                    opening.forget() // no shelf for it to go back to
-                    openBook(it)
-                },
+                onBookClick = openBook,
                 navigationBar = gap,
+                onMoved = { scrolledAway = false },
             )
         }
 
-        page<FoliumAppScreen.Settings> {
+        page<FoliumAppScreen.Settings>(opening) {
             LibrarySettingsScreen(
                 navigationBar = gap,
                 modifier = Modifier.fillMaxSize(),
@@ -267,11 +267,27 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.leave(): ExitTrans
             fadeOut(tween(140))
 }
 
+// whether a book is on its way back from the reader to where it was taken from
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.returning(opening: BookOpeningState) =
+    opening.from != null && initialState.destination.hasRoute<FoliumAppScreen.Reader>()
+
 private inline fun <reified T : Any> NavGraphBuilder.page(
+    opening: BookOpeningState,
     noinline content: @Composable (NavBackStackEntry) -> Unit,
 ) = composable<T>(
     enterTransition = { if (initialState.isPage()) arrive() else null },
-    exitTransition = { if (targetState.isPage()) leave() else null },
-    popEnterTransition = { if (initialState.isPage()) arrive() else null },
+    // as the library does: the page stays put as the reader fades in over an opened book
+    exitTransition = {
+        when {
+            targetState.destination.hasRoute<FoliumAppScreen.Reader>() ->
+                ExitTransition.KeepUntilTransitionsFinished
+            targetState.isPage() -> leave()
+            else -> null
+        }
+    },
+    popEnterTransition = {
+        if (returning(opening)) EnterTransition.None
+        else if (initialState.isPage()) arrive() else null
+    },
     popExitTransition = { if (targetState.isPage()) leave() else null },
 ) { content(it) }

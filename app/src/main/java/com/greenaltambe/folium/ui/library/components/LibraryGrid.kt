@@ -81,11 +81,11 @@ import com.greenaltambe.folium.ui.library.ShelvedBook
 import kotlin.math.roundToInt
 
 // a book's front: nearly square at the spine, rounded at the open side
-private val FRONT =
+internal val FRONT =
     RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 12.dp, bottomEnd = 12.dp)
 
 // soft, and thrown downwards
-private val LIFT = Shadow(radius = 12.dp, color = Color.Black.copy(alpha = 0.3f), offset = DpOffset(0.dp, 6.dp))
+internal val LIFT = Shadow(radius = 12.dp, color = Color.Black.copy(alpha = 0.3f), offset = DpOffset(0.dp, 6.dp))
 
 /** The key of the books in no series, when the grid is grouped by series. */
 internal const val NO_SERIES = "\u0000alone"
@@ -320,11 +320,11 @@ private fun ShelfTitle(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BookCell(
+internal fun BookCell(
     shelved: ShelvedBook,
     onTake: (TakenBook) -> Unit,
     onPick: (String) -> Unit,
-    onHeld: (String) -> Unit,
+    onHeld: ((String) -> Unit)?, // null where books cannot be picked
     copy: String, // which of its places this is
     onMore: ((String) -> Unit)?,
     picking: Boolean,
@@ -351,8 +351,8 @@ private fun BookCell(
                 interactionSource = press,
                 indication = null, // drawn on the cover, which has corners of its own
                 onClickLabel = "Open",
-                onLongClickLabel = "Select",
-                onLongClick = { onHeld(book.uri) },
+                onLongClickLabel = onHeld?.let { "Select" },
+                onLongClick = onHeld?.let { held -> { held(book.uri) } },
                 onClick = {
                     if (picking) onPick(book.uri)
                     else onTake(TakenBook(book, bounds, stage.value, mark, copy, spined = false))
@@ -441,7 +441,7 @@ private fun BookCell(
 
 // the name in bold, and who wrote it in grey
 @Composable
-private fun Caption(title: String, detail: String) {
+internal fun Caption(title: String, detail: String) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleSmall,

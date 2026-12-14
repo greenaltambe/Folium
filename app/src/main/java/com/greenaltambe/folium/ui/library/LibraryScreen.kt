@@ -77,11 +77,13 @@ fun LibraryScreen(
     navigationBar: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     onCovering: (Boolean) -> Unit = {}, // the cover viewer needs the whole screen
+    onMoved: () -> Unit = {}, // to other books, which may be too few to scroll
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory)
 ) {
     val uiState = viewModel.uiState
 
     val opening = LocalBookOpening.current
+    LaunchedEffect(viewModel.openSeries, viewModel.openGroup, viewModel.only) { onMoved() }
     // with the animation off, a book simply opens
     val take: (TakenBook) -> Unit = {
         if (viewModel.openMotion) opening.take(it) else {

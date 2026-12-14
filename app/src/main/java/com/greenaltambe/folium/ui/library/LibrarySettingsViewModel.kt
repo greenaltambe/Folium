@@ -143,6 +143,10 @@ class LibrarySettingsViewModel(
         }
     }
 
+    fun scanResultSeen() {
+        _uiState.update { (it as? LibrarySettingsUiState.Success)?.copy(lastScanResult = null) ?: it }
+    }
+
     private fun setScanning(isScanning: Boolean) {
         _uiState.update { currentState ->
             if (currentState is LibrarySettingsUiState.Success) {
