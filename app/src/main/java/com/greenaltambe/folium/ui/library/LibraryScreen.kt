@@ -65,6 +65,9 @@ import com.greenaltambe.folium.ui.library.components.SeriesSheet
 import com.greenaltambe.folium.ui.library.components.LibraryGrid
 import com.greenaltambe.folium.ui.library.components.LibraryShelf
 import com.greenaltambe.folium.ui.library.components.LocalBookOpening
+import com.greenaltambe.folium.ui.library.components.LocalHoldMotion
+import com.greenaltambe.folium.ui.library.components.TakenBook
+import androidx.compose.runtime.CompositionLocalProvider
 import com.greenaltambe.folium.ui.library.components.arriving
 import com.greenaltambe.folium.ui.library.components.rearranging
 
@@ -79,6 +82,13 @@ fun LibraryScreen(
     val uiState = viewModel.uiState
 
     val opening = LocalBookOpening.current
+    // with the animation off, a book simply opens
+    val take: (TakenBook) -> Unit = {
+        if (viewModel.openMotion) opening.take(it) else {
+            opening.forget()
+            onBookClick(it.book.uri)
+        }
+    }
 
     val library = (uiState as? LibraryUiState.Success)?.library.orEmpty()
     val found = remember(library, viewModel.query, viewModel.sort, viewModel.reversed) {
@@ -287,48 +297,48 @@ fun LibraryScreen(
                                     .padding(top = over),
                             )
                         },
-                    ) { when (viewModel.asGrid) {
-                        true -> LibraryGrid(
-                            sections = shown,
-                            bySeries = drawn.bySeries,
-                            wrapped = viewModel.gridWrap,
-                            page = drawn.page,
-                            onOpenGroup = { viewModel.openGroup = it },
-                            top = over,
-                            bottom = under,
-                            onBookClick = {
-                                if (selected != null) viewModel.toggle(it) else {
-                                    opening.forget()
-                                    onBookClick(it)
-                                }
-                            },
-                            onBookHeld = { if (selected == null) viewModel.selected = listOf(it) },
-                            onBookMore = { chosen = it },
-                            onOpenSeries = { viewModel.openSeries = it },
-                            onSeriesMore = { seriesMenu = it },
-                            selected = selected,
-                            numbered = drawn.numbered,
-                            booksShown = moving.shown,
-                        )
-                        false -> LibraryShelf(
-                            countPlates = viewModel.countPlates,
-                            groupPlates = viewModel.groupPlates,
-                            sections = shown,
-                            top = over,
-                            bottom = under,
-                            onTake = opening::take,
-                            onHeld = { if (selected == null) viewModel.selected = listOf(it) },
-                            onMore = { chosen = it },
-                            onOpenSeries = { viewModel.openSeries = it },
-                            onSeriesMore = { seriesMenu = it },
-                            onPickAll = viewModel::toggleAll,
-                            selected = selected,
-                            onPick = viewModel::toggle,
-                            numbered = viewModel.openSeries != null,
-                            booksShown = moving.shown,
-                        )
-                        null -> Unit // a frame or two, while the choice is read
-                    } }
+                    ) {
+                        CompositionLocalProvider(LocalHoldMotion provides viewModel.holdMotion) {
+                            when (viewModel.asGrid) {
+                                true -> LibraryGrid(
+                                    sections = shown,
+                                    bySeries = drawn.bySeries,
+                                    wrapped = viewModel.gridWrap,
+                                    page = drawn.page,
+                                    onOpenGroup = { viewModel.openGroup = it },
+                                    top = over,
+                                    bottom = under,
+                                    onPick = viewModel::toggle,
+                                    onTake = take,
+                                    onBookHeld = { if (selected == null) viewModel.selected = listOf(it) },
+                                    onBookMore = { chosen = it },
+                                    onOpenSeries = { viewModel.openSeries = it },
+                                    onSeriesMore = { seriesMenu = it },
+                                    selected = selected,
+                                    numbered = drawn.numbered,
+                                    booksShown = moving.shown,
+                                )
+                                false -> LibraryShelf(
+                                    countPlates = viewModel.countPlates,
+                                    groupPlates = viewModel.groupPlates,
+                                    sections = shown,
+                                    top = over,
+                                    bottom = under,
+                                    onTake = take,
+                                    onHeld = { if (selected == null) viewModel.selected = listOf(it) },
+                                    onMore = { chosen = it },
+                                    onOpenSeries = { viewModel.openSeries = it },
+                                    onSeriesMore = { seriesMenu = it },
+                                    onPickAll = viewModel::toggleAll,
+                                    selected = selected,
+                                    onPick = viewModel::toggle,
+                                    numbered = viewModel.openSeries != null,
+                                    booksShown = moving.shown,
+                                )
+                                null -> Unit // a frame or two, while the choice is read
+                            }
+                        }
+                    }
                     if (library.isEmpty()) {
                         NoBooks(
                             message = if (viewModel.scanning) "Looking for books…" else "No books yet",

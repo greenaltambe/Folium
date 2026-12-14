@@ -31,6 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -107,7 +109,7 @@ private val DEPTH = 22.dp // how much of a board's top is seen
 private val STAND = 13.dp // how far forward of the back wall the books stand
 private val LIP = 13.dp // the front edge of a board
 private val WALL = 15.dp // how much of the bookcase's side walls is seen
-private const val TURN = 10f // degrees a held book turns
+internal const val TURN = 10f // degrees a held book turns
 internal const val OPENING = 24f // degrees the cover of a held book opens
 
 /**
@@ -161,6 +163,18 @@ private fun rememberWood(style: ShelfStyle, dark: Boolean): Wood {
     }
 }
 
+/** Whether a book answers a held finger by being drawn out. */
+val LocalHoldMotion = compositionLocalOf { true }
+
+// 0 at rest, 1 drawn out, turned and open: all of it moves together
+@Composable
+internal fun heldStage(held: Boolean): Pair<Animatable<Float, AnimationVector1D>, Float> {
+    val stage = remember { Animatable(0f) }
+    val out = held && LocalHoldMotion.current
+    LaunchedEffect(out) { stage.animateTo(if (out) 1f else 0f, tween(if (out) 280 else 240)) }
+    return stage to stage.value
+}
+
 /** A book taken off the shelf to be opened: where it stood, and how far it was already open. */
 data class TakenBook(
     val book: Book,
@@ -168,6 +182,7 @@ data class TakenBook(
     val stage: Float,
     val mark: Float? = null, // see [Cover]
     val copy: String = "", // which of its places on the shelves it was taken from
+    val spined: Boolean = true, // false for a cover from the grid, which shows no spine
 )
 
 /** The library as a bookcase: books standing in rows, each row on its own board. */
@@ -506,9 +521,7 @@ private fun ShelfBook(
     val press = remember { MutableInteractionSource() }
     val held by press.collectIsPressedAsState()
     // 0 at rest, 1 drawn out, turned and open: all of it moves together
-    val stage = remember { Animatable(0f) }
-    LaunchedEffect(held) { stage.animateTo(if (held) 1f else 0f, tween(if (held) 280 else 240)) }
-    val out = stage.value
+    val (stage, out) = heldStage(held)
     var bounds by remember { mutableStateOf(Rect.Zero) }
     val opening = LocalBookOpening.current
     val deep = thickness(book.sizeBytes)

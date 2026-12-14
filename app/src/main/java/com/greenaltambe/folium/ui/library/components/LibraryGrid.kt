@@ -1,5 +1,16 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.platform.LocalDensity
@@ -103,7 +114,8 @@ fun LibraryGrid(
     sections: List<Section>,
     bySeries: Boolean,
     bottom: Dp,
-    onBookClick: (String) -> Unit,
+    onTake: (TakenBook) -> Unit,
+    onPick: (String) -> Unit,
     onBookHeld: (String) -> Unit,
     onBookMore: (String) -> Unit,
     onOpenSeries: (String) -> Unit,
@@ -119,9 +131,9 @@ fun LibraryGrid(
 ) {
     // large text gets fewer, wider covers
     val wider = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
-    val cell: @Composable (ShelvedBook, Boolean, Modifier) -> Unit = { shelved, volumes, place ->
+    val cell: @Composable (ShelvedBook, Boolean, String, Modifier) -> Unit = { shelved, volumes, copy, place ->
         BookCell(
-            shelved, onBookClick, onBookHeld,
+            shelved, onTake, onPick, onBookHeld, copy,
             onMore = onBookMore.takeIf { selected == null },
             picking = selected != null,
             picked = selected?.indexOf(shelved.book.uri)?.takeIf { it >= 0 },
@@ -166,6 +178,33 @@ fun LibraryGrid(
     val whole = rememberLazyGridState()
     val opened = rememberSaveable(page, saver = LazyGridState.Saver) { LazyGridState() }
 
+    // a book coming back may have moved along: its place has to be in sight to take it
+    val returning = LocalBookOpening.current.from
+    val grid = if (page == null) whole else opened
+    LaunchedEffect(sections, wrapped, returning?.book?.uri, returning?.copy) {
+        val back = returning ?: return@LaunchedEffect
+        fun isIt(shelved: ShelvedBook) = shelved.book.uri == back.book.uri
+        if (shelves.isNotEmpty() && !wrapped) {
+            val row = shelves.indexOfFirst { it.key == back.copy }
+            if (row >= 0 && rows.layoutInfo.visibleItemsInfo.none { it.index == row }) {
+                rows.scrollToItem(row)
+            }
+            return@LaunchedEffect
+        }
+        val at = if (shelves.isEmpty()) {
+            sections.flatMap { it.entries }.flatMap { it.books }.indexOfFirst(::isIt)
+        } else {
+            val shelf = shelves.indexOfFirst { it.key == back.copy }
+            val within = shelves.getOrNull(shelf)?.entries?.flatMap { it.books }
+                ?.indexOfFirst(::isIt) ?: -1
+            // each title and each book before it is an item
+            if (within < 0) -1 else shelves.take(shelf)
+                .sumOf { 1 + it.entries.sumOf { entry -> entry.books.size } } + 1 + within
+        }
+        val seen = grid.layoutInfo.visibleItemsInfo
+        if (at >= 0 && seen.isNotEmpty() && seen.none { it.index == at }) grid.scrollToItem(at)
+    }
+
     if (shelves.isNotEmpty() && !wrapped) LazyColumn(
         state = rows,
         contentPadding = PaddingValues(top = 12.dp + top, bottom = 16.dp + bottom),
@@ -178,19 +217,28 @@ fun LibraryGrid(
                     shelf, picking = selected != null, seeAll = shelf.entries.size > 2,
                     modifier = Modifier.padding(start = EDGE, end = 8.dp),
                 )
+                val along = rememberLazyListState(shelf.start)
+                LaunchedEffect(returning?.book?.uri, shelf.entries) {
+                    if (returning?.copy != shelf.key) return@LaunchedEffect
+                    val at = shelf.entries.flatMap { it.books }
+                        .indexOfFirst { it.book.uri == returning.book.uri }
+                    if (at >= 0 && along.layoutInfo.visibleItemsInfo.none { it.index == at }) {
+                        along.scrollToItem(at)
+                    }
+                }
                 LazyRow(
-                    state = rememberLazyListState(shelf.start),
+                    state = along,
                     contentPadding = PaddingValues(start = EDGE, end = EDGE, top = 8.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(shelf.entries.flatMap { it.books }, key = { it.book.uri }) {
-                        cell(it, shelf.count != null, Modifier.width(ACROSS * wider))
+                        cell(it, shelf.count != null, shelf.key, Modifier.width(ACROSS * wider))
                     }
                 }
             }
         }
     } else LazyVerticalGrid(
-        state = if (page == null) whole else opened,
+        state = grid,
         columns = GridCells.Adaptive(96.dp * wider),
         contentPadding = PaddingValues(start = EDGE, top = 12.dp + top, end = EDGE, bottom = 16.dp + bottom),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -200,7 +248,7 @@ fun LibraryGrid(
         if (shelves.isEmpty()) {
             val books = sections.flatMap { it.entries }.flatMap { it.books }
             gridItems(books, key = { it.book.uri }) {
-                cell(it, numbered, Modifier.arriving(booksShown))
+                cell(it, numbered, "", Modifier.arriving(booksShown))
             }
         } else shelves.forEach { shelf ->
             item(key = shelf.key, span = { GridItemSpan(maxLineSpan) }) {
@@ -215,7 +263,7 @@ fun LibraryGrid(
                 shelf.entries.flatMap { it.books },
                 key = { "${shelf.key}\n${it.book.uri}" },
             ) {
-                cell(it, shelf.count != null, Modifier.arriving(booksShown))
+                cell(it, shelf.count != null, shelf.key, Modifier.arriving(booksShown))
             }
         }
     }
@@ -274,8 +322,10 @@ private fun ShelfTitle(
 @Composable
 private fun BookCell(
     shelved: ShelvedBook,
-    onClick: (String) -> Unit,
+    onTake: (TakenBook) -> Unit,
+    onPick: (String) -> Unit,
     onHeld: (String) -> Unit,
+    copy: String, // which of its places this is
     onMore: ((String) -> Unit)?,
     picking: Boolean,
     picked: Int?,
@@ -290,6 +340,10 @@ private fun BookCell(
     }
     val number = shelved.seriesIndex?.takeIf { numbered }?.let { "Book ${volume(it)}" }
     val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val (stage, out) = heldStage(pressed)
+    val opening = LocalBookOpening.current
+    var bounds by remember { mutableStateOf(Rect.Zero) }
     Column(
         modifier
             .fillMaxWidth()
@@ -299,7 +353,10 @@ private fun BookCell(
                 onClickLabel = "Open",
                 onLongClickLabel = "Select",
                 onLongClick = { onHeld(book.uri) },
-                onClick = { onClick(book.uri) },
+                onClick = {
+                    if (picking) onPick(book.uri)
+                    else onTake(TakenBook(book, bounds, stage.value, mark, copy, spined = false))
+                },
             )
             .semantics {
                 contentDescription = listOfNotNull(book.title, book.author).joinToString(", by ")
@@ -315,20 +372,67 @@ private fun BookCell(
                 )
             }
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).dropShadow(FRONT, LIFT)) {
-            Cover(book, Modifier.fillMaxSize(), mark = mark, shape = FRONT)
-            Box(Modifier.fillMaxSize().clip(FRONT).indication(press, ripple()))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                // before the book is moved
+                .onGloballyPositioned {
+                    bounds = Rect(it.positionInRoot(), it.size.toSize())
+                    opening.placed(book.uri, copy, bounds)
+                }
+                .graphicsLayer {
+                    // gone from its place while it is being opened
+                    alpha = if (opening.emptied(book.uri, copy)) 0f else 1f
+                    translationY = -6.dp.toPx() * out
+                    scaleX = 1f + 0.04f * out
+                    scaleY = 1f + 0.04f * out
+                    rotationY = -TURN * out
+                    cameraDistance = 14f * density
+                }
+                .dropShadow(FRONT, LIFT)
+        ) {
+            // a grid cover has no spine: what shows as it opens is the first page, a little
+            // within the cover's edges and rounded as it is
+            if (out > 0f) Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(top = 2.dp, bottom = 2.dp, end = 2.dp)
+                    .clip(FRONT)
+                    .background(PAPER)
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to Color.Black.copy(alpha = 0.35f), 0.35f to Color.Transparent,
+                        )
+                    )
+            )
+            // the cover and whatever is laid on it swing as one
+            val front = Modifier.fillMaxSize().graphicsLayer {
+                transformOrigin = TransformOrigin(0f, 0.5f) // hinged at the spine
+                rotationY = -OPENING * out
+                cameraDistance = 14f * density
+            }
+            Cover(book, front, mark = mark, shape = FRONT)
+            // without the motion, a ripple says that the finger is felt
+            if (!LocalHoldMotion.current) {
+                Box(Modifier.fillMaxSize().clip(FRONT).indication(press, ripple()))
+            }
             if (picked != null) {
                 val accent = MaterialTheme.colorScheme.primary
                 Box(
-                    Modifier
-                        .fillMaxSize()
+                    front
                         .background(accent.copy(alpha = 0.35f), FRONT)
                         .border(3.dp, accent, FRONT)
                 )
             }
+            // fades away as the book moves, which it would not move with
             if (onMore != null) {
-                MoreButton({ onMore(book.uri) }, Modifier.align(Alignment.BottomEnd))
+                MoreButton(
+                    { onMore(book.uri) },
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .graphicsLayer { alpha = (1f - out * 4f).coerceAtLeast(0f) },
+                )
             }
         }
         Caption(book.title, number ?: book.author.orEmpty())

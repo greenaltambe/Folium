@@ -44,6 +44,8 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val GROUP_PLATES = booleanPreferencesKey("group_plates")
         val LIBRARY_GRID = booleanPreferencesKey("library_grid")
         val GRID_WRAP = booleanPreferencesKey("grid_wrap")
+        val OPEN_MOTION = booleanPreferencesKey("open_motion")
+        val HOLD_MOTION = booleanPreferencesKey("hold_motion")
         val LIBRARY_SORT = stringPreferencesKey("library_sort")
         val LIBRARY_REVERSED = booleanPreferencesKey("library_reversed")
         val LIBRARY_GROUP = stringPreferencesKey("library_group")
@@ -152,10 +154,10 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
 
     suspend fun setGroupPlates(shown: Boolean) = updatePreferences(GROUP_PLATES, shown)
 
-    // the library stands on shelves unless the grid is asked for
+    // the library is a grid unless the shelves are asked for
     val libraryGridFlow: Flow<Boolean> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
-        .map { it[LIBRARY_GRID] ?: false }
+        .map { it[LIBRARY_GRID] ?: true }
 
     suspend fun setLibraryGrid(grid: Boolean) = updatePreferences(LIBRARY_GRID, grid)
 
@@ -165,6 +167,20 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         .map { it[GRID_WRAP] ?: false }
 
     suspend fun setGridWrap(wrap: Boolean) = updatePreferences(GRID_WRAP, wrap)
+
+    // the book swinging open as it is read, and back to its place afterwards
+    val openMotionFlow: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[OPEN_MOTION] ?: false }
+
+    suspend fun setOpenMotion(on: Boolean) = updatePreferences(OPEN_MOTION, on)
+
+    // the book drawn out and opening a little while a finger is on it
+    val holdMotionFlow: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[HOLD_MOTION] ?: false }
+
+    suspend fun setHoldMotion(on: Boolean) = updatePreferences(HOLD_MOTION, on)
 
     val librarySortFlow: Flow<String?> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }

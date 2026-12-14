@@ -35,8 +35,10 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
     val pills by remember(preferences) { preferences.statusPillsFlow }.collectAsState(true)
     val counts by remember(preferences) { preferences.countPlatesFlow }.collectAsState(true)
     val names by remember(preferences) { preferences.groupPlatesFlow }.collectAsState(true)
-    val grid by remember(preferences) { preferences.libraryGridFlow }.collectAsState(false)
+    val grid by remember(preferences) { preferences.libraryGridFlow }.collectAsState(true)
     val wrap by remember(preferences) { preferences.gridWrapFlow }.collectAsState(false)
+    val opens by remember(preferences) { preferences.openMotionFlow }.collectAsState(false)
+    val holds by remember(preferences) { preferences.holdMotionFlow }.collectAsState(false)
     val scope = rememberCoroutineScope()
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -105,6 +107,32 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
                     }
                 }
             }
+        }
+        Text(
+            text = "Book opening animation",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+        )
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            SlidingTabs(
+                titles = listOf("On", "Off"),
+                selected = if (opens) 0 else 1,
+                onSelected = { scope.launch { preferences.setOpenMotion(it == 0) } },
+            )
+        }
+        Text(
+            text = "Book hold animation",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+        )
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            SlidingTabs(
+                titles = listOf("On", "Off"),
+                selected = if (holds) 0 else 1,
+                onSelected = { scope.launch { preferences.setHoldMotion(it == 0) } },
+            )
         }
         Text(
             text = "Reading status pills",

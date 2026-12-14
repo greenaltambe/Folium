@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
@@ -173,7 +177,7 @@ fun BookOpening(state: BookOpeningState, onOpen: (String) -> Unit) {
     // where the whole book stood, spine and all, within this layer
     val from = (state.spot ?: taken.bounds).translate(-origin.x, -origin.y)
     val deep = thickness(taken.book.sizeBytes)
-    val spine = with(density) { deep.toPx() }
+    val spine = if (taken.spined) with(density) { deep.toPx() } else 0f
     val cover = Rect(from.left + spine, from.top, from.right, from.bottom) // and its front
 
     Box(
@@ -205,7 +209,15 @@ fun BookOpening(state: BookOpeningState, onOpen: (String) -> Unit) {
                     shape = object : Shape {
                         override fun createOutline(
                             size: Size, layoutDirection: LayoutDirection, density: Density,
-                        ) = Outline.Rectangle(window)
+                        ): Outline {
+                            if (taken.spined) return Outline.Rectangle(window)
+                            // rounded as the grid cover is, squaring off as it fills the screen
+                            fun corner(dp: Int) =
+                                CornerRadius(with(density) { dp.dp.toPx() } * (1f - p))
+                            return Outline.Rounded(
+                                RoundRect(window, corner(4), corner(12), corner(12), corner(4))
+                            )
+                        }
                     }
                     alpha = veil.value
                 }
@@ -247,10 +259,17 @@ fun BookOpening(state: BookOpeningState, onOpen: (String) -> Unit) {
                         alpha = ((1f - p) / if (closing) 0.45f else 0.2f).coerceIn(0f, 1f)
                     }
             ) {
-                Cover(taken.book, Modifier.fillMaxSize(), mark = taken.mark)
+                // a grid cover's corners, made large so that they are right once shrunk
+                val shape = if (taken.spined) coverShape else with(wide / cover.width) {
+                    RoundedCornerShape(
+                        topStart = 4.dp * this, bottomStart = 4.dp * this,
+                        topEnd = 12.dp * this, bottomEnd = 12.dp * this,
+                    )
+                }
+                Cover(taken.book, Modifier.fillMaxSize(), mark = taken.mark, shape = shape)
                 // the spine goes wherever the front does
                 val across = wide * spine / cover.width
-                Spine(
+                if (taken.spined) Spine(
                     taken.book,
                     Modifier
                         .offset { IntOffset(-across.roundToInt(), 0) }
