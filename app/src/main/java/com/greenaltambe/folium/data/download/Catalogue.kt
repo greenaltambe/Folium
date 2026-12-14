@@ -46,6 +46,9 @@ object Catalogue {
 
     suspend fun feed(url: String): Feed = read(url) { stream, _ -> parseFeed(stream, url) }
 
+    suspend fun searchTemplate(url: String): String? =
+        read(url) { stream, _ -> parseSearchTemplate(stream, url) }
+
     suspend fun bytes(url: String): ByteArray = read(url) { stream, _ -> stream.readBytes() }
 
     // a few pictures at a time, as a browser would

@@ -163,7 +163,9 @@ fun LibraryTopBar(
                         exit = islandOut(0f, after = 80),
                     ),
                     actions = right,
-                    switches = true,
+                    menu = { open, dismiss ->
+                        FoldersSwitch(open, LibraryView.BOOKS, offset = (-50).dp, dismiss)
+                    },
                     links = { SettingsButton() },
                 )
             }
@@ -212,7 +214,9 @@ internal fun RowScope.SearchIslands(
     name: Modifier,
     actions: Modifier,
     onSubmit: () -> Unit = {}, // the keyboard's search key, where typing alone does not search
-    switches: Boolean = false, // whether the name offers Folders
+    // the menu the whole pill opens, where it has one; drawn [open] or not
+    menu: (@Composable (open: Boolean, onDismiss: () -> Unit) -> Unit)? = null,
+    searchable: Boolean = true,
     links: @Composable () -> Unit = {}, // to other pages, at the far end
 ) {
     val searching = query != null
@@ -230,10 +234,11 @@ internal fun RowScope.SearchIslands(
     }
 
     var choosing by remember { mutableStateOf(false) }
+    val switches = menu != null
     Island(
         name,
         onClick = if (switches && !searching) ({ choosing = true }) else null,
-        clickLabel = "Books or folders",
+        clickLabel = "Choose",
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -271,7 +276,7 @@ internal fun RowScope.SearchIslands(
                     // large text must leave the buttons their room
                     Column(Modifier.widthIn(max = 128.dp)) { Title(title, detail) }
                     if (switches) Caret(choosing)
-                    FoldersSwitch(choosing, LibraryView.BOOKS, offset = (-50).dp) { choosing = false }
+                    menu?.invoke(choosing) { choosing = false }
                 }
             }
         }
@@ -283,9 +288,9 @@ internal fun RowScope.SearchIslands(
             .padding(start = 8.dp),
     ) {
         val widest = (maxWidth - 52.dp).coerceAtLeast(0.dp) // less the button and the rim
-        Island(actions) {
+        if (searchable || onOptions != null) Island(actions) {
             // the same button throughout: it rides the island's edge as that stretches out
-            BouncyToolbarButton(
+            if (searchable) BouncyToolbarButton(
                 Ph.MagnifyingGlass, "Search",
                 { if (searching) focus.requestFocus() else onQueryChange("") },
                 compact = true,

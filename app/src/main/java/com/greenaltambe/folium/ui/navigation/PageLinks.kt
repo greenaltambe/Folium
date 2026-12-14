@@ -37,15 +37,20 @@ enum class LibraryView(val label: String, val icon: ImageVector, val chosenIcon:
 
 val LocalShowView = compositionLocalOf<(LibraryView) -> Unit> { {} }
 
+/** One line of a pill's menu. */
+class PillChoice(
+    val label: String,
+    val icon: ImageVector,
+    val chosen: Boolean = false,
+    val onClick: () -> Unit,
+)
+
 /**
- * The choice between all books and folders, hung from the name of either, with [current] marked.
- * [offset] brings its edge into line with the pill's, wherever in the pill it hangs from.
+ * The menu that hangs from a pill, with what is in use marked. [offset] brings its edge into
+ * line with the pill's, wherever in the pill it hangs from.
  */
 @Composable
-internal fun FoldersSwitch(
-    open: Boolean, current: LibraryView, offset: Dp, onDismiss: () -> Unit,
-) {
-    val show = LocalShowView.current
+internal fun PillMenu(open: Boolean, offset: Dp, onDismiss: () -> Unit, choices: List<PillChoice>) {
     DropdownMenu(
         expanded = open,
         onDismissRequest = onDismiss,
@@ -53,15 +58,15 @@ internal fun FoldersSwitch(
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = 8.dp,
-        modifier = Modifier.widthIn(min = 208.dp).padding(horizontal = 8.dp),
+        modifier = Modifier.widthIn(min = 208.dp, max = 300.dp).padding(horizontal = 8.dp),
     ) {
-        LibraryView.entries.forEach { view ->
-            val chosen = view == current
+        choices.forEach { choice ->
+            val chosen = choice.chosen
             Surface(
                 selected = chosen,
                 onClick = {
                     onDismiss()
-                    if (!chosen) show(view)
+                    choice.onClick()
                 },
                 shape = CircleShape,
                 color = if (chosen) MaterialTheme.colorScheme.secondaryContainer
@@ -77,12 +82,10 @@ internal fun FoldersSwitch(
                         .heightIn(min = 52.dp)
                         .padding(horizontal = 16.dp),
                 ) {
-                    Icon(
-                        if (chosen) view.chosenIcon else view.icon, contentDescription = null,
-                        Modifier.size(22.dp),
-                    )
+                    Icon(choice.icon, contentDescription = null, Modifier.size(22.dp))
                     Text(
-                        view.label, style = MaterialTheme.typography.titleSmall,
+                        choice.label, style = MaterialTheme.typography.titleSmall,
+                        maxLines = 2,
                         modifier = Modifier.weight(1f),
                     )
                     if (chosen) Icon(Ph.Check, contentDescription = null, Modifier.size(18.dp))
@@ -90,6 +93,23 @@ internal fun FoldersSwitch(
             }
         }
     }
+}
+
+/** The choice between all books and folders, hung from the name of either. */
+@Composable
+internal fun FoldersSwitch(
+    open: Boolean, current: LibraryView, offset: Dp, onDismiss: () -> Unit,
+) {
+    val show = LocalShowView.current
+    PillMenu(
+        open, offset, onDismiss,
+        LibraryView.entries.map { view ->
+            val chosen = view == current
+            PillChoice(view.label, if (chosen) view.chosenIcon else view.icon, chosen) {
+                if (!chosen) show(view)
+            }
+        },
+    )
 }
 
 @Composable

@@ -1,5 +1,10 @@
 package com.greenaltambe.folium.ui.discover
 
+import java.net.URI
+import kotlinx.coroutines.flow.combine
+import com.greenaltambe.folium.data.download.searchAddress
+import com.greenaltambe.folium.data.download.catalogueAddress
+import com.greenaltambe.folium.data.download.SearchLink
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
@@ -61,12 +66,16 @@ class Opened(val name: String, val listing: Listing) {
     val scroll = LazyListState()
 }
 
+/** A catalogue the reader has added. */
+data class Library(val url: String, val name: String)
+
 /** One list on screen, filled a page at a time. */
 class Listing(val url: String) {
     var entries by mutableStateOf<List<Entry>>(emptyList())
     var next by mutableStateOf<String?>(url)
     var loading by mutableStateOf(false)
     var failed by mutableStateOf(false)
+    var search by mutableStateOf<SearchLink?>(null) // how its catalogue is searched
 }
 
 /** A book being looked at, and how fetching it stands. [key] is the line it was opened from. */
@@ -93,6 +102,73 @@ class DiscoverViewModel(
 ) : ViewModel() {
     val popular = Listing("$GUTENBERG?sort_order=downloads")
     val latest = Listing("$GUTENBERG?sort_order=release_date")
+
+    /** The added catalogues, and the one in view; null for Gutenberg. */
+    var libraries by mutableStateOf<List<Library>>(emptyList())
+        private set
+    var library by mutableStateOf<Library?>(null)
+        private set
+
+    // each added catalogue's first list, keeping its place while another is looked at
+    private val roots = mutableMapOf<String, Opened>()
+    val root: Opened?
+        get() = library?.let { at -> roots.getOrPut(at.url) { Opened(at.name, Listing(at.url)) } }
+
+    var adding by mutableStateOf(false) // an address is being tried
+        private set
+    var addError by mutableStateOf<String?>(null)
+
+    fun use(chosen: Library?) {
+        viewModelScope.launch { preferences.setLibraryShown(chosen?.url.orEmpty()) }
+    }
+
+    /** Tries [typed] as a catalogue's address and, if it answers as one, keeps and shows it. */
+    fun add(typed: String, done: () -> Unit) {
+        val url = catalogueAddress(typed)
+        if (url == null) {
+            addError = "Type a web address. Only secure ones (https) work."
+            return
+        }
+        if (adding) return
+        adding = true
+        addError = null
+        viewModelScope.launch {
+            try {
+                val feed = Catalogue.feed(url)
+                check(feed.entries.isNotEmpty())
+                val name = feed.title.ifBlank { URI(url).host.orEmpty() }
+                    .replace('\t', ' ').take(60)
+                preferences.setLibraries(
+                    libraries.filter { it.url != url }.map { it.url to it.name } + (url to name)
+                )
+                preferences.setLibraryShown(url)
+                done()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("Discover", "Not a catalogue: $url", e)
+                addError = when {
+                    e.message == "Server said 401" ->
+                        "This catalogue needs a sign-in, which Folium can't do yet."
+
+                    else -> "No catalogue answered there. Check the address: it should be an " +
+                            "OPDS feed, not the web page."
+                }
+            } finally {
+                adding = false
+            }
+        }
+    }
+
+    fun remove(gone: Library) {
+        roots.remove(gone.url)
+        viewModelScope.launch {
+            preferences.setLibraryShown("")
+            preferences.setLibraries(
+                libraries.filter { it.url != gone.url }.map { it.url to it.name }
+            )
+        }
+    }
 
     // lists gone into from the front page, the last on top
     private val trail = mutableStateListOf<Opened>()
@@ -144,7 +220,21 @@ class DiscoverViewModel(
         val words = query?.trim().orEmpty()
         if (words.isEmpty()) return
         trail.clear()
-        show("Search", Listing("$GUTENBERG?query=" + URLEncoder.encode(words, "UTF-8")))
+        val link = root?.listing?.search
+        if (library == null) {
+            show("Search", Listing("$GUTENBERG?query=" + URLEncoder.encode(words, "UTF-8")))
+        } else if (link != null) viewModelScope.launch {
+            try {
+                val template = if (link.description) Catalogue.searchTemplate(link.url)
+                else link.url
+                show("Search", Listing(searchAddress(checkNotNull(template), words)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("Discover", "Could not search ${link.url}", e)
+                Toast.makeText(context, "Couldn't search this library.", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     fun back() {
@@ -181,6 +271,7 @@ class DiscoverViewModel(
                 val feed = Catalogue.feed(url)
                 listing.entries += feed.entries
                 listing.next = feed.next
+                feed.search?.let { listing.search = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -340,6 +431,23 @@ class DiscoverViewModel(
         book.job = null
         book.progress = null
         running.remove(book.key)
+    }
+
+    init {
+        viewModelScope.launch {
+            combine(preferences.librariesFlow, preferences.libraryShownFlow) { all, shown ->
+                all.map { Library(it.first, it.second) } to shown
+            }.collect { (all, shown) ->
+                libraries = all
+                val at = all.find { it.url == shown }
+                if (at != library) {
+                    stopOpening()
+                    trail.clear()
+                    query = null
+                    library = at
+                }
+            }
+        }
     }
 
     companion object {

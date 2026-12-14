@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.discover
 
+import com.greenaltambe.folium.ui.navigation.PillMenu
+import com.greenaltambe.folium.ui.navigation.PillChoice
+import androidx.compose.runtime.setValue
 import com.greenaltambe.folium.ui.library.components.heldStage
 import com.greenaltambe.folium.ui.library.components.LocalHoldMotion
 import com.greenaltambe.folium.ui.library.components.HeldFront
@@ -100,9 +103,12 @@ fun DiscoverScreen(
     discover: DiscoverViewModel = viewModel(factory = DiscoverViewModel.Factory),
 ) {
     val open = discover.open
+    val library = discover.library
+    val root = discover.root
+    var adding by remember { mutableStateOf(false) }
     // each list, and the front page, keeps its own place
     val front = rememberLazyListState()
-    val state = open?.scroll ?: front
+    val state = open?.scroll ?: root?.scroll ?: front
     val scrolled = remember { mutableStateOf(false) }
     ReportScroll(state, scrolled)
     BackHandler(open != null || discover.query != null) { discover.back() }
@@ -130,11 +136,11 @@ fun DiscoverScreen(
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                     ) {
                         if (open != null && discover.query == null) {
-                            TitleIsland(open.name, "Project Gutenberg") {
+                            TitleIsland(open.name, library?.name ?: "Project Gutenberg") {
                                 BouncyToolbarButton(Ph.ArrowLeft, "Back", discover::back, compact = true)
                             }
                         } else SearchIslands(
-                            Ph.Globe, "Discover", "Gutenberg", "Title or author",
+                            Ph.Globe, "Discover", library?.name ?: "Gutenberg", "Title or author",
                             query = discover.query,
                             onQueryChange = discover::typed,
                             onSearchFocus = {},
@@ -143,6 +149,10 @@ fun DiscoverScreen(
                             name = Modifier,
                             actions = Modifier,
                             onSubmit = discover::search,
+                            searchable = library == null || root?.listing?.search != null,
+                            menu = { shown, dismiss ->
+                                PillMenu(shown, (-50).dp, dismiss, choices(discover) { adding = true })
+                            },
                         )
                     }
                 }
@@ -158,15 +168,33 @@ fun DiscoverScreen(
                 ),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                if (open == null) front(discover) else list(discover, open.listing)
+                when {
+                    open != null -> list(discover, open.listing)
+                    root != null -> list(discover, root.listing)
+                    else -> front(discover)
+                }
             }
         }
     }
 
     BookSheet(discover, onRead)
+    AddLibrarySheet(discover, adding) { adding = false }
 }
 
 private val SIDE = Modifier.padding(horizontal = 16.dp)
+
+// the libraries, a way to add one, and to take away the one in view
+private fun choices(discover: DiscoverViewModel, onAdd: () -> Unit): List<PillChoice> {
+    val at = discover.library
+    return buildList {
+        add(PillChoice("Project Gutenberg", Ph.Globe, at == null) { discover.use(null) })
+        discover.libraries.forEach { library ->
+            add(PillChoice(library.name, Ph.Books, library == at) { discover.use(library) })
+        }
+        add(PillChoice("Add a library", Ph.Plus) { onAdd() })
+        if (at != null) add(PillChoice("Remove this library", Ph.Trash) { discover.remove(at) })
+    }
+}
 
 private fun LazyListScope.front(discover: DiscoverViewModel) {
     item { Heading("Popular", "See all") { discover.show("Popular", discover.popular) } }
@@ -298,7 +326,7 @@ private fun Heading(title: String, action: String? = null, onAction: () -> Unit 
     }
 }
 
-private fun byline(entry: Entry) = entry.detail.ifEmpty { entry.authors.joinToString() }
+private fun byline(entry: Entry) = entry.authors.joinToString().ifEmpty { entry.detail }
 
 // a cover as the library's grid stands it, drawing out and opening while its line is held
 @Composable

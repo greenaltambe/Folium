@@ -2,6 +2,8 @@ package com.greenaltambe.folium.data
 
 import com.greenaltambe.folium.data.download.BookFolder
 import com.greenaltambe.folium.data.download.bookOf
+import com.greenaltambe.folium.data.download.searchAddress
+import com.greenaltambe.folium.data.download.catalogueAddress
 import com.greenaltambe.folium.data.download.coverOf
 import com.greenaltambe.folium.data.download.isBook
 import com.greenaltambe.folium.data.download.epubOf
@@ -96,5 +98,28 @@ class DownloadTest {
         assertEquals("Orwell", existingName(listOf("Austen", "Orwell"), "orwell"))
         assertEquals("orwell", existingName(listOf("Orwell", "orwell"), "orwell"))
         assertNull(existingName(listOf("Austen"), "Orwell"))
+    }
+
+    @Test
+    fun aCatalogueSaysItsNameAndHowToSearchIt() {
+        val read = parseFeed(
+            """<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Shelf</title>
+            <link rel="search" type="application/atom+xml" href="/find?q={searchTerms}&amp;p={startPage?}"/>
+            </feed>""".byteInputStream(),
+            "https://example.org/opds",
+        )
+        assertEquals("Shelf", read.title)
+        assertFalse(read.search!!.description)
+        assertEquals(
+            "https://example.org/find?q=war+and+peace&p=",
+            searchAddress(read.search!!.url, "war and peace"),
+        )
+    }
+
+    @Test
+    fun onlySecureAddressesAreAsked() {
+        assertEquals("https://example.org/opds", catalogueAddress(" example.org/opds "))
+        assertNull(catalogueAddress("http://example.org"))
+        assertNull(catalogueAddress("two words"))
     }
 }

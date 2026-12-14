@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data.download
 
+import java.net.URLEncoder
 import org.w3c.dom.Element
 import java.io.InputStream
 import java.net.URI
@@ -34,7 +35,15 @@ fun coverOf(entry: Entry): String? = entry.cover ?: entry.more
     ?.let { GUTENBERG_BOOK.find(it)?.groupValues?.get(1) }
     ?.let { "https://www.gutenberg.org/cache/epub/$it/pg$it.cover.medium.jpg" }
 
-data class Feed(val entries: List<Entry>, val next: String?)
+/** How a catalogue is searched: an address to fill in, or a [description] that says it. */
+data class SearchLink(val url: String, val description: Boolean)
+
+data class Feed(
+    val entries: List<Entry>,
+    val next: String?,
+    val title: String = "",
+    val search: SearchLink? = null,
+)
 
 private const val EPUB = "application/epub+zip"
 private const val GET = "http://opds-spec.org/acquisition"
@@ -54,18 +63,24 @@ private fun Element.text(name: String): String =
     children(name).firstOrNull()?.textContent?.trim().orEmpty()
 
 private val SPACES = Regex("\\s+")
+private val TAGS = Regex("<[^>]*>")
 
 // Gutenberg puts a book's record in paragraphs, one of them its summary
-private fun summaryOf(entry: Element): String {
+private fun summaryOf(entry: Element, book: Boolean): String {
     val content = entry.children("summary").firstOrNull()
-        ?: entry.children("content").firstOrNull()?.takeIf { it.getAttribute("type") != "text" }
+        ?: entry.children("content").firstOrNull()
+            // on a line of a list, plain words are the author
+            ?.takeIf { book || it.getAttribute("type") != "text" }
         ?: return ""
     val paragraphs = content.getElementsByTagName("*").let { all ->
         (0 until all.length).map { all.item(it) as Element }
     }.filter { (it.localName ?: it.tagName) == "p" }
         .map { it.textContent.replace(SPACES, " ").trim() }
     val named = paragraphs.firstOrNull { it.startsWith("Summary:") }
-    return (named?.removePrefix("Summary:") ?: content.textContent.replace(SPACES, " ")).trim()
+    val whole = content.textContent.let {
+        if (content.getAttribute("type") == "html") it.replace(TAGS, " ") else it
+    }
+    return (named?.removePrefix("Summary:") ?: whole.replace(SPACES, " ")).trim()
         .removeSurrounding("\"").take(2000)
 }
 
@@ -92,20 +107,35 @@ fun parseFeed(stream: InputStream, base: String): Feed {
             authors = authors,
             detail = element.children("content")
                 .firstOrNull { it.getAttribute("type") == "text" }?.textContent?.trim().orEmpty(),
-            summary = summaryOf(element),
+            summary = summaryOf(element, book = downloads.isNotEmpty()),
             cover = picture(PICTURE) ?: picture("$PICTURE/thumbnail"),
             more = links.firstOrNull {
-                "opds-catalog" in it.getAttribute("type") && it.getAttribute("rel") != "related"
+                "atom+xml" in it.getAttribute("type") &&
+                        it.getAttribute("rel") !in listOf("related", "self")
             }?.let { whole(it.getAttribute("href")) },
             downloads = downloads,
             language = element.text("language"),
         )
     }
 
+    val links = root.children("link")
+    val searches = links.filter { it.getAttribute("rel") == "search" }
+    // an address that can be filled in straight away before one that has to be asked about
+    val search = searches.firstOrNull { "{searchTerms}" in it.getAttribute("href") }
+        ?: searches.firstOrNull { "opensearchdescription" in it.getAttribute("type") }
     return Feed(
         entries = root.children("entry").map(::entry),
-        next = root.children("link").firstOrNull { it.getAttribute("rel") == "next" }
+        next = links.firstOrNull { it.getAttribute("rel") == "next" }
             ?.let { whole(it.getAttribute("href")) },
+        title = root.text("title").replace(SPACES, " "),
+        search = search?.let {
+            val href = it.getAttribute("href")
+            val filled = "{searchTerms}" in href
+            // braces are not allowed in an address while it is being made whole
+            val url = whole(href.replace("{", "%7B").replace("}", "%7D"))
+                ?.replace("%7B", "{")?.replace("%7D", "}")
+            url?.let { made -> SearchLink(made, description = !filled) }
+        },
     )
 }
 
@@ -128,4 +158,36 @@ fun bookOf(feed: Feed): Entry? {
 fun epubOf(entry: Entry): Download? {
     val epubs = entry.downloads.filter { it.type.startsWith(EPUB) }
     return epubs.firstOrNull { "epub3" in it.url } ?: epubs.maxByOrNull { it.bytes }
+}
+
+/** The address an OpenSearch description gives for searching, made whole against [base]. */
+fun parseSearchTemplate(stream: InputStream, base: String): String? {
+    val factory = DocumentBuilderFactory.newInstance()
+    factory.isNamespaceAware = true
+    val root = factory.newDocumentBuilder().parse(stream).documentElement
+    val urls = root.children("Url")
+    val template = (urls.firstOrNull { "atom" in it.getAttribute("type") } ?: return null)
+        .getAttribute("template")
+    if ("{searchTerms}" !in template) return null
+    return runCatching {
+        URI(base).resolve(template.replace("{", "%7B").replace("}", "%7D")).toString()
+            .replace("%7B", "{").replace("%7D", "}")
+    }.getOrNull()
+}
+
+private val OPTIONAL = Regex("""\{[^}]*\?\}""")
+
+/** [template] asking for [words]; what else it could be told is left out. */
+fun searchAddress(template: String, words: String): String =
+    template.replace("{searchTerms}", URLEncoder.encode(words, "UTF-8")).replace(OPTIONAL, "")
+
+/**
+ * A catalogue's address as typed, made whole. Null if it is not one that can be asked: only
+ * encrypted addresses are.
+ */
+fun catalogueAddress(typed: String): String? {
+    val text = typed.trim()
+    if (text.isEmpty() || text.any { it.isWhitespace() }) return null
+    val whole = if ("://" in text) text else "https://$text"
+    return whole.takeIf { it.startsWith("https://", ignoreCase = true) && '.' in it }
 }
