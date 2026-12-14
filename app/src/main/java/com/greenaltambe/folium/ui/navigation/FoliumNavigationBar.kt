@@ -63,7 +63,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-/** The app's three pages. */
+/** The app's pages. */
 enum class Page(
     val route: FoliumAppScreen,
     val label: String,
@@ -75,6 +75,7 @@ enum class Page(
         Ph.Books, Ph.BooksFill,
     ),
     FOLDERS(FoliumAppScreen.Folders, "Folders", Ph.Folder, Ph.FolderFill),
+    JOURNAL(FoliumAppScreen.Journal, "Journal", Ph.BookmarksSimple, Ph.BookmarksSimpleFill),
     SETTINGS(
         FoliumAppScreen.Settings, "Settings", Ph.Gear, Ph.GearFill,
     ),
@@ -94,7 +95,7 @@ fun FoliumNavigationBar(
     onDetails: () -> Unit, // of the book to go on with, asked for by holding
 ) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
@@ -103,14 +104,14 @@ fun FoliumNavigationBar(
                 Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.32f)))
             )
             .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
-            .padding(start = 12.dp, top = 24.dp, end = 12.dp, bottom = 12.dp),
+            .padding(start = 8.dp, top = 24.dp, end = 8.dp, bottom = 12.dp),
     ) {
         HorizontalFloatingToolbar(
             expanded = true,
             contentPadding = PaddingValues(6.dp),
             modifier = Modifier.floating(),
             content = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     Page.entries.forEach { page ->
                         val chosen = page == current
                         NavButton(
@@ -163,7 +164,7 @@ private fun NavButton(icon: ImageVector, label: String, chosen: Boolean, onClick
     val source = remember { MutableInteractionSource() }
     val pressed = pressedBy(source)
     val width by animateDpAsState(
-        if (chosen) 84.dp else 64.dp,
+        if (chosen) 72.dp else 56.dp,
         spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow), label = "width",
     )
     val corner by animateDpAsState(

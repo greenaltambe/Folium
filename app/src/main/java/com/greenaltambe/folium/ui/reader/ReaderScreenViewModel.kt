@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader
 
+import kotlinx.coroutines.withTimeoutOrNull
+import com.greenaltambe.folium.ui.navigation.FoliumAppScreen
 import com.greenaltambe.folium.data.db.Book
 import com.greenaltambe.folium.data.preferences.ReadingPreferences
 import com.greenaltambe.folium.data.preferences.TapPreferences
@@ -449,7 +451,7 @@ class ReaderScreenViewModel(
     }
 
     // The main function that calls epub parser, to open a epub session
-    fun parseBook(bookId: String) {
+    fun parseBook(bookId: String, spot: FoliumAppScreen.Reader? = null) {
         if (currentBookId == bookId && _uiState !is ReaderScreenUiState.Error) return
         currentBookId = bookId
         linkHistory.clear()
@@ -489,7 +491,29 @@ class ReaderScreenViewModel(
                 // resume from the saved position, if any (clamped in case the spine changed)
                 val saved = readingProgressRepository.getProgress(session.contentHash)
                 val lastIndex = session.book.spine.lastIndex
-                _uiState = if (saved != null && lastIndex >= 0) {
+                _uiState = if (spot != null && lastIndex >= 0) {
+                    val highlight = spot.highlight.takeIf { it >= 0 }
+                    // the page can only scroll to a highlight it has been given to draw
+                    if (highlight != null) withTimeoutOrNull(2_000) {
+                        highlights.first { all -> all.any { it.id == highlight } }
+                    }
+                    // the place reading stopped at is kept, so it can be returned to
+                    if (saved != null) linkHistory.add(
+                        ReaderLocation(
+                            saved.chapterIndex.coerceIn(0, lastIndex), saved.chapterProgress,
+                        )
+                    )
+                    ReaderScreenUiState.Success(
+                        bookSession = session,
+                        title = title,
+                        author = author,
+                        coverPath = coverPath,
+                        file = book,
+                        currentChapterIndex = spot.chapter.coerceIn(0, lastIndex),
+                        initialProgress = spot.progress.coerceIn(0.0, 1.0),
+                        pendingSearch = highlight?.let { SearchTarget(highlightId = it) },
+                    )
+                } else if (saved != null && lastIndex >= 0) {
                     ReaderScreenUiState.Success(
                         bookSession = session,
                         title = title,

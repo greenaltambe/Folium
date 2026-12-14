@@ -292,11 +292,12 @@ private fun RowScope.LibraryIslands(
 
 // what is typed, bare: the island is its box. The cross empties it, then closes the search
 @Composable
-private fun SearchInput(
+internal fun SearchInput(
     query: String,
     onQueryChange: (String?) -> Unit,
     closing: Boolean,
     modifier: Modifier = Modifier,
+    hint: String = "Title, author or series",
 ) {
     // the hint and the cross are gone before the field has moved far enough to cut them
     val shown by animateFloatAsState(if (closing) 0f else 1f, tween(90), label = "shown")
@@ -318,7 +319,7 @@ private fun SearchInput(
             ) {
                 Box(Modifier.weight(1f).padding(start = 4.dp)) {
                     if (query.isEmpty()) Text(
-                        text = "Title, author or series",
+                        text = hint,
                         style = style,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

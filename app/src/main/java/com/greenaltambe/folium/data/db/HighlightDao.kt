@@ -11,6 +11,10 @@ interface HighlightDao {
     @Query("SELECT * FROM highlights WHERE bookHash = :bookHash ORDER BY chapterIndex, start")
     fun observeForBook(bookHash: String): Flow<List<Highlight>>
 
+    // every book's, in reading order
+    @Query("SELECT * FROM highlights ORDER BY chapterIndex, start")
+    fun observeAll(): Flow<List<Highlight>>
+
     @Query("SELECT * FROM highlights")
     suspend fun getAll(): List<Highlight>
 

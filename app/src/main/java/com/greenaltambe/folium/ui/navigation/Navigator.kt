@@ -46,6 +46,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import com.greenaltambe.folium.ui.folders.FoldersScreen
+import com.greenaltambe.folium.ui.journal.JournalScreen
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
@@ -189,6 +190,17 @@ fun Navigator(navController: NavHostController) {
             )
         }
 
+        page<FoliumAppScreen.Journal>(opening) {
+            JournalScreen(
+                books = (library.uiState as? LibraryUiState.Success)?.library,
+                onOpen = { route ->
+                    opening.forget()
+                    navController.navigate(route)
+                },
+                navigationBar = gap,
+            )
+        }
+
         composable<FoliumAppScreen.Reader>(
             enterTransition = { fadeIn(tween(240)) },
             popExitTransition = {
@@ -202,6 +214,7 @@ fun Navigator(navController: NavHostController) {
             DisposableEffect(Unit) { onDispose { opening.readerLeft() } }
             ReaderScreen(
                 readerRoute.bookId,
+                spot = readerRoute.takeIf { it.chapter >= 0 },
                 modifier = Modifier.fillMaxSize(),
                 onRelinked = {
                     navController.popBackStack()

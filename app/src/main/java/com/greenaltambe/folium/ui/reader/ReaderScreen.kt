@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader
 
+import com.greenaltambe.folium.ui.navigation.FoliumAppScreen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
@@ -39,6 +40,7 @@ import com.greenaltambe.folium.ui.reader.components.ReaderContent
 @Composable
 fun ReaderScreen(
     bookId: String,
+    spot: FoliumAppScreen.Reader? = null, // a saved place to open at
     modifier: Modifier = Modifier,
     onRelinked: (String) -> Unit = {}, // the book was found somewhere else
     onClose: () -> Unit = {},
@@ -63,7 +65,7 @@ fun ReaderScreen(
         textColor = theme.textColor,
     )
     LaunchedEffect(bookId) {
-        viewModel.parseBook(bookId)
+        viewModel.parseBook(bookId, spot)
     }
 
     LaunchedEffect(preferences.fontScale, preferences.backgroundColor) {
@@ -105,7 +107,7 @@ fun ReaderScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text("Failed to open book")
-                    Button(onClick = { viewModel.parseBook(bookId) }) { Text("Retry") }
+                    Button(onClick = { viewModel.parseBook(bookId, spot) }) { Text("Retry") }
                     TextButton(onClose) { Text("Back to library") }
                 }
             }

@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.greenaltambe.folium.ui.reader.components.cardInset
 import com.greenaltambe.folium.ui.reader.components.RowGroup
 import com.greenaltambe.folium.ui.reader.components.MenuRow
@@ -67,42 +68,60 @@ internal fun StatusPills(
             if (status == ReadStatus.SET_ASIDE && only != status && countOf(books, status) == 0) {
                 return@forEach
             }
-            // drawn small; the chip itself still takes 48dp of touch
-            BouncyChip(
-                onClick = { onOnly(status) },
+            CountPill(
+                label = status?.label ?: "All",
+                icon = status?.icon ?: Ph.SquaresFour,
+                count = countOf(books, status),
                 selected = only == status,
-                minHeight = 32.dp,
-                horizontalPadding = 14.dp,
-                // the floating bars' own colour, above and below
-                restColor = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.semantics { selected = only == status },
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(status?.icon ?: Ph.SquaresFour, null, Modifier.size(16.dp))
-                    Text(status?.label ?: "All", style = MaterialTheme.typography.labelLarge)
-                    // set apart in the grey of a button at rest, as in the bar at the foot; on the
-                    // filled pill, in a shade of the pill's own colour
-                    Text(
-                        text = "${countOf(books, status)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (only == status) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .background(
-                                if (only == status) {
-                                    MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)
-                                } else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                CircleShape,
-                            )
-                            .widthIn(min = 20.dp)
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                onClick = { onOnly(status) },
+            )
+        }
+    }
+}
+
+/** One of a row of small pills: what it shows, and how many there are. */
+@Composable
+internal fun CountPill(
+    label: String,
+    icon: ImageVector,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val chosen = selected
+    // drawn small; the chip itself still takes 48dp of touch
+    BouncyChip(
+        onClick = onClick,
+        selected = chosen,
+        minHeight = 32.dp,
+        horizontalPadding = 14.dp,
+        // the floating bars' own colour, above and below
+        restColor = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.semantics { this.selected = chosen },
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, Modifier.size(16.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge)
+            // set apart in the grey of a button at rest, as in the bar at the foot; on the
+            // filled pill, in a shade of the pill's own colour
+            Text(
+                text = "$count",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (chosen) MaterialTheme.colorScheme.onPrimary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .background(
+                        if (chosen) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)
+                        else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        CircleShape,
                     )
-                }
-            }
+                    .widthIn(min = 20.dp)
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+            )
         }
     }
 }

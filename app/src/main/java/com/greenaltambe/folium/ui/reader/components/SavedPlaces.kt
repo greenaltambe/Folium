@@ -170,7 +170,8 @@ internal fun SavedCard(
             )
             // small and faded: there when wanted, without competing with the text
             if (onDelete != null) {
-                IconButton(onClick = onDelete) {
+                // up with the first line, however long the passage
+                IconButton(onClick = onDelete, modifier = Modifier.align(Alignment.Top)) {
                     Icon(
                         imageVector = Ph.X,
                         contentDescription = deleteLabel,
