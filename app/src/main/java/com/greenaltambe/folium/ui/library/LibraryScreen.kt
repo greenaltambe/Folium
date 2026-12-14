@@ -291,6 +291,7 @@ fun LibraryScreen(
                         true -> LibraryGrid(
                             sections = shown,
                             bySeries = drawn.bySeries,
+                            wrapped = viewModel.gridWrap,
                             page = drawn.page,
                             onOpenGroup = { viewModel.openGroup = it },
                             top = over,

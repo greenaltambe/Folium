@@ -43,6 +43,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val COUNT_PLATES = booleanPreferencesKey("count_plates")
         val GROUP_PLATES = booleanPreferencesKey("group_plates")
         val LIBRARY_GRID = booleanPreferencesKey("library_grid")
+        val GRID_WRAP = booleanPreferencesKey("grid_wrap")
         val LIBRARY_SORT = stringPreferencesKey("library_sort")
         val LIBRARY_REVERSED = booleanPreferencesKey("library_reversed")
         val LIBRARY_GROUP = stringPreferencesKey("library_group")
@@ -157,6 +158,13 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         .map { it[LIBRARY_GRID] ?: false }
 
     suspend fun setLibraryGrid(grid: Boolean) = updatePreferences(LIBRARY_GRID, grid)
+
+    // in the grid, a group's books go on to further rows instead of off to the side
+    val gridWrapFlow: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[GRID_WRAP] ?: false }
+
+    suspend fun setGridWrap(wrap: Boolean) = updatePreferences(GRID_WRAP, wrap)
 
     val librarySortFlow: Flow<String?> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }

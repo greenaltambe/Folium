@@ -36,6 +36,7 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
     val counts by remember(preferences) { preferences.countPlatesFlow }.collectAsState(true)
     val names by remember(preferences) { preferences.groupPlatesFlow }.collectAsState(true)
     val grid by remember(preferences) { preferences.libraryGridFlow }.collectAsState(false)
+    val wrap by remember(preferences) { preferences.gridWrapFlow }.collectAsState(false)
     val scope = rememberCoroutineScope()
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -65,6 +66,21 @@ fun AppColorsSetting(modifier: Modifier = Modifier) {
                 onSelected = { scope.launch { preferences.setLibraryGrid(it == 1) } },
                 icons = listOf(Ph.Books, Ph.SquaresFour),
             )
+        }
+        if (grid) {
+            Text(
+                text = "Grouped books",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+            )
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                SlidingTabs(
+                    titles = listOf("Scroll sideways", "Wrap"),
+                    selected = if (wrap) 1 else 0,
+                    onSelected = { scope.launch { preferences.setGridWrap(it == 1) } },
+                )
+            }
         }
         if (!grid) {
             Text(

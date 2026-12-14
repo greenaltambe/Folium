@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material3.MaterialTheme
@@ -94,7 +95,8 @@ private class Shelf(
 
 /**
  * The library without the bookcase: large covers with their names under them. In groups, each is
- * a titled row to swipe along; otherwise the books fill a grid.
+ * a titled row to swipe along, or with [wrapped] a title over as many rows as it needs;
+ * otherwise the books fill a grid.
  */
 @Composable
 fun LibraryGrid(
@@ -111,6 +113,7 @@ fun LibraryGrid(
     numbered: Boolean, // whether to say which volume each is
     page: String?, // the series or group opened; null for the whole library
     modifier: Modifier = Modifier,
+    wrapped: Boolean = false,
     top: Dp = 0.dp, // room for what floats over the first
     booksShown: () -> Float = { 1f },
 ) {
@@ -163,7 +166,7 @@ fun LibraryGrid(
     val whole = rememberLazyGridState()
     val opened = rememberSaveable(page, saver = LazyGridState.Saver) { LazyGridState() }
 
-    if (shelves.isNotEmpty()) LazyColumn(
+    if (shelves.isNotEmpty() && !wrapped) LazyColumn(
         state = rows,
         contentPadding = PaddingValues(top = 12.dp + top, bottom = 16.dp + bottom),
         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -171,52 +174,10 @@ fun LibraryGrid(
     ) {
         items(shelves, key = { it.key }) { shelf ->
             Column(Modifier.arriving(booksShown)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .padding(start = EDGE, end = 8.dp),
-                ) {
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .semantics(mergeDescendants = true) { heading() },
-                    ) {
-                        Text(
-                            text = shelf.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (shelf.count != null) Text(
-                            text = "${shelf.count} books",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    // only where there is more than a screen shows
-                    if (shelf.entries.size > 2) TextButton(
-                        onClick = shelf.onAll,
-                        modifier = Modifier.semantics {
-                            contentDescription = "See all in ${shelf.name}"
-                        },
-                    ) { Text("See all") }
-                    if (shelf.onMore != null) {
-                        // fades out while picking but keeps its place, so nothing beside it moves
-                        val there by animateFloatAsState(if (selected == null) 1f else 0f, label = "dots")
-                        IconButton(
-                            onClick = shelf.onMore,
-                            enabled = selected == null,
-                            modifier = Modifier
-                                .alpha(there)
-                                .then(if (selected == null) Modifier else Modifier.clearAndSetSemantics {}),
-                        ) {
-                            Icon(Ph.DotsThreeVerticalBold, contentDescription = "Options for ${shelf.name}")
-                        }
-                    }
-                }
+                ShelfTitle(
+                    shelf, picking = selected != null, seeAll = shelf.entries.size > 2,
+                    modifier = Modifier.padding(start = EDGE, end = 8.dp),
+                )
                 LazyRow(
                     state = rememberLazyListState(shelf.start),
                     contentPadding = PaddingValues(start = EDGE, end = EDGE, top = 8.dp, bottom = 8.dp),
@@ -236,9 +197,75 @@ fun LibraryGrid(
         verticalArrangement = Arrangement.spacedBy(20.dp),
         modifier = modifier.fillMaxSize(),
     ) {
-        val books = sections.flatMap { it.entries }.flatMap { it.books }
-        gridItems(books, key = { it.book.uri }) {
-            cell(it, numbered, Modifier.arriving(booksShown))
+        if (shelves.isEmpty()) {
+            val books = sections.flatMap { it.entries }.flatMap { it.books }
+            gridItems(books, key = { it.book.uri }) {
+                cell(it, numbered, Modifier.arriving(booksShown))
+            }
+        } else shelves.forEach { shelf ->
+            item(key = shelf.key, span = { GridItemSpan(maxLineSpan) }) {
+                // everything is on show, so there is nothing more to see all of
+                ShelfTitle(
+                    shelf, picking = selected != null, seeAll = false,
+                    modifier = Modifier.arriving(booksShown),
+                )
+            }
+            // a book may stand under several titles, so each place has a name of its own
+            gridItems(
+                shelf.entries.flatMap { it.books },
+                key = { "${shelf.key}\n${it.book.uri}" },
+            ) {
+                cell(it, shelf.count != null, Modifier.arriving(booksShown))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShelfTitle(
+    shelf: Shelf,
+    picking: Boolean,
+    seeAll: Boolean, // only where there is more than a screen shows
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) {
+        Column(
+            Modifier
+                .weight(1f)
+                .semantics(mergeDescendants = true) { heading() },
+        ) {
+            Text(
+                text = shelf.name,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (shelf.count != null) Text(
+                text = "${shelf.count} books",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (seeAll) TextButton(
+            onClick = shelf.onAll,
+            modifier = Modifier.semantics { contentDescription = "See all in ${shelf.name}" },
+        ) { Text("See all") }
+        if (shelf.onMore != null) {
+            // fades out while picking but keeps its place, so nothing beside it moves
+            val there by animateFloatAsState(if (picking) 0f else 1f, label = "dots")
+            IconButton(
+                onClick = shelf.onMore,
+                enabled = !picking,
+                modifier = Modifier
+                    .alpha(there)
+                    .then(if (picking) Modifier.clearAndSetSemantics {} else Modifier),
+            ) {
+                Icon(Ph.DotsThreeVerticalBold, contentDescription = "Options for ${shelf.name}")
+            }
         }
     }
 }

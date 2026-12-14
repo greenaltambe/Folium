@@ -88,6 +88,9 @@ class LibraryViewModel(
     var asGrid by mutableStateOf<Boolean?>(null)
         private set
 
+    var gridWrap by mutableStateOf(false) // groups in the grid wrap rather than scroll
+        private set
+
     var sort by mutableStateOf(LibrarySort.RECENT)
         private set
     var reversed by mutableStateOf(false) // the sort, the other way round
@@ -124,6 +127,7 @@ class LibraryViewModel(
             }
         }
         viewModelScope.launch { preferences.libraryGridFlow.collect { asGrid = it } }
+        viewModelScope.launch { preferences.gridWrapFlow.collect { gridWrap = it } }
         viewModelScope.launch {
             preferences.statusPillsFlow.collect { statusPills = it }
         }
