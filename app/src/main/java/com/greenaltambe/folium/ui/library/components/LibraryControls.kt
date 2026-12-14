@@ -1,5 +1,10 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -77,10 +82,15 @@ internal fun StatusPills(
         statusChoices(books, only).forEach { status ->
             // the one chosen is brought into sight, having perhaps been swiped to
             val inSight = remember { BringIntoViewRequester() }
-            LaunchedEffect(only == status) {
-                if (only == status) inSight.bringIntoView()
+            var size by remember { mutableStateOf(IntSize.Zero) }
+            // with the row's own margin beside it, so that at either end the row goes all the way
+            val margin = with(LocalDensity.current) { 12.dp.toPx() }
+            LaunchedEffect(only == status, size) {
+                if (only == status && size != IntSize.Zero) inSight.bringIntoView(
+                    Rect(-margin, 0f, size.width + margin, size.height.toFloat()),
+                )
             }
-            Box(Modifier.bringIntoViewRequester(inSight)) {
+            Box(Modifier.bringIntoViewRequester(inSight).onSizeChanged { size = it }) {
                 CountPill(
                     label = status?.label ?: "All",
                     icon = status?.icon ?: Ph.SquaresFour,
