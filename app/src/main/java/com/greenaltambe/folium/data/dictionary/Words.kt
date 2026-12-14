@@ -64,9 +64,18 @@ private val SPACES = Regex("\\s+")
  * How a looked-up [text] is kept: a word or a short phrase in small letters, so that it is one
  * entry wherever it was met; anything longer as it was written.
  */
-fun keptAs(text: String): String =
-    if (text.split(SPACES).size > 3) text else text.lowercase()
+fun keptAs(text: String): String = if (isPassage(text)) text else text.lowercase()
+
+/** Longer than a word or a short phrase. */
+fun isPassage(text: String): Boolean = text.split(SPACES).size > 3
 
 /** The [sentence] something was met in, or "" when [text] is all there is to it. */
 fun contextOf(text: String, sentence: String): String =
     if (cleanWord(sentence).equals(text, ignoreCase = true)) "" else sentence
+
+/** A meaning cut to at most [most] letters, at the end of a line where there is one. */
+fun shortened(meaning: String, most: Int = 600): String {
+    if (meaning.length <= most) return meaning
+    val cut = meaning.take(most)
+    return if ('\n' in cut) cut.substringBeforeLast('\n') else cut.substringBeforeLast(' ') + "…"
+}

@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.data.dictionary.shortened
 import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
@@ -331,7 +332,7 @@ private fun DictionaryCard(
         answer = Answer.Loading
         answer = try {
             Answer.Found(lookUp().map { it.first to readable(it.second) }).also { found ->
-                found.entries.firstOrNull()?.let { onFound(it.second.text.trim().take(400)) }
+                found.entries.firstOrNull()?.let { onFound(shortened(it.second.text.trim())) }
             }
         } catch (error: CancellationException) {
             throw error
@@ -514,7 +515,7 @@ internal fun ActionRow(
 
 // reads a word out with the phone's own voice
 @Composable
-private fun rememberSpeaker(language: String): (String) -> Unit {
+internal fun rememberSpeaker(language: String): (String) -> Unit {
     val context = LocalContext.current
     var ready by remember { mutableStateOf(false) }
     val speech = remember { TextToSpeech(context) { ready = it == TextToSpeech.SUCCESS } }

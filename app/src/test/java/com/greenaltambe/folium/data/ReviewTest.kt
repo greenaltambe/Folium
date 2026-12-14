@@ -1,0 +1,112 @@
+package com.greenaltambe.folium.data
+
+import com.greenaltambe.folium.data.db.SavedWord
+import com.greenaltambe.folium.data.dictionary.Grade
+import com.greenaltambe.folium.data.dictionary.ReviewSession
+import com.greenaltambe.folium.data.dictionary.answered
+import com.greenaltambe.folium.data.dictionary.dayAfter
+import com.greenaltambe.folium.data.dictionary.daysToNext
+import com.greenaltambe.folium.data.dictionary.due
+import com.greenaltambe.folium.data.dictionary.lookedUpAgain
+import com.greenaltambe.folium.data.dictionary.reviewSession
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ReviewTest {
+    private val made = 1_800_000_000_000
+    private fun word(text: String) =
+        SavedWord(text, "book", 0, 0.0, createdAt = made, lookedAt = made)
+
+    @Test
+    fun aNewWordWaitsUntilTheNextDay() {
+        val words = listOf(word("sere"))
+        assertEquals(emptyList<SavedWord>(), due(words, made))
+        assertEquals(words, due(words, dayAfter(made, 1)))
+    }
+
+    @Test
+    fun translatedPassagesAreNotReviewed() {
+        val words = listOf(word("on ne voit bien qu'avec"))
+        assertEquals(emptyList<SavedWord>(), due(words, dayAfter(made, 9)))
+    }
+
+    @Test
+    fun knowingSpreadsItOutAndForgettingStartsAgain() {
+        var word = word("sere")
+        for (days in listOf(3, 7, 16, 35, 90, 90)) {
+            word = answered(word, Grade.KNEW, made)
+            assertEquals(dayAfter(made, days), word.dueAt)
+        }
+        word = answered(word, Grade.FORGOT, made)
+        assertEquals(dayAfter(made, 1), word.dueAt)
+        assertEquals(0, word.box)
+    }
+
+    @Test
+    fun hardWaitsTheSameAgain() {
+        val word = answered(word("sere").copy(box = 2), Grade.HARD, made)
+        assertEquals(2, word.box)
+        assertEquals(dayAfter(made, 7), word.dueAt)
+    }
+
+    @Test
+    fun aForgottenWordComesBackAfterThreeOthersAndCountsOnce() {
+        var sitting = ReviewSession(listOf("a", "b", "c", "d", "e"))
+        assertTrue(sitting.counts)
+        sitting = sitting.answered(Grade.FORGOT)
+        assertEquals(listOf("b", "c", "d", "a", "e"), sitting.queue)
+        repeat(3) { sitting = sitting.answered(Grade.KNEW) }
+        assertFalse(sitting.counts)
+        sitting = sitting.answered(Grade.KNEW)
+        assertEquals(listOf("e"), sitting.queue)
+    }
+
+    @Test
+    fun theLastWordStaysUntilItIsRecalled() {
+        var sitting = ReviewSession(listOf("a")).answered(Grade.FORGOT)
+        assertEquals(listOf("a"), sitting.queue)
+        assertEquals(1, sitting.turn)
+        sitting = sitting.answered(Grade.HARD)
+        assertEquals(emptyList<String>(), sitting.queue)
+    }
+
+    @Test
+    fun practiceTakesWordsNotYetDueAndSettlesNothing() {
+        val words = listOf(word("sere"))
+        assertEquals(emptyList<String>(), reviewSession(words, made).queue)
+        val practice = reviewSession(words, made, practice = true)
+        assertEquals(listOf("sere"), practice.queue)
+        assertFalse(practice.counts)
+    }
+
+    @Test
+    fun aSittingHasAtMostTwentyWords() {
+        val words = (1..30).map { word("w$it") }
+        assertEquals(20, reviewSession(words, dayAfter(made, 1)).queue.size)
+    }
+
+    @Test
+    fun aSecondMeaningForOneLookupIsNotAForgetting() {
+        val known = word("sere").copy(box = 3, meaning = "dry")
+        assertEquals(known.copy(meaning = "withered"), lookedUpAgain(known, word("sere").copy(meaning = "withered")))
+        val later = word("sere").copy(lookedAt = dayAfter(made, 5))
+        assertEquals(0, lookedUpAgain(known, later).box)
+    }
+
+    @Test
+    fun theSummaryGoesByTheFirstAnswer() {
+        var sitting = ReviewSession(listOf("a", "b")).answered(Grade.FORGOT)
+        sitting = sitting.answered(Grade.KNEW).answered(Grade.KNEW)
+        assertEquals(mapOf("a" to Grade.FORGOT, "b" to Grade.KNEW), sitting.first)
+        assertEquals(2, sitting.total)
+    }
+
+    @Test
+    fun theNextReviewIsCountedInDays() {
+        val words = listOf(word("sere").copy(dueAt = dayAfter(made, 3)))
+        assertEquals(3, daysToNext(words, made))
+        assertEquals(null, daysToNext(words, dayAfter(made, 4)))
+    }
+}

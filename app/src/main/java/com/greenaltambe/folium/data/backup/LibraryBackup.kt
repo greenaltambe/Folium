@@ -20,6 +20,8 @@ import com.greenaltambe.folium.data.db.ReadingProgress
 import com.greenaltambe.folium.data.db.ReadingProgressDao
 import com.greenaltambe.folium.data.db.ReadingSession
 import com.greenaltambe.folium.data.db.ReadingSessionDao
+import com.greenaltambe.folium.data.db.ReviewLog
+import com.greenaltambe.folium.data.db.ReviewLogDao
 import com.greenaltambe.folium.data.db.SavedWord
 import com.greenaltambe.folium.data.db.WordDao
 import kotlinx.coroutines.flow.first
@@ -54,6 +56,7 @@ data class Backup(
     val themes: List<CustomReaderTheme> = emptyList(),
     val words: List<SavedWord> = emptyList(),
     val sessions: List<ReadingSession> = emptyList(),
+    val reviews: List<ReviewLog> = emptyList(),
 )
 
 /** A collection by name, as its number means nothing elsewhere. */
@@ -118,7 +121,12 @@ fun merged(mine: BookState?, theirs: BookState): BookState = if (mine == null) t
 fun merged(mine: SavedWord?, theirs: SavedWord): SavedWord {
     if (mine == null) return theirs
     val (newer, older) = if (theirs.lookedAt > mine.lookedAt) theirs to mine else mine to theirs
+    // review goes by whichever was answered later, on either phone
+    val reviewed = if (theirs.reviewedAt > mine.reviewedAt) theirs else mine
     return newer.copy(
+        box = reviewed.box,
+        dueAt = reviewed.dueAt,
+        reviewedAt = reviewed.reviewedAt,
         meaning = newer.meaning.ifEmpty { older.meaning },
         createdAt = minOf(mine.createdAt, theirs.createdAt),
     )
@@ -155,6 +163,7 @@ class LibraryBackup(
     private val fonts: FontRepository,
     private val words: WordDao,
     private val sessions: ReadingSessionDao,
+    private val reviews: ReviewLogDao,
 ) {
     suspend fun export(out: OutputStream) {
         val members = collections.observeMembers().first().groupBy({ it.collectionId }, { it.bookHash })
@@ -174,6 +183,7 @@ class LibraryBackup(
                 themes = themes.observeAll().first(),
                 words = words.getAll(),
                 sessions = sessions.getAll(),
+                reviews = reviews.getAll(),
             ),
             fonts.files(),
             out,
@@ -197,6 +207,7 @@ class LibraryBackup(
 
         backup.words.forEach { words.upsert(merged(words.get(it.word), it)) }
         backup.sessions.forEach { sessions.add(it) }
+        backup.reviews.forEach { reviews.add(it) }
 
         collections.add(backup.favourites.map { CollectionBook(FAVOURITES, it) })
         val held = collections.observeAll().first().associate { it.name.lowercase() to it.id }

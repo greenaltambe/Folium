@@ -163,3 +163,28 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
         )
     }
 }
+
+// 12 -> 13: adds where each word stands in review
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        listOf("box", "dueAt", "reviewedAt").forEach {
+            connection.execSQL("ALTER TABLE `words` ADD COLUMN `$it` INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+}
+
+// 13 -> 14: adds the record of answers given in review
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `review_log` (
+                `word` TEXT NOT NULL,
+                `at` INTEGER NOT NULL,
+                `grade` INTEGER NOT NULL,
+                PRIMARY KEY(`word`, `at`)
+            )
+            """.trimIndent()
+        )
+    }
+}

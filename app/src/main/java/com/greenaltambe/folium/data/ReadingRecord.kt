@@ -4,6 +4,7 @@ import com.greenaltambe.folium.data.db.ReadingSession
 import com.greenaltambe.folium.data.db.ReadingSessionDao
 import com.greenaltambe.folium.data.db.SavedWord
 import com.greenaltambe.folium.data.db.WordDao
+import com.greenaltambe.folium.data.dictionary.lookedUpAgain
 import com.greenaltambe.folium.data.preferences.ReaderPreferencesRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,9 +30,8 @@ class ReadingRecord(
         scope.launch {
             inTurn.withLock {
                 if (!preferences.saveWordsFlow.first()) return@withLock
-                // asked for again: the newest place, but the first date
                 val before = words.get(word.word)
-                words.upsert(if (before == null) word else word.copy(createdAt = before.createdAt))
+                words.upsert(if (before == null) word else lookedUpAgain(before, word))
             }
         }
     }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -75,6 +77,7 @@ import com.greenaltambe.folium.data.db.Book
 import com.greenaltambe.folium.data.db.Bookmark
 import com.greenaltambe.folium.data.db.Highlight
 import com.greenaltambe.folium.data.db.SavedWord
+import com.greenaltambe.folium.data.dictionary.due
 import com.greenaltambe.folium.data.parser.normalizeForSearch
 import com.greenaltambe.folium.ui.icons.Ph
 import com.greenaltambe.folium.ui.library.ShelvedBook
@@ -170,6 +173,9 @@ fun JournalScreen(
     var typing by remember { mutableStateOf(false) } // in the search field
     val offering = search != null && typing && suggestions.isNotEmpty()
     val focusManager = LocalFocusManager.current
+
+    // every word is reviewed, whether or not its book is still here
+    val waiting = due(words.orEmpty(), System.currentTimeMillis())
 
     fun remove(entry: Saved, what: String) {
         entry.delete()
@@ -314,6 +320,20 @@ fun JournalScreen(
                     ),
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    if (kind == Kind.WORDS && search == null) item(key = "review") {
+                        Button(
+                            onClick = { journal.review(practice = waiting.isEmpty()) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                                .heightIn(min = 52.dp),
+                        ) {
+                            Text(
+                                if (waiting.isEmpty()) "Nothing due · Practise anyway"
+                                else "Review ${count(waiting.size, "word")}"
+                            )
+                        }
+                    }
                     groups.forEach { group ->
                         val book = group.book
                         item(key = "book-$kind-${book.contentHash}") {
@@ -392,6 +412,27 @@ fun JournalScreen(
             }
         }
     }
+
+    ReviewSheet(
+        visible = journal.reviewing,
+        sitting = journal.session,
+        words = words.orEmpty(),
+        language = { byHash[it.bookHash]?.language.orEmpty() },
+        onAnswer = journal::answer,
+        onFind = { word ->
+            byHash[word.bookHash]?.let { book ->
+                {
+                    journal.closeReview()
+                    onOpen(
+                        FoliumAppScreen.Reader(
+                            book.uri, word.chapterIndex, word.chapterProgress,
+                        )
+                    )
+                }
+            }
+        },
+        onDismiss = journal::closeReview,
+    )
 }
 
 @Composable

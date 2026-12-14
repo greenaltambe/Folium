@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data
 
+import com.greenaltambe.folium.data.db.ReviewLogDao
 import com.greenaltambe.folium.data.db.WordDao
 import com.greenaltambe.folium.data.backup.LibraryBackup
 import com.greenaltambe.folium.data.dictionary.DictionaryRepository
@@ -42,7 +43,7 @@ class AppContainer(context: Context) {
             database.bookStateDao(), database.readingProgressDao(), database.bookmarkDao(),
             database.highlightDao(), database.collectionDao(), database.customReaderThemeDao(),
             readerPreferencesRepository, dictionaryRepository, fontRepository,
-            database.wordDao(), database.readingSessionDao(),
+            database.wordDao(), database.readingSessionDao(), database.reviewLogDao(),
         )
     }
 
@@ -52,6 +53,10 @@ class AppContainer(context: Context) {
 
     val readingRecord: ReadingRecord by lazy {
         ReadingRecord(database.wordDao(), database.readingSessionDao(), readerPreferencesRepository)
+    }
+
+    val reviewLogDao: ReviewLogDao by lazy {
+        database.reviewLogDao()
     }
 
     val bookmarkDao: BookmarkDao by lazy {

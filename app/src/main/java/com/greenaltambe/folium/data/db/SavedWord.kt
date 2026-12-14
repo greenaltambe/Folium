@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data.db
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Dao
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
@@ -24,6 +25,14 @@ data class SavedWord(
     val meaning: String = "", // as a dictionary first gave it
     val createdAt: Long,
     val lookedAt: Long,
+    // how review stands: how many times running it was known, when it comes up next (0 before
+    // it has been set, which is the day after it was first looked up), and when last answered
+    @ColumnInfo(defaultValue = "0")
+    val box: Int = 0,
+    @ColumnInfo(defaultValue = "0")
+    val dueAt: Long = 0,
+    @ColumnInfo(defaultValue = "0")
+    val reviewedAt: Long = 0,
 )
 
 @Dao

@@ -1,6 +1,9 @@
 package com.greenaltambe.folium.ui.journal
 
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -14,6 +17,12 @@ import com.greenaltambe.folium.data.db.Highlight
 import com.greenaltambe.folium.data.db.HighlightDao
 import com.greenaltambe.folium.data.db.SavedWord
 import com.greenaltambe.folium.data.db.WordDao
+import com.greenaltambe.folium.data.db.ReviewLog
+import com.greenaltambe.folium.data.db.ReviewLogDao
+import com.greenaltambe.folium.data.dictionary.Grade
+import com.greenaltambe.folium.data.dictionary.ReviewSession
+import com.greenaltambe.folium.data.dictionary.answered
+import com.greenaltambe.folium.data.dictionary.reviewSession
 import com.greenaltambe.folium.data.parser.EpubParser
 import com.greenaltambe.folium.data.preferences.HighlightColors
 import com.greenaltambe.folium.data.preferences.ReaderPreferencesRepository
@@ -29,6 +38,7 @@ class JournalViewModel(
     preferences: ReaderPreferencesRepository,
     private val parser: EpubParser,
     private val wordDao: WordDao,
+    private val reviewLog: ReviewLogDao,
 ) : ViewModel() {
     private fun <T> kept(flow: kotlinx.coroutines.flow.Flow<T>, first: T) =
         flow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), first)
@@ -76,6 +86,34 @@ class JournalViewModel(
         viewModelScope.launch { highlightDao.insert(highlight) }
     }
 
+    // the sitting of review, kept here so that turning the phone does not start it again
+    var session by mutableStateOf<ReviewSession?>(null)
+        private set
+    var reviewing by mutableStateOf(false) // the sitting is kept while its sheet closes
+        private set
+
+    fun review(practice: Boolean) {
+        session = reviewSession(words.value.orEmpty(), System.currentTimeMillis(), practice)
+        reviewing = true
+    }
+
+    fun closeReview() {
+        reviewing = false
+    }
+
+    fun answer(word: SavedWord, grade: Grade) {
+        val sitting = session ?: return
+        if (sitting.queue.firstOrNull() != word.word) return // a second tap on a card gone by
+        val keep = sitting.counts
+        session = sitting.answered(grade)
+        if (!keep) return
+        val now = System.currentTimeMillis()
+        viewModelScope.launch {
+            wordDao.upsert(answered(word, grade, now))
+            reviewLog.add(ReviewLog(word.word, now, grade.ordinal))
+        }
+    }
+
     fun delete(word: SavedWord) {
         viewModelScope.launch { wordDao.delete(word.word) }
     }
@@ -91,6 +129,7 @@ class JournalViewModel(
                 JournalViewModel(
                     container.bookmarkDao, container.highlightDao,
                     container.readerPreferencesRepository, container.epubParser, container.wordDao,
+                    container.reviewLogDao,
                 )
             }
         }
