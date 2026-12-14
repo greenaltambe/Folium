@@ -71,9 +71,12 @@ class BookOpeningState {
     var spot by mutableStateOf<Rect?>(null)
         private set
 
-    fun placed(uri: String, bounds: Rect) {
-        if (uri == from?.book?.uri) spot = bounds
+    fun placed(uri: String, copy: String, bounds: Rect) {
+        if (uri == from?.book?.uri && copy == from?.copy) spot = bounds
     }
+
+    /** Whether this place on the shelf stands empty, its book being out. */
+    fun emptied(uri: String, copy: String) = lifted == uri && (from?.copy ?: copy) == copy
 
     fun take(book: TakenBook) {
         spot = null

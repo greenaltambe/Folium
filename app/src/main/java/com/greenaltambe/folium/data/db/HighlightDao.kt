@@ -11,6 +11,9 @@ interface HighlightDao {
     @Query("SELECT * FROM highlights WHERE bookHash = :bookHash ORDER BY chapterIndex, start")
     fun observeForBook(bookHash: String): Flow<List<Highlight>>
 
+    @Query("SELECT * FROM highlights")
+    suspend fun getAll(): List<Highlight>
+
     @Insert
     suspend fun insert(highlight: Highlight): Long // the new id
 

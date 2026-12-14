@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data.db
 
+import kotlinx.serialization.Serializable
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
 
@@ -7,6 +8,7 @@ import androidx.room3.PrimaryKey
  * A saved place in a book. Like reading progress it is keyed by the file's hash, so it survives
  * the file being moved or renamed.
  */
+@Serializable
 @Entity(tableName = "bookmarks")
 data class Bookmark(
     @PrimaryKey(autoGenerate = true)

@@ -11,6 +11,9 @@ interface BookmarkDao {
     @Query("SELECT * FROM bookmarks WHERE bookHash = :bookHash ORDER BY chapterIndex, chapterProgress")
     fun observeForBook(bookHash: String): Flow<List<Bookmark>>
 
+    @Query("SELECT * FROM bookmarks")
+    suspend fun getAll(): List<Bookmark>
+
     @Insert
     suspend fun insert(bookmark: Bookmark)
 

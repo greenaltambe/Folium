@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data.db
 
+import kotlinx.serialization.Serializable
 import androidx.room3.Update
 import androidx.room3.ColumnInfo
 import androidx.room3.Dao
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
  * What is kept about a book apart from its file: when it arrived, and what the reader has said
  * of it. Like [ReadingProgress] it is user data keyed by [bookHash], so a scan never touches it.
  */
+@Serializable
 @Entity
 data class BookState(
     @PrimaryKey
@@ -46,6 +48,9 @@ interface BookStateDao {
 
     @Query("UPDATE BookState SET series = NULL, seriesIndex = NULL WHERE bookHash = :bookHash")
     suspend fun resetSeries(bookHash: String)
+
+    @Upsert
+    suspend fun upsert(states: List<BookState>)
 
     @Update
     suspend fun update(states: List<BookState>)

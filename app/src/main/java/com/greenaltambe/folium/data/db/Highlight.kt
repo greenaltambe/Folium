@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data.db
 
+import kotlinx.serialization.Serializable
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
 
@@ -7,6 +8,7 @@ import androidx.room3.PrimaryKey
  * A highlighted passage. [start] and [end] are positions in the chapter's plain text (as the page
  * scripts build it), so a highlight survives changes of font, size and theme.
  */
+@Serializable
 @Entity(tableName = "highlights")
 data class Highlight(
     @PrimaryKey(autoGenerate = true)

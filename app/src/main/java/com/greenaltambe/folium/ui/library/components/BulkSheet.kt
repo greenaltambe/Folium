@@ -1,5 +1,11 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.heading
 import androidx.compose.material3.MaterialTheme
@@ -84,8 +90,12 @@ internal fun BulkSheet(
         last = books
         lastSeries = series
     }
-    var naming by remember(visible) { mutableStateOf(Naming.NONE) } // on a page of its own
-    var asking by remember(visible) { mutableStateOf<BulkAsk?>(null) }
+    var naming by remember { mutableStateOf(Naming.NONE) } // on a page of its own
+    var asking by remember { mutableStateOf<BulkAsk?>(null) }
+    // back to the start when opened, not while it slides away
+    LaunchedEffect(visible) {
+        if (visible) naming = Naming.NONE else asking = null
+    }
     val context = LocalContext.current
     val count = if (last.size == 1) "1 book" else "${last.size} books"
 
@@ -128,124 +138,130 @@ internal fun BulkSheet(
         },
     ) {
         BackHandler(enabled = naming != Naming.NONE) { naming = Naming.NONE }
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
-        ) {
-            if (naming == Naming.AUTHOR) {
-                Author(last, count) {
-                    actions.setAuthor(last, it)
-                    naming = Naming.NONE
+        AnimatedContent(
+            targetState = naming,
+            transitionSpec = { fadeIn(tween(220, 60)) togetherWith fadeOut(tween(120)) },
+            label = "page",
+        ) { at ->
+            Column(
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            ) {
+                if (at == Naming.AUTHOR) {
+                    Author(last, count) {
+                        actions.setAuthor(last, it)
+                        naming = Naming.NONE
+                    }
+                    return@Column
                 }
-                return@Column
-            }
-            val whole = lastSeries
-            if (naming == Naming.SERIES && whole != null) {
-                Rename(whole) {
-                    actions.rename(last, it)
-                    onDismiss()
+                val whole = lastSeries
+                if (at == Naming.SERIES && whole != null) {
+                    Rename(whole) {
+                        actions.rename(last, it)
+                        onDismiss()
+                    }
+                    return@Column
                 }
-                return@Column
-            }
-            if (whole != null) {
-                // the one being read, else the next to be
-                val next = ShelfEntry.Stack(whole, last).takeIf { last.isNotEmpty() }?.lead
-                RowGroup {
-                    if (next != null) {
-                        ActionRow(
-                            if (next.status == ReadStatus.READING) "Continue reading" else "Read next",
-                            Ph.BookOpen,
-                            next.book.title,
-                        ) {
+                if (whole != null) {
+                    // the one being read, else the next to be
+                    val next = ShelfEntry.Stack(whole, last).takeIf { last.isNotEmpty() }?.lead
+                    RowGroup {
+                        if (next != null) {
+                            ActionRow(
+                                if (next.status == ReadStatus.READING) "Continue reading" else "Read next",
+                                Ph.BookOpen,
+                                next.book.title,
+                            ) {
+                                onDismiss()
+                                actions.read(next.book.uri)
+                            }
+                        }
+                        if (!inside) ActionRow("Open series", Ph.Books, trailing = Ph.CaretRight) {
                             onDismiss()
-                            actions.read(next.book.uri)
+                            actions.open(whole)
+                        }
+                        ActionRow("Select books", Ph.ListChecks) {
+                            onDismiss()
+                            actions.pick(last)
                         }
                     }
-                    if (!inside) ActionRow("Open series", Ph.Books, trailing = Ph.CaretRight) {
-                        onDismiss()
-                        actions.open(whole)
-                    }
-                    ActionRow("Select books", Ph.ListChecks) {
-                        onDismiss()
-                        actions.pick(last)
-                    }
                 }
-            }
 
-            RowGroup("Mark all as") {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.cardInset(),
-                ) {
-                    ReadStatus.entries.forEach { status ->
-                        // lit only when they all have it
-                        val chosen = last.isNotEmpty() && last.all { it.status == status }
-                        BouncyChip(
-                            onClick = { actions.setStatus(last, status) },
-                            selected = chosen,
-                            horizontalPadding = 16.dp,
-                            minHeight = 48.dp,
-                            modifier = Modifier.semantics { selected = chosen },
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                RowGroup("Mark all as") {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.cardInset(),
+                    ) {
+                        ReadStatus.entries.forEach { status ->
+                            // lit only when they all have it
+                            val chosen = last.isNotEmpty() && last.all { it.status == status }
+                            BouncyChip(
+                                onClick = { actions.setStatus(last, status) },
+                                selected = chosen,
+                                horizontalPadding = 16.dp,
+                                minHeight = 48.dp,
+                                modifier = Modifier.semantics { selected = chosen },
                             ) {
-                                Icon(
-                                    status.icon,
-                                    contentDescription = null,
-                                    Modifier.size(20.dp),
-                                )
-                                Text(status.label)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        status.icon,
+                                        contentDescription = null,
+                                        Modifier.size(20.dp),
+                                    )
+                                    Text(status.label)
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            RowGroup("Organise") {
-                ActionRow("Add to collection", Ph.BookmarksSimple, trailing = Ph.CaretRight) {
-                    actions.collect(last)
+                RowGroup("Organise") {
+                    ActionRow("Add to collection", Ph.BookmarksSimple, trailing = Ph.CaretRight) {
+                        actions.collect(last)
+                    }
+                    if (lastSeries != null) {
+                        ActionRow("Rename series", Ph.PencilSimple, trailing = Ph.CaretRight) {
+                            naming = Naming.SERIES
+                        }
+                        ActionRow("Change numbering", Ph.Bookmarks, trailing = Ph.CaretRight) {
+                            actions.editSeries(last)
+                        }
+                        ActionRow("Ungroup series", Ph.Minus, "The books stay in your library") {
+                            onDismiss()
+                            actions.removeSeries(last)
+                        }
+                    } else {
+                        ActionRow("Add to series", Ph.Bookmarks, trailing = Ph.CaretRight) {
+                            actions.editSeries(last)
+                        }
+                        if (last.any { it.series != null }) {
+                            ActionRow("Remove from series", Ph.Minus) { actions.removeSeries(last) }
+                        }
+                    }
+                    if (last.any { it.seriesByHand }) {
+                        ActionRow(
+                            "Use the files' series", Ph.ArrowCounterClockwise,
+                            "Undoes your series changes",
+                        ) { actions.resetSeries(last) }
+                    }
+                    ActionRow("Set author", Ph.User, trailing = Ph.CaretRight) { naming = Naming.AUTHOR }
+                    ActionRow("Share the files", Ph.ShareNetwork) { shareAll(context, last) }
                 }
-                if (lastSeries != null) {
-                    ActionRow("Rename series", Ph.PencilSimple, trailing = Ph.CaretRight) {
-                        naming = Naming.SERIES
-                    }
-                    ActionRow("Change numbering", Ph.Bookmarks, trailing = Ph.CaretRight) {
-                        actions.editSeries(last)
-                    }
-                    ActionRow("Ungroup series", Ph.Minus, "The books stay in your library") {
-                        onDismiss()
-                        actions.removeSeries(last)
-                    }
-                } else {
-                    ActionRow("Add to series", Ph.Bookmarks, trailing = Ph.CaretRight) {
-                        actions.editSeries(last)
-                    }
-                    if (last.any { it.series != null }) {
-                        ActionRow("Remove from series", Ph.Minus) { actions.removeSeries(last) }
-                    }
-                }
-                if (last.any { it.seriesByHand }) {
-                    ActionRow(
-                        "Use the files' series", Ph.ArrowCounterClockwise,
-                        "Undoes your series changes",
-                    ) { actions.resetSeries(last) }
-                }
-                ActionRow("Set author", Ph.User, trailing = Ph.CaretRight) { naming = Naming.AUTHOR }
-                ActionRow("Share the files", Ph.ShareNetwork) { shareAll(context, last) }
-            }
 
-            RowGroup("Careful") {
-                ActionRow("Start over", Ph.ArrowCounterClockwise, "Clears your places") {
-                    asking = BulkAsk.START_OVER
-                }
-                ActionRow("Remove from library", Ph.Trash, "The files stay on your phone") {
-                    asking = BulkAsk.REMOVE
+                RowGroup("Careful") {
+                    ActionRow("Start over", Ph.ArrowCounterClockwise, "Clears your places") {
+                        asking = BulkAsk.START_OVER
+                    }
+                    ActionRow("Remove from library", Ph.Trash, "The files stay on your phone") {
+                        asking = BulkAsk.REMOVE
+                    }
                 }
             }
         }

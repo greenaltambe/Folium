@@ -1,5 +1,13 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
 import com.greenaltambe.folium.ui.reader.components.SheetSearchField
 import com.greenaltambe.folium.ui.reader.components.ActionRow
 import com.greenaltambe.folium.ui.library.matchRank
@@ -67,8 +75,11 @@ internal fun SeriesSheet(
     val shown = last?.takeIf { it.isNotEmpty() } ?: return
     val open = !books.isNullOrEmpty()
 
-    var query by remember(open) { mutableStateOf("") }
-    var chosen by remember(open) { mutableStateOf<String?>(null) } // null while choosing
+    // a fresh start each time it opens, and nothing changed while it slides away
+    var times by remember { mutableIntStateOf(0) }
+    LaunchedEffect(open) { if (open) times++ }
+    var query by remember(times) { mutableStateOf("") }
+    var chosen by remember(times) { mutableStateOf<String?>(null) } // null while choosing
     val name = chosen.orEmpty()
     val series = remember(library) {
         library.filter { it.series != null }.groupBy { looseName(it.series!!) }.values
@@ -77,7 +88,7 @@ internal fun SeriesSheet(
     }
     // until one is typed, the number follows the series: what the book has or says, else the
     // first place free in it
-    var typed by remember(open, chosen) { mutableStateOf<String?>(null) }
+    var typed by remember(times, chosen) { mutableStateOf<String?>(null) }
     fun inIt(book: ShelvedBook) = book.series?.let(::looseName) == looseName(name)
     val there = library.filter { other ->
         inIt(other) && shown.none { it.book.uri == other.book.uri }
@@ -89,7 +100,7 @@ internal fun SeriesSheet(
     val titled = shown.size > 1 && shown.all { volumeIn(it.book.title) != null }
     // a book already in this series without a number stays that way unless changed
     val bare = shown.all { inIt(it) && it.seriesIndex == null }
-    var mode by remember(open, chosen) {
+    var mode by remember(times, chosen) {
         mutableStateOf(
             when {
                 bare -> Numbering.NONE
@@ -136,121 +147,129 @@ internal fun SeriesSheet(
         },
     ) {
         BackHandler(enabled = chosen != null) { chosen = null }
-        if (chosen == null) {
-            SheetSearchField(query, { query = it }, "Find or name a series")
-            Column(
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-            ) {
-                val typedName = query.trim()
-                if (typedName.isNotEmpty() && series.none { looseName(it.first) == looseName(typedName) }) {
-                    RowGroup {
-                        ActionRow("New series", Ph.Plus, typedName, Ph.CaretRight) { chosen = typedName }
+        AnimatedContent(
+            targetState = chosen == null,
+            transitionSpec = { fadeIn(tween(220, 60)) togetherWith fadeOut(tween(120)) },
+            label = "page",
+        ) { choosing ->
+            Column(Modifier.fillMaxSize()) {
+                if (choosing) {
+                    SheetSearchField(query, { query = it }, "Find or name a series")
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                    ) {
+                        val typedName = query.trim()
+                        if (typedName.isNotEmpty() && series.none { looseName(it.first) == looseName(typedName) }) {
+                            RowGroup {
+                                ActionRow("New series", Ph.Plus, typedName, Ph.CaretRight) { chosen = typedName }
+                            }
+                        }
+                        val matching = series.filter { typedName.isEmpty() || matchRank(it.first, typedName) != null }
+                        if (matching.isNotEmpty()) RowGroup("Your series") {
+                            matching.forEach { (existing, count) ->
+                                val current = shown.all { it.series?.let(::looseName) == looseName(existing) }
+                                val books = if (count == 1) "1 book" else "$count books"
+                                ActionRow(
+                                    existing,
+                                    Ph.Books,
+                                    if (current) "$books · current" else books,
+                                    if (current) Ph.Check else Ph.CaretRight,
+                                ) { chosen = existing }
+                            }
+                        } else if (typedName.isEmpty()) {
+                            Text(
+                                "Type a name above to start your first series.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = 20.dp),
+                            )
+                        }
+                        if (shown.any { it.series != null }) RowGroup {
+                            ActionRow("Take out of series", Ph.Minus) {
+                                onSave(shown, "", null, false)
+                                onDismiss()
+                            }
+                        }
                     }
+                    return@Column
                 }
-                val matching = series.filter { typedName.isEmpty() || matchRank(it.first, typedName) != null }
-                if (matching.isNotEmpty()) RowGroup("Your series") {
-                    matching.forEach { (existing, count) ->
-                        val current = shown.all { it.series?.let(::looseName) == looseName(existing) }
-                        val books = if (count == 1) "1 book" else "$count books"
-                        ActionRow(
-                            existing,
-                            Ph.Books,
-                            if (current) "$books · current" else books,
-                            if (current) Ph.Check else Ph.CaretRight,
-                        ) { chosen = existing }
-                    }
-                } else if (typedName.isEmpty()) {
-                    Text(
-                        "Type a name above to start your first series.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
-                }
-                if (shown.any { it.series != null }) RowGroup {
-                    ActionRow("Take out of series", Ph.Minus) {
-                        onSave(shown, "", null, false)
-                        onDismiss()
-                    }
-                }
-            }
-            return@ReaderSheet
-        }
 
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-        ) {
-            SlidingTabs(
-                titles = modes.map {
-                    when (it) {
-                        Numbering.TITLES -> "From titles"
-                        Numbering.GIVEN -> if (shown.size == 1) "Numbered" else "In order"
-                        Numbering.NONE -> "No number"
-                    }
-                },
-                selected = modes.indexOf(mode),
-                onSelected = { mode = modes[it] },
-            )
-            if (mode == Numbering.GIVEN) RowGroup(
-                if (shown.size == 1) "Number" else "Number of the first one"
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
                 ) {
-                    fun step(by: Int) {
-                        val now = number.replace(',', '.').toDoubleOrNull() ?: 0.0
-                        typed = volume((now + by).coerceAtLeast(0.0))
-                    }
-                    FilledTonalIconButton({ step(-1) }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Ph.Minus, contentDescription = "One lower")
-                    }
-                    Field(
-                        number, { typed = it }, "None",
-                        label = "Number in the series",
-                        keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        align = TextAlign.Center,
-                        modifier = Modifier.weight(1f),
+                    SlidingTabs(
+                        titles = modes.map {
+                            when (it) {
+                                Numbering.TITLES -> "From titles"
+                                Numbering.GIVEN -> if (shown.size == 1) "Numbered" else "In order"
+                                Numbering.NONE -> "No number"
+                            }
+                        },
+                        selected = modes.indexOf(mode),
+                        onSelected = { mode = modes[it] },
                     )
-                    FilledTonalIconButton({ step(1) }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Ph.Plus, contentDescription = "One higher")
+                    if (mode == Numbering.GIVEN) RowGroup(
+                        if (shown.size == 1) "Number" else "Number of the first one"
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        ) {
+                            fun step(by: Int) {
+                                val now = number.replace(',', '.').toDoubleOrNull() ?: 0.0
+                                typed = volume((now + by).coerceAtLeast(0.0))
+                            }
+                            FilledTonalIconButton({ step(-1) }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Ph.Minus, contentDescription = "One lower")
+                            }
+                            Field(
+                                number, { typed = it }, "None",
+                                label = "Number in the series",
+                                keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                align = TextAlign.Center,
+                                modifier = Modifier.weight(1f),
+                            )
+                            FilledTonalIconButton({ step(1) }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Ph.Plus, contentDescription = "One higher")
+                            }
+                        }
+                    }
+                    // what Save will do, book by book
+                    RowGroup("Result") {
+                        seriesFor(shown, name, start, fromTitles)
+                            .sortedBy { it.third ?: Double.MAX_VALUE }
+                            .forEach { (shelved, _, at) ->
+                                Text(
+                                    text = (at?.let { "${volume(it)}  ·  " } ?: "") + shelved.book.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                            }
                     }
                 }
+                // stays in reach whatever is scrolled
+                Button(
+                    onClick = {
+                        onSave(shown, name, start, fromTitles)
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                        .heightIn(min = 56.dp),
+                ) {
+                    Text("Save", style = MaterialTheme.typography.titleSmall)
+                }
             }
-            // what Save will do, book by book
-            RowGroup("Result") {
-                seriesFor(shown, name, start, fromTitles)
-                    .sortedBy { it.third ?: Double.MAX_VALUE }
-                    .forEach { (shelved, _, at) ->
-                        Text(
-                            text = (at?.let { "${volume(it)}  ·  " } ?: "") + shelved.book.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
-            }
-        }
-        // stays in reach whatever is scrolled
-        Button(
-            onClick = {
-                onSave(shown, name, start, fromTitles)
-                onDismiss()
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-                .heightIn(min = 56.dp),
-        ) {
-            Text("Save", style = MaterialTheme.typography.titleSmall)
         }
     }
 }

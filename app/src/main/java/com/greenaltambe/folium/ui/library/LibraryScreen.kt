@@ -204,6 +204,15 @@ fun LibraryScreen(
         if (answer == SnackbarResult.ActionPerformed) viewModel.undo() else viewModel.keepChange()
     }
 
+    LaunchedEffect(viewModel.unread) {
+        val folders = viewModel.unread ?: return@LaunchedEffect
+        undoHost.showSnackbar(
+            "Could not read $folders. Add it again in Folders.",
+            duration = SnackbarDuration.Long,
+        )
+        viewModel.unread = null
+    }
+
     Scaffold(
         modifier = modifier, bottomBar = navigationBar,
         snackbarHost = { SnackbarHost(undoHost) },
@@ -255,9 +264,10 @@ fun LibraryScreen(
             val over = bar + if (pills) PILLS_HEIGHT else 0.dp
             val under = paddingValues.calculateBottomPadding()
             when (uiState) {
-                is LibraryUiState.Loading -> CircularProgressIndicator()
+                is LibraryUiState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 is LibraryUiState.Error -> Text(
-                    text = "Error, Failed to fetch library"
+                    text = "Could not load your library",
+                    modifier = Modifier.align(Alignment.Center),
                 )
 
                 is LibraryUiState.Success -> {

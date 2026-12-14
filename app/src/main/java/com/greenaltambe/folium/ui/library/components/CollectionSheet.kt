@@ -1,5 +1,11 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,8 +58,12 @@ internal fun CollectionSheet(
     val shown = last?.takeIf { it.isNotEmpty() } ?: return
     val open = !books.isNullOrEmpty()
 
-    var page by remember(open) { mutableStateOf<Page>(Page.Choose) }
-    var deleting by remember(open) { mutableStateOf<BookCollection?>(null) }
+    var page by remember { mutableStateOf<Page>(Page.Choose) }
+    var deleting by remember { mutableStateOf<BookCollection?>(null) }
+    // back to the start when opened, not while it slides away
+    LaunchedEffect(open) {
+        if (open) page = Page.Choose else deleting = null
+    }
     val made = collections.filter { it.id != FAVOURITES }
     fun back() {
         page = if (page is Page.Edit) Page.Manage else Page.Choose
@@ -80,85 +90,91 @@ internal fun CollectionSheet(
         },
     ) {
         BackHandler(enabled = page != Page.Choose) { back() }
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
-        ) {
-            when (val at = page) {
-                Page.Choose -> {
-                    RowGroup {
-                        collections.forEach { collection ->
-                            val count = shown.count { book ->
-                                book.collections.any { it.id == collection.id }
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = { fadeIn(tween(220, 60)) togetherWith fadeOut(tween(120)) },
+            label = "page",
+        ) { at ->
+            Column(
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            ) {
+                when (at) {
+                    Page.Choose -> {
+                        RowGroup {
+                            collections.forEach { collection ->
+                                val count = shown.count { book ->
+                                    book.collections.any { it.id == collection.id }
+                                }
+                                val all = count == shown.size
+                                // said in words and shown by a tick, not by colour
+                                ActionRow(
+                                    collection.name,
+                                    if (collection.id == FAVOURITES) Ph.BookmarkSimple
+                                    else Ph.BookmarksSimple,
+                                    when {
+                                        all -> "Added"
+                                        count > 0 -> "$count of ${shown.size} added"
+                                        else -> null
+                                    },
+                                    Ph.Check.takeIf { all },
+                                    action = if (all) "Remove" else "Add",
+                                ) { onSet(shown, collection.id, !all) }
                             }
-                            val all = count == shown.size
-                            // said in words and shown by a tick, not by colour
-                            ActionRow(
-                                collection.name,
-                                if (collection.id == FAVOURITES) Ph.BookmarkSimple
-                                else Ph.BookmarksSimple,
-                                when {
-                                    all -> "Added"
-                                    count > 0 -> "$count of ${shown.size} added"
-                                    else -> null
-                                },
-                                Ph.Check.takeIf { all },
-                                action = if (all) "Remove" else "Add",
-                            ) { onSet(shown, collection.id, !all) }
+                        }
+                        RowGroup {
+                            ActionRow("New collection", Ph.Plus, trailing = Ph.CaretRight) {
+                                page = Page.New
+                            }
+                            if (made.isNotEmpty()) {
+                                ActionRow("Edit collections", Ph.PencilSimple, trailing = Ph.CaretRight) {
+                                    page = Page.Manage
+                                }
+                            }
                         }
                     }
-                    RowGroup {
-                        ActionRow("New collection", Ph.Plus, trailing = Ph.CaretRight) {
-                            page = Page.New
+                    Page.New -> {
+                        var name by remember { mutableStateOf("") }
+                        val taken = collections.any { it.name.equals(name.trim(), ignoreCase = true) }
+                        NameCard("Name", name, { name = it })
+                        NameButtons(
+                            enabled = name.isNotBlank() && !taken,
+                            onSave = {
+                                onCreate(name.trim(), shown)
+                                page = Page.Choose
+                            },
+                            note = if (taken) "There is already one of that name"
+                            else "The chosen books go into it",
+                        )
+                    }
+                    Page.Manage -> RowGroup {
+                        made.forEach { collection ->
+                            ActionRow(collection.name, Ph.BookmarksSimple, trailing = Ph.CaretRight) {
+                                page = Page.Edit(collection)
+                            }
                         }
-                        if (made.isNotEmpty()) {
-                            ActionRow("Edit collections", Ph.PencilSimple, trailing = Ph.CaretRight) {
+                    }
+                    is Page.Edit -> {
+                        var name by remember(at) { mutableStateOf(at.collection.name) }
+                        val taken = collections.any {
+                            it.id != at.collection.id && it.name.equals(name.trim(), ignoreCase = true)
+                        }
+                        NameCard("Name", name, { name = it })
+                        NameButtons(
+                            enabled = name.isNotBlank() && !taken,
+                            onSave = {
+                                onRename(at.collection.id, name.trim())
                                 page = Page.Manage
+                            },
+                            note = "There is already one of that name".takeIf { taken },
+                        )
+                        RowGroup {
+                            ActionRow("Delete collection", Ph.Trash, "Its books stay in your library") {
+                                deleting = at.collection
                             }
-                        }
-                    }
-                }
-                Page.New -> {
-                    var name by remember { mutableStateOf("") }
-                    val taken = collections.any { it.name.equals(name.trim(), ignoreCase = true) }
-                    NameCard("Name", name, { name = it })
-                    NameButtons(
-                        enabled = name.isNotBlank() && !taken,
-                        onSave = {
-                            onCreate(name.trim(), shown)
-                            page = Page.Choose
-                        },
-                        note = if (taken) "There is already one of that name"
-                        else "The chosen books go into it",
-                    )
-                }
-                Page.Manage -> RowGroup {
-                    made.forEach { collection ->
-                        ActionRow(collection.name, Ph.BookmarksSimple, trailing = Ph.CaretRight) {
-                            page = Page.Edit(collection)
-                        }
-                    }
-                }
-                is Page.Edit -> {
-                    var name by remember(at) { mutableStateOf(at.collection.name) }
-                    val taken = collections.any {
-                        it.id != at.collection.id && it.name.equals(name.trim(), ignoreCase = true)
-                    }
-                    NameCard("Name", name, { name = it })
-                    NameButtons(
-                        enabled = name.isNotBlank() && !taken,
-                        onSave = {
-                            onRename(at.collection.id, name.trim())
-                            page = Page.Manage
-                        },
-                        note = "There is already one of that name".takeIf { taken },
-                    )
-                    RowGroup {
-                        ActionRow("Delete collection", Ph.Trash, "Its books stay in your library") {
-                            deleting = at.collection
                         }
                     }
                 }

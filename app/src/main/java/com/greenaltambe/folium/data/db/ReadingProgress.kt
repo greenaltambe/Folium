@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data.db
 
+import kotlinx.serialization.Serializable
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
 
@@ -10,6 +11,7 @@ import androidx.room3.PrimaryKey
  * book row (file removed, folder unscanned), the progress stays. It is keyed by [bookHash], the
  * SHA-256 of the file bytes, so it matches again if the same file is re-imported or moved.
  */
+@Serializable
 @Entity
 data class ReadingProgress(
     @PrimaryKey

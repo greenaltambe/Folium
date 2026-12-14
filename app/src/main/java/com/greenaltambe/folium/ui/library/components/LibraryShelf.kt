@@ -167,6 +167,7 @@ data class TakenBook(
     val bounds: Rect,
     val stage: Float,
     val mark: Float? = null, // see [Cover]
+    val copy: String = "", // which of its places on the shelves it was taken from
 )
 
 /** The library as a bookcase: books standing in rows, each row on its own board. */
@@ -201,8 +202,10 @@ fun LibraryShelf(
         // a heading goes over the first shelf of its section
         val shelves = remember(sections, across) {
             sections.flatMap { section ->
+                // a book may stand in several collections: each of its places has a name
+                val copy = section.key.takeIf { it.startsWith("collection:") }.orEmpty()
                 section.entries.chunked(across).mapIndexed { at, row ->
-                    section.heading.takeIf { at == 0 } to row
+                    Triple(section.heading.takeIf { at == 0 }, row, copy)
                 }
             }
         }
@@ -213,10 +216,11 @@ fun LibraryShelf(
 
         // a book coming back may have moved along: its shelf has to be in sight to take it
         val rows = rememberLazyListState()
-        val returning = LocalBookOpening.current.from?.book?.uri
-        LaunchedEffect(shelves, returning) {
-            val row = shelves.indexOfFirst { (_, entries) ->
-                entries.any { entry -> entry.books.any { it.book.uri == returning } }
+        val returning = LocalBookOpening.current.from
+        LaunchedEffect(shelves, returning?.book?.uri, returning?.copy) {
+            val row = shelves.indexOfFirst { (_, entries, copy) ->
+                copy == returning?.copy &&
+                        entries.any { entry -> entry.books.any { it.book.uri == returning.book.uri } }
             }
             val seen = rows.layoutInfo.visibleItemsInfo
             if (row >= 0 && seen.isNotEmpty() && seen.none { it.index == row + 1 }) rows.scrollToItem(row + 1) // past the top board
@@ -231,7 +235,8 @@ fun LibraryShelf(
                 Spacer(Modifier.fillMaxWidth().height(top).drawBehind { header(wood) })
             }
             items(boards) { index ->
-                val (named, entries) = shelves.getOrNull(index) ?: (null to emptyList())
+                val (named, entries, copy) =
+                    shelves.getOrNull(index) ?: Triple(null, emptyList<ShelfEntry>(), "")
                 val heading = named.takeIf { groupPlates }
                 val above = if (heading == null) HEADROOM
                 else maxOf(HEADROOM, with(LocalDensity.current) { 16.sp.toDp() } + 16.dp)
@@ -263,6 +268,7 @@ fun LibraryShelf(
                                         ?.takeIf { it >= 0 },
                                     onPick = onPick,
                                     numbered = numbered,
+                                    copy = copy,
                                 )
                                 is ShelfEntry.Stack -> ShelfStack(
                                     entry, onOpenSeries,
@@ -487,6 +493,7 @@ private fun ShelfBook(
     series: ShelfEntry.Stack? = null, // standing for a whole series, which a tap opens
     onOpenSeries: (String) -> Unit = {},
     onSeriesMore: ((String) -> Unit)? = null,
+    copy: String = "", // which of its places on the shelves this is
 ) {
     val book = shelved.book
     val mark = if (series != null) null else when (shelved.status) {
@@ -510,11 +517,11 @@ private fun ShelfBook(
             // before the book is moved; the whole of it, though part may be off the screen
             .onGloballyPositioned {
                 bounds = Rect(it.positionInRoot(), it.size.toSize())
-                opening.placed(book.uri, bounds)
+                opening.placed(book.uri, copy, bounds)
             }
             .graphicsLayer {
                 // gone from the shelf while it is being opened
-                alpha = if (opening.lifted == book.uri) 0f else 1f
+                alpha = if (opening.emptied(book.uri, copy)) 0f else 1f
                 translationY = -6.dp.toPx() * out
                 scaleX = 1f + 0.04f * out
                 scaleY = 1f + 0.04f * out
@@ -536,7 +543,7 @@ private fun ShelfBook(
                 when {
                     picking -> onPick(book.uri)
                     series != null -> onOpenSeries(series.name)
-                    else -> onTake(TakenBook(book, bounds, stage.value, mark))
+                    else -> onTake(TakenBook(book, bounds, stage.value, mark, copy))
                 }
             }
             .semantics {

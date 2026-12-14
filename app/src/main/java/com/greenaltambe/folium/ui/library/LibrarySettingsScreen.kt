@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.ui.library.components.BackupSetting
 import com.greenaltambe.folium.ui.library.components.RemovedBooksSetting
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +43,7 @@ fun LibrarySettingsScreen(
         ) {
             AppColorsSetting()
             RemovedBooksSetting()
+            BackupSetting()
         }
     }
 }

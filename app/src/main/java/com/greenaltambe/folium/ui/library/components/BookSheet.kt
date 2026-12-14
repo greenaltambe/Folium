@@ -102,7 +102,11 @@ internal fun BookSheet(book: ShelvedBook?, actions: BookActions, onDismiss: () -
     if (book != null) last = book
     val shown = last ?: return
     // every book opens at the menu
-    var page by remember(shown.book.uri, book == null) { mutableStateOf(BookPage.MENU) }
+    var page by remember { mutableStateOf(BookPage.MENU) }
+    // back to the start when opened, not while it slides away
+    LaunchedEffect(book?.book?.uri) {
+        if (book != null) page = BookPage.MENU
+    }
 
     // the whole cover, over everything
     var enlarged by remember(shown.book.uri, book == null) { mutableStateOf(false) }

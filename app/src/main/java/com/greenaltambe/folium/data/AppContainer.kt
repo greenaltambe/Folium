@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data
 
+import com.greenaltambe.folium.data.backup.LibraryBackup
 import com.greenaltambe.folium.data.dictionary.DictionaryRepository
 import com.greenaltambe.folium.data.preferences.FontRepository
 import com.greenaltambe.folium.data.db.HighlightDao
@@ -27,6 +28,13 @@ class AppContainer(context: Context) {
 
     val bookRepository: BookRepository by lazy {
         DefaultBookRepository(database.bookDao(), database.bookStateDao(), database.collectionDao())
+    }
+
+    val libraryBackup: LibraryBackup by lazy {
+        LibraryBackup(
+            database.bookStateDao(), database.readingProgressDao(), database.bookmarkDao(),
+            database.highlightDao(), database.collectionDao(),
+        )
     }
 
     val bookmarkDao: BookmarkDao by lazy {

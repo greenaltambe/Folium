@@ -80,6 +80,7 @@ class LibraryViewModel(
         private set
     var scanning by mutableStateOf(false) // looking through the folders for books
         private set
+    var unread by mutableStateOf<String?>(null) // folders the last look could not read
     var hasFolders by mutableStateOf(false)
         private set
 
@@ -198,6 +199,7 @@ class LibraryViewModel(
     fun rescan() {
         if (scanning) return
         scanning = true
+        unread = null
         viewModelScope.launch {
             try {
                 coroutineScope {
@@ -210,6 +212,7 @@ class LibraryViewModel(
                                 throw e
                             } catch (e: Exception) {
                                 Log.w("Library", "Could not scan ${folder.displayName}", e)
+                                unread = listOfNotNull(unread, folder.displayName).joinToString()
                             }
                         }
                     }.awaitAll()

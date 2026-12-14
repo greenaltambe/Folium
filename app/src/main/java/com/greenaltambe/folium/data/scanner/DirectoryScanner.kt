@@ -29,6 +29,8 @@ class DirectoryScanner(private val context: Context) {
         // root is the directory where we will scan the books
         val root = DocumentFile.fromTreeUri(context, treeUri.toUri())
             ?: error("Cannot open directory: $treeUri")
+        // listing one that cannot be read gives nothing, which would drop all its books
+        check(root.canRead()) { "Cannot read directory: $treeUri" }
         return scan(root, treeUri, known.associateBy { it.uri })
     }
 
