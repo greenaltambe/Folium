@@ -413,6 +413,15 @@ fun buildStyleInjectionScript(css: String, languageTag: String, paged: Boolean):
                 };
                 document.fonts.addEventListener('loadingdone', recount);
                 document.addEventListener('load', recount, true);
+                // dragging a selection's handle near an edge makes the WebView scroll to the
+                // next page over, taking the selection with it: the page is put back
+                document.addEventListener('scroll', function() {
+                    $PAGING_JS
+                    if (!paged || window.foliumPage === undefined) return;
+                    if (window.getSelection().isCollapsed) return;
+                    const left = window.foliumPage * pageWidth;
+                    if (Math.abs(scroller.scrollLeft - left) > 1) scroller.scrollLeft = left;
+                }, true);
             }
         })();
     """.trimIndent()

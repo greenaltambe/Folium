@@ -45,6 +45,7 @@ internal const val PAGING_JS = """
     function goToPage(page) {
         const count = pageCount();
         const target = Math.max(0, Math.min(count - 1, page));
+        window.foliumPage = target; // where the page is held while text is selected
         scroller.scrollLeft = target * pageWidth;
         window.foliumAt = count > 1 ? target / (count - 1) : 0; // kept for when the size changes
     }
