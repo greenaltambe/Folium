@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.folders
 
+import com.greenaltambe.folium.ui.library.components.rearranging
+import com.greenaltambe.folium.ui.library.components.arriving
 import com.greenaltambe.folium.ui.library.components.islandComes
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.SizeTransform
@@ -306,6 +308,15 @@ fun FoldersScreen(
             }
             val bottom = paddingValues.calculateBottomPadding()
 
+            // what was here goes out before what is here comes in, as the library's books do
+            val moving = rearranging(
+                listOf(
+                    root, down, library.foldersGrid, library.folderSort,
+                    library.folderReversed, library.folderOrder,
+                ),
+                Listing(root, down, library.foldersGrid, tiles, here, empty),
+            )
+            val drawn = moving.items
             val pull = rememberPullToRefreshState()
             PullToRefreshBox(
                 isRefreshing = picked?.isScanningForBooks == true,
@@ -322,7 +333,7 @@ fun FoldersScreen(
                 },
             ) {
                 // each folder keeps its own place
-                if (library.foldersGrid) key(root, down) {
+                if (drawn.grid) key(drawn.root, drawn.down) {
                     // large text gets fewer, wider covers, as in the library's grid
                     val wider = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
                     CompositionLocalProvider(LocalHoldMotion provides library.holdMotion) {
@@ -333,13 +344,13 @@ fun FoldersScreen(
                             ),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                             verticalArrangement = Arrangement.spacedBy(20.dp),
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().arriving(moving.shown),
                         ) {
-                            empty?.let {
+                            drawn.empty?.let {
                                 item(span = { GridItemSpan(maxLineSpan) }) { Note(it) }
                             }
-                            items(tiles, key = { it.key }) { FolderTile(it) }
-                            items(here, key = { it.book.uri }) { shelved ->
+                            items(drawn.tiles, key = { it.key }) { FolderTile(it) }
+                            items(drawn.books, key = { it.book.uri }) { shelved ->
                                 BookCell(
                                     shelved,
                                     onTake = {
@@ -354,19 +365,19 @@ fun FoldersScreen(
                             }
                         }
                     }
-                } else key(root, down) {
+                } else key(drawn.root, drawn.down) {
                     LazyColumn(
                         // flat rows parted by thin lines, like the reader's list of chapters
                         contentPadding = PaddingValues(top = over + 8.dp, bottom = 8.dp + bottom),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().arriving(moving.shown),
                     ) {
-                        empty?.let { item { Note(it) } }
-                        itemsIndexed(tiles, key = { _, it -> it.key }) { at, tile ->
+                        drawn.empty?.let { item { Note(it) } }
+                        itemsIndexed(drawn.tiles, key = { _, it -> it.key }) { at, tile ->
                             if (at > 0) Line()
                             FolderRow(tile)
                         }
-                        itemsIndexed(here, key = { _, it -> it.book.uri }) { at, it ->
-                            if (at > 0 || tiles.isNotEmpty()) Line()
+                        itemsIndexed(drawn.books, key = { _, it -> it.book.uri }) { at, it ->
+                            if (at > 0 || drawn.tiles.isNotEmpty()) Line()
                             LibraryListItem(
                                 shelved = it,
                                 onClick = { uri ->
@@ -481,6 +492,16 @@ private fun Note(text: String) {
 private fun Line() {
     HorizontalDivider(Modifier.padding(horizontal = 24.dp))
 }
+
+// what is on show in one place
+private class Listing(
+    val root: String?,
+    val down: String,
+    val grid: Boolean,
+    val tiles: List<Tile>,
+    val books: List<ShelvedBook>,
+    val empty: String?, // said when there is nothing
+)
 
 // what the top bar says of where we are; [place] is null at the top
 private data class Heading(val place: String?, val title: String, val detail: String)
