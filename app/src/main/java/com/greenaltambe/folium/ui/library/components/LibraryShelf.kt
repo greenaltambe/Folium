@@ -620,13 +620,15 @@ private fun ShelfBook(
                 cameraDistance = 14f * density
             }
         Cover(book, front, mark = mark)
-        // a picked book is washed in the app's colour and ringed with it
+        // a picked book is washed in the app's colour and ringed with it. The spine, filled, is
+        // the ring's left side; the other three swing with the cover
         if (picked != null) {
             val accent = MaterialTheme.colorScheme.primary
+            Box(Modifier.width(deep).fillMaxHeight().background(accent, spineShape))
             Box(
                 front
                     .background(accent.copy(alpha = 0.35f), coverShape)
-                    .border(3.dp, accent, coverShape)
+                    .drawBehind { openRing(accent, 3.dp.toPx(), 3.dp.toPx()) }
             )
         }
         val foot = Modifier.align(Alignment.BottomStart).padding(bottom = 6.dp)
@@ -644,8 +646,32 @@ private fun ShelfBook(
 }
 
 internal val PAPER = Color(0xFFEFE8D8)
+private val spineShape = GenericShape { size, _ ->
+    val drop = size.width * 0.45f // how much shorter the far edge is, at each end
+    moveTo(0f, drop)
+    lineTo(size.width, 0f)
+    lineTo(size.width, size.height)
+    lineTo(0f, size.height - drop)
+    close()
+}
 internal val coverShape =
     RoundedCornerShape(topStart = 1.dp, bottomStart = 1.dp, topEnd = 3.dp, bottomEnd = 3.dp)
+
+// a border [wide] along the top, right and foot, with [corner]s on the right
+private fun DrawScope.openRing(color: Color, wide: Float, corner: Float) {
+    val inset = wide / 2
+    val right = size.width - inset
+    val foot = size.height - inset
+    val ring = Path().apply {
+        moveTo(0f, inset)
+        lineTo(size.width - corner, inset)
+        quadraticTo(right, inset, right, corner)
+        lineTo(right, size.height - corner)
+        quadraticTo(right, foot, size.width - corner, foot)
+        lineTo(0f, foot)
+    }
+    drawPath(ring, color, style = Stroke(wide))
+}
 
 /** The front of a book: its picture, or its name where it has none. */
 @Composable
@@ -760,17 +786,9 @@ private fun DrawScope.shade() {
 // left edge, in shade
 @Composable
 internal fun Spine(book: Book, modifier: Modifier = Modifier) {
-    val shape = GenericShape { size, _ ->
-        val drop = size.width * 0.45f // how much shorter the far edge is, at each end
-        moveTo(0f, drop)
-        lineTo(size.width, 0f)
-        lineTo(size.width, size.height)
-        lineTo(0f, size.height - drop)
-        close()
-    }
     Box(
         modifier
-            .clip(shape)
+            .clip(spineShape)
             .background(MaterialTheme.colorScheme.secondaryContainer)
     ) {
         if (book.coverPath != null) {
