@@ -809,20 +809,21 @@ private fun DrawScope.mark(read: Float) {
 }
 
 // The shade the book throws: on the board under it, and on the wall behind to the right
-private fun DrawScope.shade() {
-    val foot = size.height
-    scale(1f, 0.1f, pivot = Offset(size.width / 2, foot)) {
+internal fun DrawScope.shade(box: Size = size, strength: Float = 1f) {
+    val foot = box.height
+    scale(1f, 0.1f, pivot = Offset(box.width / 2, foot)) {
         drawCircle(
             Brush.radialGradient(
                 0.6f to Color.Black.copy(alpha = 0.5f), 1f to Color.Transparent,
-                center = Offset(size.width / 2, foot), radius = size.width * 0.66f,
+                center = Offset(box.width / 2, foot), radius = box.width * 0.66f,
             ),
-            radius = size.width * 0.66f,
-            center = Offset(size.width / 2, foot),
+            radius = box.width * 0.66f,
+            center = Offset(box.width / 2, foot),
+            alpha = strength,
         )
     }
     val reach = 9.dp.toPx()
-    val from = size.width - 4.dp.toPx()
+    val from = box.width - 4.dp.toPx()
     drawRect(
         Brush.horizontalGradient(
             listOf(Color.Black.copy(alpha = 0.38f), Color.Transparent),
@@ -830,6 +831,7 @@ private fun DrawScope.shade() {
         ),
         topLeft = Offset(from, 6.dp.toPx()),
         size = Size(reach, foot - 6.dp.toPx()),
+        alpha = strength,
     )
 }
 

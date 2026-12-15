@@ -1,6 +1,8 @@
 package com.greenaltambe.folium.ui.library.components
 
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -197,6 +199,16 @@ fun BookOpening(state: BookOpeningState, onOpen: (String) -> Unit) {
         if (screen == IntSize.Zero) return@Box
         // only now that there is a book here to see may the one on the shelf go
         SideEffect { if (!landed) state.hide(taken.book.uri) }
+        // the shelf's shadow under the book, which comes back as it lands: the real one is not
+        // there to cast it until the hand-over, and appearing all at once would show
+        if (closing && taken.spined) Box(
+            Modifier.fillMaxSize().drawBehind {
+                val strength = (1f - grow.value / 0.35f).coerceIn(0f, 1f)
+                if (strength > 0f) translate(from.left, from.top) {
+                    shade(Size(from.width, from.height), strength)
+                }
+            }
+        )
         // the page, full size from the start, seen through a window the size of the book
         Box(
             Modifier
@@ -229,7 +241,9 @@ fun BookOpening(state: BookOpeningState, onOpen: (String) -> Unit) {
 
         // a cover the width of the screen, so that its picture stays sharp as it grows
         val wide = screen.width.toFloat()
-        val high = wide * 1.5f
+        // the shape of the front on the shelf, which a spine makes narrower than the grid's 2:3, so
+        // that the picture is cropped the same and not squeezed to fit
+        val high = if (cover.width > 0f) wide * cover.height / cover.width else wide * 1.5f
         val coverSize = with(density) { Modifier.size(wide.toDp(), high.toDp()) }
         // shrunk onto the shelf to begin with, then stretched to the whole screen
         Box(
