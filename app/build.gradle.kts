@@ -66,6 +66,8 @@ dependencies {
     implementation(libs.androidx.documentfile)
 
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.okhttp) // WebDAV sync
+    testImplementation(libs.okhttp.mockwebserver)
 
     implementation(libs.commons.compress)
     implementation(libs.xz) // for .tar.xz dictionaries

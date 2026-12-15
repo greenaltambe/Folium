@@ -25,6 +25,7 @@ import com.greenaltambe.folium.data.db.ReviewLog
 import com.greenaltambe.folium.data.db.ReviewLogDao
 import com.greenaltambe.folium.data.db.SavedWord
 import com.greenaltambe.folium.data.db.WordDao
+import com.greenaltambe.folium.data.sync.SyncedLibrary
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -168,29 +169,30 @@ class LibraryBackup(
     private val words: WordDao,
     private val sessions: ReadingSessionDao,
     private val reviews: ReviewLogDao,
-) {
+) : SyncedLibrary {
     suspend fun export(out: OutputStream) {
+        pack(snapshot(withSettings = true), fonts.files(), out)
+    }
+
+    /** Everything kept here but the books; [withSettings] adds how the app is set up. */
+    override suspend fun snapshot(withSettings: Boolean): Backup {
         val members = collections.observeMembers().first().groupBy({ it.collectionId }, { it.bookHash })
-        pack(
-            Backup(
-                folium = VERSION,
-                books = states.observeAll().first(),
-                progress = progress.observeAll().first(),
-                bookmarks = bookmarks.getAll(),
-                highlights = highlights.getAll(),
-                favourites = members[FAVOURITES].orEmpty(),
-                collections = collections.observeAll().first().map {
-                    SavedCollection(it.name, members[it.id].orEmpty())
-                },
-                settings = preferences.savedSettings(),
-                dictionarySettings = dictionaries.savedSettings(),
-                themes = themes.observeAll().first(),
-                words = words.getAll(),
-                sessions = sessions.getAll(),
-                reviews = reviews.getAll(),
-            ),
-            fonts.files(),
-            out,
+        return Backup(
+            folium = VERSION,
+            books = states.observeAll().first(),
+            progress = progress.observeAll().first(),
+            bookmarks = bookmarks.getAll(),
+            highlights = highlights.getAll(),
+            favourites = members[FAVOURITES].orEmpty(),
+            collections = collections.observeAll().first().map {
+                SavedCollection(it.name, members[it.id].orEmpty())
+            },
+            settings = if (withSettings) preferences.savedSettings() else emptyList(),
+            dictionarySettings = if (withSettings) dictionaries.savedSettings() else emptyList(),
+            themes = if (withSettings) themes.observeAll().first() else emptyList(),
+            words = words.getAll(),
+            sessions = sessions.getAll(),
+            reviews = reviews.getAll(),
         )
     }
 
@@ -199,10 +201,16 @@ class LibraryBackup(
      * the place of these. Returns how many books it spoke of.
      */
     suspend fun import(input: InputStream): Int {
-        val backup = unpack(input, fonts::restore)
-        backup.themes.forEach { themes.upsert(it) }
-        preferences.restoreSettings(backup.settings)
-        dictionaries.restoreSettings(backup.dictionarySettings)
+        return absorb(unpack(input, fonts::restore), withSettings = true)
+    }
+
+    /** Adds [backup] to what is here, as [import] does; [withSettings] takes its settings too. */
+    override suspend fun absorb(backup: Backup, withSettings: Boolean): Int {
+        if (withSettings) {
+            backup.themes.forEach { themes.upsert(it) }
+            preferences.restoreSettings(backup.settings)
+            dictionaries.restoreSettings(backup.dictionarySettings)
+        }
         val mine = states.observeAll().first().associateBy { it.bookHash }
         states.upsert(backup.books.map { merged(mine[it.bookHash], it) })
         later(progress.observeAll().first(), backup.progress).forEach { progress.upsert(it) }
