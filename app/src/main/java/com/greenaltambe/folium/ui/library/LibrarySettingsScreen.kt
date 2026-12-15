@@ -56,6 +56,7 @@ import com.greenaltambe.folium.ui.reader.components.BouncyToolbarButton
 import com.greenaltambe.folium.ui.reader.components.LocalCardGroups
 import com.greenaltambe.folium.ui.reader.components.RowGroup
 import com.greenaltambe.folium.ui.reader.components.SettingsGroup
+import com.greenaltambe.folium.ui.library.components.SyncSetting
 import com.greenaltambe.folium.ui.theme.fadeThrough
 
 // HOME is the list that leads to the others
@@ -66,6 +67,7 @@ private enum class SettingsPage(val title: String) {
     BUTTONS("Bar and menu"),
     READING("Reading"),
     DOWNLOADS("Downloads"),
+    SYNC("Sync"),
     DATA("Backup and tidying"),
 }
 
@@ -147,6 +149,8 @@ fun LibrarySettingsScreen(
                                 DownloadSetting()
                             }
 
+                            SettingsPage.SYNC -> SyncSetting()
+
                             SettingsPage.DATA -> {
                                 MissingBooksSetting()
                                 DuplicatesSetting()
@@ -177,6 +181,9 @@ private fun Home(open: (SettingsPage) -> Unit) {
     val timed by remember(preferences) { preferences.recordReadingFlow }.collectAsState(true)
     val one by remember(preferences) { preferences.downloadOneFolderFlow }.collectAsState(false)
 
+    val sync = (LocalContext.current.applicationContext as FoliumApplication)
+        .container.syncSettings
+    val server by remember(sync) { sync.serverFlow }.collectAsState(null)
     val theme by remember(preferences) { preferences.appThemeFlow }
         .collectAsState(AppTheme.SYSTEM)
 
@@ -210,6 +217,10 @@ private fun Home(open: (SettingsPage) -> Unit) {
         )
     }
     RowGroup("Your library") {
+        Entry(
+            SettingsPage.SYNC, Ph.ArrowsClockwise,
+            server?.let { "Connected to " + (java.net.URI(it).host ?: it) } ?: "Not connected",
+        )
         Entry(SettingsPage.DATA, Ph.ArrowSquareOut, "Export, import, Moon+ Reader")
     }
 }

@@ -27,6 +27,9 @@ import com.greenaltambe.folium.data.parser.EpubMetadataParser
 import com.greenaltambe.folium.data.parser.EpubParser
 import com.greenaltambe.folium.data.preferences.ReaderPreferencesRepository
 import com.greenaltambe.folium.data.preferences.readerDataStore
+import com.greenaltambe.folium.data.sync.SyncSettings
+import com.greenaltambe.folium.data.sync.Syncer
+import com.greenaltambe.folium.data.sync.syncDataStore
 import java.io.File
 
 class AppContainer(context: Context) {
@@ -60,6 +63,10 @@ class AppContainer(context: Context) {
             database.wordDao(), database.readingSessionDao(), database.reviewLogDao(),
         )
     }
+
+    val syncSettings: SyncSettings by lazy { SyncSettings(context.syncDataStore) }
+
+    val syncer: Syncer by lazy { Syncer(syncSettings, libraryBackup) }
 
     val wordDao: WordDao by lazy {
         database.wordDao()
