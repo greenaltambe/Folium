@@ -23,6 +23,7 @@ import com.greenaltambe.folium.ui.navigation.FoliumAppScreen
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.greenaltambe.folium.ui.navigation.Navigator
+import kotlinx.coroutines.delay
 
 /**
  * Top level composable that represents screens for the application.
@@ -37,12 +38,18 @@ fun FoliumApp(
     val opening = remember { BookOpeningState() }
     CompositionLocalProvider(LocalBookOpening provides opening) {
         // however the reader is left, its book goes back on the shelf
+        val container = (LocalContext.current.applicationContext as FoliumApplication).container
         val entry by navController.currentBackStackEntryAsState()
         val reading = entry?.destination?.hasRoute<FoliumAppScreen.Reader>() == true
         var wasReading by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(entry) {
             if (entry == null) return@LaunchedEffect
-            if (wasReading && !reading) opening.close()
+            if (wasReading && !reading) {
+                opening.close()
+                // once the place has been written down
+                delay(2_000)
+                container.syncer.auto()
+            }
             wasReading = reading
         }
         val incoming = (LocalContext.current.applicationContext as FoliumApplication)

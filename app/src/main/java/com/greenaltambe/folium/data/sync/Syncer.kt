@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
@@ -28,6 +29,20 @@ class Syncer(
         WebDav(server, email.trim(), secret).check()
         settings.connect(server.trim(), email.trim(), secret)
         sync()
+    }
+
+    private var lastAuto = 0L
+
+    /**
+     * Syncs of its own accord, as when the app opens: only if connected, and not again within
+     * [gap], so that going in and out of books does not keep the network busy.
+     */
+    suspend fun auto(gap: Long = 2 * 60_000L) {
+        val at = clock()
+        if (at - lastAuto < gap) return
+        if (settings.serverFlow.first() == null) return
+        lastAuto = at
+        now(quietly = true)
     }
 
     /** Syncs if connected. [quietly] leaves what is said alone unless it goes wrong. */

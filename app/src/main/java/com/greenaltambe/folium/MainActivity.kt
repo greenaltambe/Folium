@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.content.Intent
 import android.view.KeyEvent
 import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -53,6 +55,22 @@ class MainActivity : ComponentActivity() {
             if (onVolumeKey?.invoke(up, pressed) == true) return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    // other devices' changes come in as the app opens, and this one's go out as it is left
+    override fun onStart() {
+        super.onStart()
+        syncSoon()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        syncSoon(gap = 30_000L)
+    }
+
+    private fun syncSoon(gap: Long = 2 * 60_000L) {
+        val syncer = (application as FoliumApplication).container.syncer
+        lifecycleScope.launch { syncer.auto(gap) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
