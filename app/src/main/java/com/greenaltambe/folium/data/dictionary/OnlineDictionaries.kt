@@ -84,12 +84,14 @@ private fun read(address: String): String {
 
 private fun wiktionary(title: String, code: String): List<Pair<String, String>> {
     val json = fetch("https://en.wiktionary.org/api/rest_v1/page/definition/$title")
-    // the book's language first
-    val languages = json.keys().asSequence().toList().sortedBy { it != code }.take(3)
+    // the book's language alone, where it has the word: others only when it does not
+    val languages = if (json.has(code)) listOf(code) else json.keys().asSequence().toList().take(3)
     return languages.flatMap { language ->
         val groups = json.optJSONArray(language) ?: return@flatMap emptyList()
-        (0 until groups.length()).mapNotNull { index ->
-            val group = groups.getJSONObject(index)
+        // symbols and codes, which belong to no language, come after its own words
+        (0 until groups.length()).map(groups::getJSONObject)
+            .sortedBy { it.optString("language") == "Translingual" }
+            .mapNotNull { group ->
             val meanings = group.optJSONArray("definitions") ?: return@mapNotNull null
             val text = (0 until meanings.length())
                 .map { meanings.getJSONObject(it).optString("definition") }
@@ -103,7 +105,7 @@ private fun wiktionary(title: String, code: String): List<Pair<String, String>> 
             val title = if (language == code) part
             else "$part · ${group.optString("language")}"
             title to text
-        }
+            }
     }
 }
 
