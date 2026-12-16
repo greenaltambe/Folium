@@ -236,11 +236,13 @@ fun buildReaderCss(preferences: ReaderPreferences): String {
 
         // Hyphenation
         preferences.hyphenate?.let { enabled ->
-            val value = if (enabled) "auto" else "manual"
+            // "none" rather than "manual", which would still break at hyphens hidden in the text
+            val value = if (enabled) "auto" else "none"
 
             appendLine(
                 """
-                p, div, li {
+                body, body * {
+                    -webkit-hyphens: $value !important;
                     hyphens: $value !important;
                 }
                 """.trimIndent()

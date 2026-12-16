@@ -44,7 +44,7 @@ data class ReaderPreferences(
     val ignoreSpacing: Boolean = false,
     val trimBlankLines: Boolean = false,
     val justify: Boolean? = null,
-    val hyphenate: Boolean? = null,
+    val hyphenate: Boolean? = false, // null follows the book; off, as selecting goes astray
     val marginLeft: Int = 16,
     val marginRight: Int = 16,
     val marginTop: Int = 16,

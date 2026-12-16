@@ -1,5 +1,9 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.text.input.KeyboardType
+import com.greenaltambe.folium.data.dictionary.WORD
+import com.greenaltambe.folium.data.dictionary.WebDictionary
+import com.greenaltambe.folium.data.dictionary.webPattern
 import android.app.SearchManager
 import android.content.Intent
 import android.media.AudioAttributes
@@ -308,11 +312,12 @@ internal fun ReaderDictionaryPopup(
                     Toast.makeText(context, "No app can open this", Toast.LENGTH_SHORT).show()
                 }
             }
-            // Oxford offers no free way to show its meanings here
-            LinkRow("Open in Oxford Learner's", Ph.ArrowSquareOut) {
-                val address = "https://www.oxfordlearnersdictionaries.com/search/english/?q=" +
-                        Uri.encode(current)
-                open(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
+            val web by repository.web.collectAsStateWithLifecycle()
+            web.forEach { site ->
+                LinkRow("Open in ${site.name}", Ph.ArrowSquareOut) {
+                    val address = site.pattern.replace(WORD, Uri.encode(current))
+                    open(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
+                }
             }
             LinkRow("Search the web", Ph.Globe) {
                 open(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, "define $current"))
@@ -799,6 +804,8 @@ private fun DictionaryPages(more: Boolean, onAdd: () -> Unit) {
             }
         }
 
+        WebDictionaries(repository)
+
         RowGroup {
             SwitchRow("Define when I long-press a word", onLongPress) {
                 repository.setDefineOnLongPress(it)
@@ -816,6 +823,86 @@ private fun DictionaryPages(more: Boolean, onAdd: () -> Unit) {
             detail = "StarDict format: the zipped download, or all its files together",
             enabled = !importing,
         ) { picker.launch(arrayOf("*/*")) }
+    }
+}
+
+// the sites a word can be looked up on, in the reader's own browser
+@Composable
+private fun WebDictionaries(repository: DictionaryRepository) {
+    val web by repository.web.collectAsStateWithLifecycle()
+    var adding by remember { mutableStateOf(false) }
+    var going by remember { mutableStateOf<WebDictionary?>(null) }
+
+    RowGroup("Web dictionaries") {
+        web.forEach { site ->
+            ActionRow(
+                title = site.name,
+                icon = Ph.Globe,
+                detail = site.pattern.substringAfter("://"),
+                trailing = Ph.Trash,
+                action = "Remove",
+            ) { going = site }
+        }
+        ActionRow(
+            title = "Add a web dictionary",
+            icon = Ph.Plus,
+            detail = "Any site that takes the word in its address",
+        ) { adding = true }
+    }
+
+    going?.let { site ->
+        AlertDialog(
+            onDismissRequest = { going = null },
+            title = { Text("Remove ${site.name}?") },
+            confirmButton = {
+                TextButton({
+                    repository.setWeb(web - site)
+                    going = null
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton({ going = null }) { Text("Cancel") } },
+        )
+    }
+
+    if (adding) {
+        var name by remember { mutableStateOf("") }
+        var address by remember { mutableStateOf("") }
+        val pattern = webPattern(address)
+        AlertDialog(
+            onDismissRequest = { adding = false },
+            title = { Text("Add a web dictionary") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Search for a word on the site, copy the page's address, and put %s " +
+                                "where the word is."
+                    )
+                    OutlinedTextField(
+                        value = name, onValueChange = { name = it },
+                        label = { Text("Name") }, singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = address, onValueChange = { address = it },
+                        label = { Text("Address") },
+                        placeholder = { Text("example.com/search?q=%s") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri, autoCorrectEnabled = false,
+                        ),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        repository.setWeb(web + WebDictionary(name.trim(), pattern!!))
+                        adding = false
+                    },
+                    enabled = name.isNotBlank() && pattern != null,
+                ) { Text("Add") }
+            },
+            dismissButton = { TextButton({ adding = false }) { Text("Cancel") } },
+        )
     }
 }
 

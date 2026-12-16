@@ -75,6 +75,8 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val READING = stringPreferencesKey("reading") // json
         val JUSTIFY = booleanPreferencesKey("justify")
         val HYPHENATE = booleanPreferencesKey("hyphenate")
+        // kept apart, as no value at all has to mean the default, which is off
+        val HYPHENATE_AS_BOOK = booleanPreferencesKey("hyphenate_as_book")
         val MARGIN_LEFT = intPreferencesKey("margin_left_px")
         val MARGIN_RIGHT = intPreferencesKey("margin_right_px")
         val MARGIN_TOP = intPreferencesKey("margin_top_px")
@@ -131,7 +133,8 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
                 ignoreSpacing = preferences[IGNORE_SPACING] ?: false,
                 trimBlankLines = preferences[TRIM_BLANK] ?: false,
                 justify = preferences[JUSTIFY] ?: defaults.justify,
-                hyphenate = preferences[HYPHENATE] ?: defaults.hyphenate,
+                hyphenate = if (preferences[HYPHENATE_AS_BOOK] == true) null
+                else preferences[HYPHENATE] ?: defaults.hyphenate,
                 marginLeft = preferences[MARGIN_LEFT] ?: defaults.marginLeft,
                 marginRight = preferences[MARGIN_RIGHT] ?: defaults.marginRight,
                 marginTop = preferences[MARGIN_TOP] ?: defaults.marginTop,
@@ -496,6 +499,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
             put(TRIM_BLANK, layout.trimBlankLines.takeIf { it })
             put(JUSTIFY, layout.justify)
             put(HYPHENATE, layout.hyphenate)
+            put(HYPHENATE_AS_BOOK, (layout.hyphenate == null).takeIf { it })
             put(MARGIN_LEFT, layout.marginLeft)
             put(MARGIN_RIGHT, layout.marginRight)
             put(MARGIN_TOP, layout.marginTop)
@@ -513,7 +517,10 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
     suspend fun setParagraphSpacing(spacing: Double?) = updatePreferences(PARA_SPACING, spacing)
     suspend fun setFirstLineIndent(indent: Double?) = updatePreferences(FIRST_INDENT, indent)
     suspend fun setJustify(justify: Boolean?) = updatePreferences(JUSTIFY, justify)
-    suspend fun setHyphenate(hyphenate: Boolean?) = updatePreferences(HYPHENATE, hyphenate)
+    suspend fun setHyphenate(hyphenate: Boolean?) {
+        updatePreferences(HYPHENATE, hyphenate)
+        updatePreferences(HYPHENATE_AS_BOOK, (hyphenate == null).takeIf { it })
+    }
     suspend fun setMarginLeft(left: Int?) = updatePreferences(MARGIN_LEFT, left)
     suspend fun setMarginRight(right: Int?) = updatePreferences(MARGIN_RIGHT, right)
     suspend fun setMarginTop(top: Int?) = updatePreferences(MARGIN_TOP, top)

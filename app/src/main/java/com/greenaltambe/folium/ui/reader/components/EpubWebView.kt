@@ -555,6 +555,7 @@ internal fun EpubWebView(
                 var downX = 0f
                 var downY = 0f
                 var swiping = false // one finger, not yet ruled out
+                var setOff = false // the finger has moved from where it went down
                 var dragStep = 0 // the way the drag is turning, 0 until it is one
                 var animating = false
                 var turned = false // with no animation, the drag has already turned the page
@@ -629,6 +630,7 @@ internal fun EpubWebView(
                             downY = event.rawY
                             grab = if (vertical) event.x / view.width else event.y / view.height
                             swiping = true
+                            setOff = false
                             dragStep = 0
                             turned = false
                             velocity?.recycle()
@@ -723,7 +725,15 @@ internal fun EpubWebView(
                     when (event.actionMasked) {
 
                         MotionEvent.ACTION_MOVE -> {
-                            // a long hold starts a selection instead
+                            // a long hold starts a selection instead. The WebView does not say so
+                            // until the finger lifts, so a finger that rested that long before
+                            // setting off is taken to be drawing the selection, not turning
+                            if (!setOff && hypot(dx, dy) > slop) {
+                                setOff = true
+                                if (event.eventTime - event.downTime >=
+                                    ViewConfiguration.getLongPressTimeout()
+                                ) swiping = false
+                            }
                             if (paged && swiping && dragStep == 0 && !isSelecting &&
                                 abs(along) > slop && abs(along) > abs(across) / 2 &&
                                 bridgeState.isPageLoaded && !turner.isReturning

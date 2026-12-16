@@ -185,6 +185,7 @@ class DictionaryRepository(private val context: Context) {
         _online.value = switchedOn()
         _order.value = savedOrder()
         _hidden.value = savedHidden()
+        _web.value = savedWeb()
         _defineOnLongPress.value = settings.getBoolean("define_on_long_press", false)
     }
 
@@ -217,6 +218,17 @@ class DictionaryRepository(private val context: Context) {
         val now = if (shown) _hidden.value - id else _hidden.value + id
         settings.edit { putString("hidden", now.joinToString("\n")) }
         _hidden.value = now
+    }
+
+    private val _web = MutableStateFlow(savedWeb())
+    val web: StateFlow<List<WebDictionary>> = _web.asStateFlow()
+
+    private fun savedWeb() =
+        settings.getString("web", null)?.let(::readWebDictionaries) ?: startingWebDictionaries
+
+    fun setWeb(all: List<WebDictionary>) {
+        settings.edit { putString("web", writeWebDictionaries(all)) }
+        _web.value = savedWeb()
     }
 
     private val _defineOnLongPress =
