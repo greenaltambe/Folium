@@ -816,35 +816,44 @@ fun ReaderContent(
                 }
 
                 if (statusBar.enabled) {
-                    ReaderStatusBar(
-                        settings = statusBar,
-                        info = statusInfo,
-                        textColor = textColor,
-                        onAction = { action ->
-                            // nothing opens over the theme editor
-                            if (draft != null) return@ReaderStatusBar
-                            when (action) {
-                                StatusAction.NONE -> Unit
-                                StatusAction.MENU -> showChrome = !showChrome
-                                StatusAction.CONTENTS -> showToc = true
-                                StatusAction.SAVED -> showSaved = true
-                                StatusAction.BOOKMARK -> toggleBookmark()
-                                StatusAction.SEARCH -> showSearch = true
-                                StatusAction.APPEARANCE -> showSettings = true
-                                StatusAction.SETTINGS -> showMore = true
-                            }
-                        },
-                        modifier = Modifier
-                            .align(if (statusBar.atTop) Alignment.TopCenter else Alignment.BottomCenter)
-                            .windowInsetsPadding(
-                                WindowInsets.systemBarsIgnoringVisibility
-                                    .only(WindowInsetsSides.Horizontal)
-                            )
-                            .padding(
-                                top = if (statusBar.atTop) statusGap else 0.dp,
-                                bottom = if (statusBar.atTop) 0.dp else statusGap,
-                            ),
-                    )
+                    // it steps aside for the reader's bars, rather than peeking out from behind
+                    AnimatedVisibility(
+                        visible = !showChrome,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(120)),
+                        modifier = Modifier.align(
+                            if (statusBar.atTop) Alignment.TopCenter else Alignment.BottomCenter
+                        ),
+                    ) {
+                        ReaderStatusBar(
+                            settings = statusBar,
+                            info = statusInfo,
+                            textColor = textColor,
+                            onAction = { action ->
+                                // nothing opens over the theme editor
+                                if (draft != null) return@ReaderStatusBar
+                                when (action) {
+                                    StatusAction.NONE -> Unit
+                                    StatusAction.MENU -> showChrome = !showChrome
+                                    StatusAction.CONTENTS -> showToc = true
+                                    StatusAction.SAVED -> showSaved = true
+                                    StatusAction.BOOKMARK -> toggleBookmark()
+                                    StatusAction.SEARCH -> showSearch = true
+                                    StatusAction.APPEARANCE -> showSettings = true
+                                    StatusAction.SETTINGS -> showMore = true
+                                }
+                            },
+                            modifier = Modifier
+                                .windowInsetsPadding(
+                                    WindowInsets.systemBarsIgnoringVisibility
+                                        .only(WindowInsetsSides.Horizontal)
+                                )
+                                .padding(
+                                    top = if (statusBar.atTop) statusGap else 0.dp,
+                                    bottom = if (statusBar.atTop) 0.dp else statusGap,
+                                ),
+                        )
+                    }
                 }
 
                 // Back returns from a followed link first. Added after the WebView's own back
