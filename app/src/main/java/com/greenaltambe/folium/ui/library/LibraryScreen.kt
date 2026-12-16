@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.ui.theme.steadyStatusBars
 import com.greenaltambe.folium.ui.theme.Motion
 import com.greenaltambe.folium.ui.library.components.statusChoices
 import kotlinx.coroutines.flow.drop
@@ -40,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
@@ -246,7 +246,7 @@ fun LibraryScreen(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .windowInsetsTopHeight(WindowInsets.steadyStatusBars)
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
                 )
                 CompositionLocalProvider(LocalScrolled provides offTop) {

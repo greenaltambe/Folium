@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.library
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import com.greenaltambe.folium.ui.theme.steadyStatusBars
 import com.greenaltambe.folium.data.preferences.AppColours
 import com.greenaltambe.folium.ui.library.components.MoonSetting
 import com.greenaltambe.folium.data.preferences.AppTheme
@@ -14,8 +16,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -98,7 +98,7 @@ fun LibrarySettingsScreen(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .windowInsetsTopHeight(WindowInsets.steadyStatusBars)
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
                 )
                 CompositionLocalProvider(LocalScrolled provides scrolled) {
@@ -106,7 +106,7 @@ fun LibrarySettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .statusBarsPadding()
+                            .windowInsetsPadding(WindowInsets.steadyStatusBars)
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                     ) {
                         TitleIsland(page.title) {

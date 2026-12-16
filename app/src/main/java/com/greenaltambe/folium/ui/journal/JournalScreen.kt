@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.journal
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import com.greenaltambe.folium.ui.theme.steadyStatusBars
 import com.greenaltambe.folium.ui.reader.components.BouncyToolbarButton
 import com.greenaltambe.folium.ui.reader.components.RowGroup
 import com.greenaltambe.folium.ui.reader.components.ActionRow
@@ -35,8 +37,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -279,11 +279,11 @@ fun JournalScreen(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .windowInsetsTopHeight(WindowInsets.steadyStatusBars)
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
                 )
                 CompositionLocalProvider(LocalScrolled provides scrolled) {
-                    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+                    Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.steadyStatusBars)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,

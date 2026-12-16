@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.discover
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import com.greenaltambe.folium.ui.theme.steadyStatusBars
 import com.greenaltambe.folium.ui.navigation.LocalShowPage
 import com.greenaltambe.folium.ui.navigation.LocalMenuPages
 import com.greenaltambe.folium.ui.navigation.Page
@@ -33,8 +35,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -141,7 +141,7 @@ fun DiscoverScreen(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .windowInsetsTopHeight(WindowInsets.steadyStatusBars)
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
                 )
                 CompositionLocalProvider(LocalScrolled provides scrolled) {
@@ -149,7 +149,7 @@ fun DiscoverScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .statusBarsPadding()
+                            .windowInsetsPadding(WindowInsets.steadyStatusBars)
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                     ) {
                         if (open != null && discover.query == null) {

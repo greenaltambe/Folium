@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import com.greenaltambe.folium.ui.theme.steadyStatusBars
 import com.greenaltambe.folium.ui.navigation.LocalMenuPages
 import com.greenaltambe.folium.ui.navigation.Page
 import com.greenaltambe.folium.ui.navigation.PagesMenu
@@ -42,7 +45,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -111,7 +113,7 @@ fun LibraryTopBar(
         label = "bar",
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding(),
+            .windowInsetsPadding(WindowInsets.steadyStatusBars),
     ) { (picking, shelf, configurable) ->
         val left = islandComes(0f)
         val right = islandComes(1f)

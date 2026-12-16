@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.statistics
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import com.greenaltambe.folium.ui.theme.steadyStatusBars
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.Canvas
@@ -42,8 +44,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -159,14 +159,14 @@ fun StatisticsScreen(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .windowInsetsTopHeight(WindowInsets.steadyStatusBars)
                         .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
                 )
                 CompositionLocalProvider(LocalScrolled provides scrolled) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .statusBarsPadding()
+                            .windowInsetsPadding(WindowInsets.steadyStatusBars)
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                     ) {
                         // reached from the menu, it offers the same menu to move on from
