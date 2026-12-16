@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import com.greenaltambe.folium.ui.theme.shrinkVertically
 import com.greenaltambe.folium.ui.theme.expandVertically
 import com.greenaltambe.folium.ui.icons.Ph
@@ -132,7 +134,7 @@ internal fun ReadAloud(
     onNextChapter: () -> Unit,
     showControls: Boolean, // nothing is in front of the page
     waiting: Boolean, // a break is on
-    buttonLift: Dp, // to clear the status bar
+    footerAtTop: Boolean, // whether the status bar is up there
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -291,9 +293,18 @@ internal fun ReadAloud(
             enter = scaleIn(initialScale = 0.9f) + fadeIn(),
             exit = scaleOut(targetScale = 0.9f) + fadeOut(),
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
-                .padding(end = 16.dp, bottom = 16.dp + buttonLift),
+                // above the page, where it covers none of the words; at the foot when the status
+                // bar has the top. Left of the corner where a bookmark shows
+                .align(if (footerAtTop) Alignment.BottomEnd else Alignment.TopEnd)
+                .windowInsetsPadding(
+                    if (footerAtTop) WindowInsets.navigationBarsIgnoringVisibility
+                    else WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Horizontal)
+                )
+                .padding(
+                    end = if (footerAtTop) 16.dp else 48.dp,
+                    top = 4.dp,
+                    bottom = if (footerAtTop) 16.dp else 0.dp,
+                ),
         ) {
             SmallFloatingActionButton(onClick = { open = true }) {
                 Icon(

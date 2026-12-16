@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.discover
 
+import androidx.compose.ui.platform.LocalDensity
 import com.greenaltambe.folium.ui.theme.StatusShade
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.greenaltambe.folium.ui.theme.steadyStatusBars
@@ -481,13 +482,15 @@ private fun Tile(topic: Topic, onClick: () -> Unit) {
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val fill = if (dark) Color(tint.red * 0.32f, tint.green * 0.32f, tint.blue * 0.32f) else tint
     val ink = if (dark) Color.White else Color(0xFF1C1B1F)
+    // as wide as large text needs, so that no word is broken
+    val width = 112.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
         color = fill,
         contentColor = ink,
         modifier = Modifier
-            .width(112.dp)
+            .width(width)
             .heightIn(min = 120.dp),
     ) {
         Column(

@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.alpha
 import com.greenaltambe.folium.ui.theme.shrinkVertically
 import com.greenaltambe.folium.ui.theme.expandVertically
@@ -275,13 +276,19 @@ private fun Home(
     onAutoScroll: () -> Unit,
     open: (Page) -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StartButton("Read aloud", null, Ph.UserSound, onReadAloud)
+    val buttons: @Composable (Modifier) -> Unit = { each ->
+        StartButton("Read aloud", null, Ph.UserSound, onReadAloud, each)
         // says why it cannot be started, where it cannot
         StartButton(
             "Auto scroll", "Needs Scroll mode".takeIf { paged },
-            Ph.CaretDoubleDown, onAutoScroll,
+            Ph.CaretDoubleDown, onAutoScroll, each,
         )
+    }
+    // side by side there is no room for large text
+    if (LocalDensity.current.fontScale > 1.15f) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { buttons(Modifier.fillMaxWidth()) }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons(Modifier.weight(1f)) }
     }
 
     @Composable
@@ -348,11 +355,12 @@ private fun Home(
 }
 
 @Composable
-private fun RowScope.StartButton(
+private fun StartButton(
     label: String,
     unavailable: String?, // why not, or null when it can be started
     icon: ImageVector,
     onClick: () -> Unit,
+    width: Modifier,
 ) {
     val content: @Composable RowScope.() -> Unit = {
         Icon(icon, contentDescription = null, Modifier.size(20.dp))
@@ -363,9 +371,7 @@ private fun RowScope.StartButton(
             }
         }
     }
-    val modifier = Modifier
-        .weight(1f)
-        .heightIn(min = 56.dp)
+    val modifier = width.heightIn(min = 56.dp)
     // an empty outline, so it cannot pass for the one that works
     if (unavailable == null) {
         FilledTonalButton(onClick = onClick, modifier = modifier, content = content)

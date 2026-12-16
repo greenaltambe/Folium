@@ -1055,7 +1055,7 @@ fun ReaderContent(
                         onNextChapter = onNextButtonClicked,
                         showControls = controls,
                         waiting = resting || takingBreak,
-                        buttonLift = if (statusBar.atTop) 0.dp else statusRoom,
+                        footerAtTop = statusBar.atTop,
                         onClose = { aid = null },
                     )
 
