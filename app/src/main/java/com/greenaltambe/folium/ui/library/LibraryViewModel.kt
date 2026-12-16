@@ -27,6 +27,7 @@ import com.greenaltambe.folium.data.db.ReadingProgressRepository
 import com.greenaltambe.folium.data.util.sha256
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -401,7 +402,7 @@ class LibraryViewModel(
                 bookRepository.observeCollections(),
                 bookRepository.observeMembers(),
                 ::shelve,
-            ).collect {
+            ).flowOn(Dispatchers.Default).collect { // sorting it out is not for the screen
                 _uiState = LibraryUiState.Success(it)
             }
         }

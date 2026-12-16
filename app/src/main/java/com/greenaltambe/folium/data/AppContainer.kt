@@ -30,6 +30,8 @@ import com.greenaltambe.folium.data.preferences.readerDataStore
 import com.greenaltambe.folium.data.sync.SyncSettings
 import com.greenaltambe.folium.data.sync.Syncer
 import com.greenaltambe.folium.data.sync.syncDataStore
+import android.net.Uri
+import com.greenaltambe.folium.data.sync.FolderStore
 import java.io.File
 
 class AppContainer(context: Context) {
@@ -61,12 +63,13 @@ class AppContainer(context: Context) {
             database.highlightDao(), database.collectionDao(), database.customReaderThemeDao(),
             readerPreferencesRepository, dictionaryRepository, fontRepository,
             database.wordDao(), database.readingSessionDao(), database.reviewLogDao(),
+            database.changeDao(),
         )
     }
 
     val syncSettings: SyncSettings by lazy { SyncSettings(context.syncDataStore) }
 
-    val syncer: Syncer by lazy { Syncer(syncSettings, libraryBackup) }
+    val syncer: Syncer by lazy { Syncer(syncSettings, libraryBackup, openFolder = { FolderStore(context, Uri.parse(it)) }) }
 
     val wordDao: WordDao by lazy {
         database.wordDao()

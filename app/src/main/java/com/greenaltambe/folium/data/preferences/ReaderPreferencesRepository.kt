@@ -38,6 +38,8 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val TURN_ANIMATION = stringPreferencesKey("turn_animation")
         val TURN_MILLIS = intPreferencesKey("turn_millis")
         val APP_MONOCHROME = booleanPreferencesKey("app_monochrome")
+        val APP_PALETTE = stringPreferencesKey("app_palette")
+        val APP_SEED = intPreferencesKey("app_seed")
         val SAVE_WORDS = booleanPreferencesKey("save_words")
         val RECORD_READING = booleanPreferencesKey("record_reading")
         val REMIND = booleanPreferencesKey("review_reminder")
@@ -143,13 +145,22 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
             )
         }
 
-    // the app wears the icon's colours unless the plain ones are asked for
-    val monochromeFlow: Flow<Boolean> = dataStore.data
+    // the app wears the icon's colours unless others are asked for
+    val appColoursFlow: Flow<AppColours> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
-        .map { it[APP_MONOCHROME] ?: false }
+        .map { p ->
+            val usual = AppColours()
+            AppColours(
+                // there was once only a choice of the icon's colours or plain ones
+                palette = AppPalette.entries.firstOrNull { it.name == p[APP_PALETTE] }
+                    ?: if (p[APP_MONOCHROME] == true) AppPalette.MONOCHROME else usual.palette,
+                custom = p[APP_SEED] ?: usual.custom,
+            )
+        }
 
-    suspend fun setMonochrome(monochrome: Boolean) =
-        updatePreferences(APP_MONOCHROME, monochrome)
+    suspend fun setAppPalette(palette: AppPalette) = updatePreferences(APP_PALETTE, palette.name)
+
+    suspend fun setCustomColour(colour: Int) = updatePreferences(APP_SEED, colour)
 
     val saveWordsFlow: Flow<Boolean> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }

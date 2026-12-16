@@ -1,6 +1,11 @@
 package com.greenaltambe.folium.ui.theme
 
 import com.greenaltambe.folium.data.preferences.AppTheme
+import com.greenaltambe.folium.data.preferences.AppColours
+import com.greenaltambe.folium.data.preferences.AppPalette
+import android.content.Context
+import androidx.compose.runtime.SideEffect
+import kotlin.math.PI
 import androidx.compose.material3.ColorScheme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -141,12 +146,17 @@ private val BookLight = lightColorScheme(
     outlineVariant = Color(0xFFC0C9CC),
 )
 
-// the choice made in the library's settings, followed wherever the theme is used
+// the choice made in the library's settings, followed wherever the theme is used. The last one
+// seen is kept, so that a screen made anew does not show the usual colours first
+private var lastColours = AppColours()
+
 @Composable
-private fun monochrome(): Boolean {
-    val app = LocalContext.current.applicationContext as? FoliumApplication ?: return false
-    val flow = remember(app) { app.container.readerPreferencesRepository.monochromeFlow }
-    return flow.collectAsState(initial = false).value
+private fun chosenColours(): AppColours {
+    val app = LocalContext.current.applicationContext as? FoliumApplication ?: return lastColours
+    val flow = remember(app) { app.container.readerPreferencesRepository.appColoursFlow }
+    val colours = flow.collectAsState(initial = lastColours).value
+    SideEffect { lastColours = colours }
+    return colours
 }
 
 @Composable
@@ -165,10 +175,51 @@ fun appDark(): Boolean = when (appTheme()) {
     AppTheme.DARK, AppTheme.BLACK -> true
 }
 
+/** Whether this phone can take colours from its wallpaper. */
+val hasWallpaperColours = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+private fun grown(seed: Int, dark: Boolean): ColorScheme {
+    val (hue, strength) = hueAndStrength(seed)
+    val main = strength.coerceAtMost(56.0) // a grey stays grey
+    fun a(l: Int) = Color(tone(hue, main, l.toDouble()))
+    fun b(l: Int) = Color(tone(hue, main / 3, l.toDouble()))
+    fun c(l: Int) = Color(tone(hue + PI / 3, main / 2, l.toDouble()))
+    fun n(l: Int) = Color(tone(hue, minOf(main, 5.0), l.toDouble()))
+    fun v(l: Int) = Color(tone(hue, minOf(main, 10.0), l.toDouble()))
+    return if (dark) darkColorScheme(
+        primary = a(80), onPrimary = a(20), primaryContainer = a(30), onPrimaryContainer = a(90),
+        inversePrimary = a(40),
+        secondary = b(80), onSecondary = b(20), secondaryContainer = b(30),
+        onSecondaryContainer = b(90),
+        tertiary = c(80), onTertiary = c(20), tertiaryContainer = c(30), onTertiaryContainer = c(90),
+        background = n(6), onBackground = n(90), surface = n(6), onSurface = n(90),
+        surfaceVariant = v(30), onSurfaceVariant = v(80),
+        surfaceContainerLowest = n(4), surfaceContainerLow = n(10), surfaceContainer = n(12),
+        surfaceContainerHigh = n(17), surfaceContainerHighest = n(22),
+        inverseSurface = n(90), inverseOnSurface = n(20), outline = v(60), outlineVariant = v(30),
+    ) else lightColorScheme(
+        primary = a(40), onPrimary = a(100), primaryContainer = a(90), onPrimaryContainer = a(10),
+        inversePrimary = a(80),
+        secondary = b(40), onSecondary = b(100), secondaryContainer = b(90),
+        onSecondaryContainer = b(10),
+        tertiary = c(40), onTertiary = c(100), tertiaryContainer = c(90), onTertiaryContainer = c(10),
+        background = n(98), onBackground = n(10), surface = n(98), onSurface = n(10),
+        surfaceVariant = v(90), onSurfaceVariant = v(30),
+        surfaceContainerLowest = n(100), surfaceContainerLow = n(96), surfaceContainer = n(94),
+        surfaceContainerHigh = n(92), surfaceContainerHighest = n(90),
+        inverseSurface = n(20), inverseOnSurface = n(95), outline = v(50), outlineVariant = v(80),
+    )
+}
+
 /** The app's colours, for the theme itself and for showing what a choice would look like. */
-fun appColors(plain: Boolean, dark: Boolean, black: Boolean): ColorScheme {
+fun appColors(context: Context, colours: AppColours, dark: Boolean, black: Boolean): ColorScheme {
+    val palette = colours.palette
     val scheme = when {
-        plain -> if (dark) MonochromeDark else MonochromeLight
+        palette == AppPalette.MONOCHROME -> if (dark) MonochromeDark else MonochromeLight
+        palette == AppPalette.CUSTOM -> grown(colours.custom, dark)
+        palette.seed != null -> grown(palette.seed, dark)
+        palette == AppPalette.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         dark -> BookDark
         else -> BookLight
     }
@@ -187,19 +238,14 @@ fun appColors(plain: Boolean, dark: Boolean, black: Boolean): ColorScheme {
 @Composable
 fun FoliumTheme(
     darkTheme: Boolean = appDark(),
-    // Android 12+ can take colours from the wallpaper instead; off so the app keeps its own colour
-    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val plain = monochrome()
+    val context = LocalContext.current
+    val colours = chosenColours()
     val black = appTheme() == AppTheme.BLACK
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-
-        else -> appColors(plain, darkTheme, black)
+    // growing a scheme is some work, and the theme is read all over
+    val colorScheme = remember(context, colours, darkTheme, black) {
+        appColors(context, colours, darkTheme, black)
     }
 
     MaterialExpressiveTheme(

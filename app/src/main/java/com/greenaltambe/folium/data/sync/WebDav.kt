@@ -29,7 +29,7 @@ class WebDav(
         .writeTimeout(30, TimeUnit.SECONDS)
         .build(),
     private val secureOnly: Boolean = true, // switched off only to test against a local server
-) {
+) : SyncStore {
     private val base = address.trim().trimEnd('/')
 
     private fun url(path: String = ""): String {
@@ -83,23 +83,23 @@ class WebDav(
     }
 
     /** Makes [folder], which may already be there. */
-    suspend fun folder(folder: String) {
+    override suspend fun folder(folder: String) {
         // 405 is what a server says of a folder that is there already
         call(folder, "MKCOL", ok = { it in 200..299 || it == 405 || it == 301 }) { _, _ -> }
     }
 
-    suspend fun put(path: String, bytes: ByteArray) {
+    override suspend fun put(path: String, bytes: ByteArray) {
         call(path, "PUT", bytes) { _, _ -> }
     }
 
     /** The file's bytes, or null where there is no such file. */
-    suspend fun get(path: String): ByteArray? =
+    override suspend fun get(path: String): ByteArray? =
         call(path, "GET", ok = { it in 200..299 || it == 404 }) { code, bytes ->
             if (code == 404) null else bytes
         }
 
     /** The names of the files in [folder]. */
-    suspend fun list(folder: String): List<String> =
+    override suspend fun list(folder: String): List<String> =
         call(folder, "PROPFIND", depth = 1, ok = { it == 207 || it in 200..299 }) { _, bytes ->
             names(bytes.decodeToString(), folder)
         }

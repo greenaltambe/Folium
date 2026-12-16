@@ -25,9 +25,22 @@ class SyncSettings(private val store: DataStore<Preferences>) {
     private val device = stringPreferencesKey("device")
     private val last = longPreferencesKey("last")
 
-    /** The server, or null when nothing is connected. */
-    val serverFlow: Flow<String?> = store.data.map { p ->
-        p[address].takeIf { !p[user].isNullOrEmpty() && !p[password].isNullOrEmpty() }
+    private val tree = stringPreferencesKey("tree")
+
+    /** Where this phone syncs to, in words, or null when nothing is connected. */
+    val targetFlow: Flow<String?> = store.data.map { p ->
+        when {
+            p[tree] != null -> "a folder"
+            p[user].isNullOrEmpty() || p[password].isNullOrEmpty() -> null
+            else -> p[address]?.let { it.substringAfter("://").substringBefore('/') }
+        }
+    }
+
+    /** The folder synced through, if it is one. */
+    suspend fun folder(): String? = store.data.first()[tree]
+
+    suspend fun connectFolder(uri: String) {
+        store.edit { it[tree] = uri }
     }
 
     val lastFlow: Flow<Long?> = store.data.map { it[last] }
@@ -42,7 +55,7 @@ class SyncSettings(private val store: DataStore<Preferences>) {
 
     suspend fun disconnect() {
         store.edit {
-            it.remove(address); it.remove(user); it.remove(password); it.remove(last)
+            it.remove(tree); it.remove(address); it.remove(user); it.remove(password); it.remove(last)
         }
     }
 

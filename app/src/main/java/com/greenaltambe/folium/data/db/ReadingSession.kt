@@ -44,4 +44,8 @@ interface ReadingSessionDao {
     // one already here stays as it is
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun add(session: ReadingSession)
+
+    /** Many at once, as one write; those already here stay as they are. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addAll(sessions: List<ReadingSession>)
 }

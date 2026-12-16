@@ -1,6 +1,9 @@
 package com.greenaltambe.folium.ui.library.components
 
+import android.content.Intent
 import android.text.format.DateUtils
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,15 +49,33 @@ fun SyncSetting(modifier: Modifier = Modifier) {
     val syncer = container.syncer
     val scope = rememberCoroutineScope()
 
-    val server by remember(settings) { settings.serverFlow }.collectAsState(null)
+    val target by remember(settings) { settings.targetFlow }.collectAsState(null)
+    val context = LocalContext.current.applicationContext
     val last by remember(settings) { settings.lastFlow }.collectAsState(null)
     val running by syncer.running.collectAsState()
     val said by syncer.said.collectAsState()
     var leaving by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        // kept, so that it can still be reached after the phone restarts
+        context.contentResolver.takePersistableUriPermission(
+            uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+        )
+        scope.launch { syncer.connectFolder(uri.toString()) }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
-        if (server == null) Connect(running) { address, email, secret ->
-            scope.launch { syncer.connect(address, email, secret) }
+        if (target == null) {
+            Connect(running) { address, email, secret ->
+                scope.launch { syncer.connect(address, email, secret) }
+            }
+            RowGroup("Or a folder") {
+                ActionRow(
+                    "Sync through a folder", Ph.FolderOpen,
+                    detail = "One that Syncthing, or a similar app, keeps the same on your devices",
+                    enabled = !running,
+                ) { pick.launch(null) }
+            }
         } else RowGroup("Sync") {
             ActionRow(
                 "Sync now", Ph.ArrowsClockwise,
@@ -84,7 +105,7 @@ fun SyncSetting(modifier: Modifier = Modifier) {
         }
         Text(
             "Syncs reading places, highlights, notes, bookmarks, status, collections, saved words " +
-                    "and reading history. Not books, settings or deleted items",
+                    "and reading history, with what you remove. Not books or settings",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp),

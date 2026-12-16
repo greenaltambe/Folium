@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.data.preferences.AppColours
 import com.greenaltambe.folium.ui.library.components.MoonSetting
 import com.greenaltambe.folium.data.preferences.AppTheme
 import androidx.activity.compose.BackHandler
@@ -172,7 +173,7 @@ private fun Home(open: (SettingsPage) -> Unit) {
     val preferences = (LocalContext.current.applicationContext as FoliumApplication)
         .container.readerPreferencesRepository
     val grid by remember(preferences) { preferences.libraryGridFlow }.collectAsState(true)
-    val monochrome by remember(preferences) { preferences.monochromeFlow }.collectAsState(false)
+    val colours by remember(preferences) { preferences.appColoursFlow }.collectAsState(AppColours())
     val opens by remember(preferences) { preferences.openMotionFlow }.collectAsState(false)
     val holds by remember(preferences) { preferences.holdMotionFlow }.collectAsState(false)
     val extras by remember(preferences) { preferences.extraMotionFlow }.collectAsState(true)
@@ -183,7 +184,7 @@ private fun Home(open: (SettingsPage) -> Unit) {
 
     val sync = (LocalContext.current.applicationContext as FoliumApplication)
         .container.syncSettings
-    val server by remember(sync) { sync.serverFlow }.collectAsState(null)
+    val target by remember(sync) { sync.targetFlow }.collectAsState(null)
     val theme by remember(preferences) { preferences.appThemeFlow }
         .collectAsState(AppTheme.SYSTEM)
 
@@ -197,7 +198,7 @@ private fun Home(open: (SettingsPage) -> Unit) {
         Entry(SettingsPage.LAYOUT, Ph.Books, if (grid) "Grid" else "Shelf")
         Entry(
             SettingsPage.LOOK, Ph.Palette,
-            "${theme.label} · " + (if (monochrome) "Monochrome" else "Folium") +
+            "${theme.label} · " + colours.palette.label +
                     if (extras) " · animations on" else " · animations off",
         )
         Entry(
@@ -219,7 +220,7 @@ private fun Home(open: (SettingsPage) -> Unit) {
     RowGroup("Your library") {
         Entry(
             SettingsPage.SYNC, Ph.ArrowsClockwise,
-            server?.let { "Connected to " + (java.net.URI(it).host ?: it) } ?: "Not connected",
+            target?.let { "Syncing with $it" } ?: "Not connected",
         )
         Entry(SettingsPage.DATA, Ph.ArrowSquareOut, "Export, import, Moon+ Reader")
     }

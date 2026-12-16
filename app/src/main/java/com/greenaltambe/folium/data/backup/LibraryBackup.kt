@@ -3,6 +3,9 @@ package com.greenaltambe.folium.data.backup
 import kotlin.math.abs
 import com.greenaltambe.folium.data.db.BookCollection
 import com.greenaltambe.folium.data.db.BookState
+import com.greenaltambe.folium.data.db.collectionOf
+import com.greenaltambe.folium.data.db.ChangeDao
+import com.greenaltambe.folium.data.db.Change
 import com.greenaltambe.folium.data.db.BookStateDao
 import com.greenaltambe.folium.data.db.Bookmark
 import com.greenaltambe.folium.data.db.BookmarkDao
@@ -59,6 +62,7 @@ data class Backup(
     val words: List<SavedWord> = emptyList(),
     val sessions: List<ReadingSession> = emptyList(),
     val reviews: List<ReviewLog> = emptyList(),
+    val changes: List<Change> = emptyList(), // when things were removed or changed
 )
 
 /** A collection by name, as its number means nothing elsewhere. */
@@ -169,6 +173,7 @@ class LibraryBackup(
     private val words: WordDao,
     private val sessions: ReadingSessionDao,
     private val reviews: ReviewLogDao,
+    private val changes: ChangeDao,
 ) : SyncedLibrary {
     suspend fun export(out: OutputStream) {
         pack(snapshot(withSettings = true), fonts.files(), out)
@@ -193,6 +198,7 @@ class LibraryBackup(
             words = words.getAll(),
             sessions = sessions.getAll(),
             reviews = reviews.getAll(),
+            changes = changes.getAll(),
         )
     }
 
@@ -211,15 +217,27 @@ class LibraryBackup(
             preferences.restoreSettings(backup.settings)
             dictionaries.restoreSettings(backup.dictionarySettings)
         }
+        later(progress.observeAll().first(), backup.progress).forEach { progress.upsert(it) }
+        // only what is missing, and in one go: the history is long, and every write has the
+        // screens showing it work everything out again
+        val timed = sessions.getAll().map { it.bookHash to it.startedAt }.toSet()
+        backup.sessions.filterNot { (it.bookHash to it.startedAt) in timed }
+            .takeIf { it.isNotEmpty() }?.let { sessions.addAll(it) }
+        val answered = reviews.getAll().map { it.word to it.at }.toSet()
+        backup.reviews.filterNot { (it.word to it.at) in answered }
+            .takeIf { it.isNotEmpty() }?.let { reviews.addAll(it) }
+        // another device's removals and changes are followed; a backup only ever adds
+        if (withSettings) addAll(backup) else follow(backup)
+        return (backup.books.map { it.bookHash } + backup.progress.map { it.bookHash })
+            .distinct().size
+    }
+
+    private suspend fun addAll(backup: Backup) {
         val mine = states.observeAll().first().associateBy { it.bookHash }
         states.upsert(backup.books.map { merged(mine[it.bookHash], it) })
-        later(progress.observeAll().first(), backup.progress).forEach { progress.upsert(it) }
         newBookmarks(bookmarks.getAll(), backup.bookmarks).forEach { bookmarks.insert(it) }
         newHighlights(highlights.getAll(), backup.highlights).forEach { highlights.insert(it) }
-
         backup.words.forEach { words.upsert(merged(words.get(it.word), it)) }
-        backup.sessions.forEach { sessions.add(it) }
-        backup.reviews.forEach { reviews.add(it) }
 
         collections.add(backup.favourites.map { CollectionBook(FAVOURITES, it) })
         val held = collections.observeAll().first().associate { it.name.lowercase() to it.id }
@@ -228,7 +246,39 @@ class LibraryBackup(
                 ?: collections.insert(BookCollection(name = saved.name))
             collections.add(saved.books.map { CollectionBook(id, it) })
         }
-        return (backup.books.map { it.bookHash } + backup.progress.map { it.bookHash })
-            .distinct().size
+    }
+
+    // through the unnoted ways in, so that their times are kept and not replaced by now
+    private suspend fun follow(theirs: Backup) {
+        val plan = plan(snapshot(withSettings = false), theirs)
+        changes.upsert(plan.changes)
+        states.upsert(plan.books)
+
+        plan.dropHighlights.forEach { highlights.remove(it.id) }
+        plan.editHighlights.forEach {
+            highlights.paint(it.id, it.color)
+            highlights.write(it.id, it.note)
+        }
+        plan.addHighlights.forEach { highlights.put(it) }
+        plan.dropBookmarks.forEach { bookmarks.remove(it.id) }
+        plan.addBookmarks.forEach { bookmarks.put(it) }
+        plan.words.forEach { words.put(it) }
+        plan.dropWords.forEach { words.remove(it) }
+
+        plan.addCollections.forEach { collections.put(BookCollection(name = it)) }
+        val ids = collections.observeAll().first()
+            .associate { collectionOf(it.name) to it.id } + ("" to FAVOURITES)
+        plan.dropMembers.forEach { member ->
+            ids[collectionOf(member.collection)]?.let { collections.take(it, listOf(member.bookHash)) }
+        }
+        collections.putMembers(plan.addMembers.mapNotNull { member ->
+            ids[collectionOf(member.collection)]?.let { CollectionBook(it, member.bookHash) }
+        })
+        plan.dropCollections.forEach { name ->
+            ids[collectionOf(name)]?.let {
+                collections.empty(it)
+                collections.drop(it)
+            }
+        }
     }
 }

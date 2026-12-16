@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 class Syncer(
     private val settings: SyncSettings,
     private val library: SyncedLibrary,
+    private val openFolder: (String) -> SyncStore,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Mutex()
@@ -40,17 +41,24 @@ class Syncer(
     suspend fun auto(gap: Long = 2 * 60_000L) {
         val at = clock()
         if (at - lastAuto < gap) return
-        if (settings.serverFlow.first() == null) return
+        if (settings.targetFlow.first() == null) return
         lastAuto = at
         now(quietly = true)
+    }
+
+    /** Syncs through the folder at [uri] from now on. */
+    suspend fun connectFolder(uri: String) = attempt {
+        settings.connectFolder(uri)
+        sync()
     }
 
     /** Syncs if connected. [quietly] leaves what is said alone unless it goes wrong. */
     suspend fun now(quietly: Boolean = false) = attempt(quietly) { sync() }
 
     private suspend fun sync(): String {
-        val dav = settings.dav() ?: throw SyncFailure("Enter the app password again")
-        val result = Sync(dav, library, settings.device()).run()
+        val store = settings.folder()?.let(openFolder) ?: settings.dav()
+            ?: throw SyncFailure("Enter the app password again")
+        val result = Sync(store, library, settings.device()).run()
         settings.synced(clock())
         return if (result.devices > 1) "Synced with ${result.devices - 1} other device" +
                 if (result.devices > 2) "s" else ""

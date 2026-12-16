@@ -26,20 +26,20 @@ data class SyncResult(val devices: Int, val books: Int)
  * and then writes its own.
  */
 class Sync(
-    private val dav: WebDav,
+    private val store: SyncStore,
     private val library: SyncedLibrary,
     private val device: String, // this device's name, which is only ever its own
 ) {
     suspend fun run(): SyncResult {
-        dav.folder(FOLDER)
+        store.folder(FOLDER)
         val mine = fileOf(device)
-        val others = dav.list(FOLDER)
+        val others = store.list(FOLDER)
             .filter { it.startsWith(PREFIX) && it.endsWith(SUFFIX) && it != mine }
 
         var books = 0
         var read = 0
         for (name in others) {
-            val bytes = dav.get("$FOLDER/$name") ?: continue
+            val bytes = store.get("$FOLDER/$name") ?: continue
             val backup = try {
                 decode(bytes.decodeToString())
             } catch (e: Exception) {
@@ -48,7 +48,7 @@ class Sync(
             books += library.absorb(backup, withSettings = false)
             read++
         }
-        dav.put("$FOLDER/$mine", encode(library.snapshot(withSettings = false)).toByteArray())
+        store.put("$FOLDER/$mine", encode(library.snapshot(withSettings = false)).toByteArray())
         return SyncResult(read + 1, books)
     }
 }

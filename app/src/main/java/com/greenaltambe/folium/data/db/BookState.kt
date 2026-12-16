@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data.db
 
+import androidx.room3.Transaction
 import kotlinx.serialization.Serializable
 import androidx.room3.Update
 import androidx.room3.ColumnInfo
@@ -41,33 +42,96 @@ interface BookStateDao {
     suspend fun add(bookHash: String, addedAt: Long)
 
     @Query("UPDATE BookState SET status = :status WHERE bookHash = :bookHash")
-    suspend fun setStatus(bookHash: String, status: String?)
+    suspend fun writeStatus(bookHash: String, status: String?)
 
     @Query("UPDATE BookState SET series = :series, seriesIndex = :index WHERE bookHash = :bookHash")
-    suspend fun setSeries(bookHash: String, series: String, index: Double?)
+    suspend fun writeSeries(bookHash: String, series: String, index: Double?)
 
     @Query("UPDATE BookState SET series = NULL, seriesIndex = NULL WHERE bookHash = :bookHash")
-    suspend fun resetSeries(bookHash: String)
+    suspend fun clearSeries(bookHash: String)
 
     @Upsert
     suspend fun upsert(states: List<BookState>)
 
     @Update
-    suspend fun update(states: List<BookState>)
+    suspend fun writeAll(states: List<BookState>)
 
     @Query("SELECT * FROM BookState WHERE bookHash = :bookHash")
     suspend fun get(bookHash: String): BookState?
 
     @Query("UPDATE BookState SET title = :title, author = :author WHERE bookHash = :bookHash")
-    suspend fun setNames(bookHash: String, title: String?, author: String?)
+    suspend fun writeNames(bookHash: String, title: String?, author: String?)
 
     @Query("UPDATE BookState SET author = :author WHERE bookHash = :bookHash")
-    suspend fun setAuthor(bookHash: String, author: String?)
+    suspend fun writeAuthor(bookHash: String, author: String?)
 
     @Query("UPDATE BookState SET hidden = :hidden WHERE bookHash = :bookHash")
-    suspend fun setHidden(bookHash: String, hidden: Boolean)
+    suspend fun writeHidden(bookHash: String, hidden: Boolean)
+
+    @Query("UPDATE BookState SET status = NULL WHERE bookHash = :bookHash AND status != 'FINISHED'")
+    suspend fun unsetStatus(bookHash: String)
+
+    // what the reader does, which is noted for sync
+
+    @Transaction
+    suspend fun setStatus(bookHash: String, status: String?) {
+        noted(Change.STATUS, bookHash)
+        writeStatus(bookHash, status)
+    }
+
+    @Transaction
+    suspend fun setSeries(bookHash: String, series: String, index: Double?) {
+        noted(Change.SERIES, bookHash)
+        writeSeries(bookHash, series, index)
+    }
+
+    @Transaction
+    suspend fun resetSeries(bookHash: String) {
+        noted(Change.SERIES, bookHash)
+        clearSeries(bookHash)
+    }
+
+    @Transaction
+    suspend fun setNames(bookHash: String, title: String?, author: String?) {
+        noted(Change.NAMES, bookHash)
+        writeNames(bookHash, title, author)
+    }
+
+    @Transaction
+    suspend fun setAuthor(bookHash: String, author: String?) {
+        noted(Change.NAMES, bookHash)
+        writeAuthor(bookHash, author)
+    }
+
+    @Transaction
+    suspend fun setHidden(bookHash: String, hidden: Boolean) {
+        noted(Change.HIDDEN, bookHash)
+        writeHidden(bookHash, hidden)
+    }
 
     // opening a book again undoes "unread" or "set aside", but not "finished"
-    @Query("UPDATE BookState SET status = NULL WHERE bookHash = :bookHash AND status != 'FINISHED'")
-    suspend fun read(bookHash: String)
+    @Transaction
+    suspend fun read(bookHash: String) {
+        val status = get(bookHash)?.status
+        if (status != null && status != "FINISHED") noted(Change.STATUS, bookHash)
+        unsetStatus(bookHash)
+    }
+
+    /** Puts [states] back as they were, as undoing does. */
+    @Transaction
+    suspend fun update(states: List<BookState>) {
+        states.forEach { state ->
+            listOf(Change.STATUS, Change.SERIES, Change.NAMES, Change.HIDDEN)
+                .forEach { noted(it, state.bookHash) }
+        }
+        writeAll(states)
+    }
+
+    @Transaction
+    suspend fun noted(kind: String, bookHash: String) {
+        note(Change(kind, bookHash, System.currentTimeMillis()))
+    }
+
+    @Upsert
+    suspend fun note(change: Change)
 }

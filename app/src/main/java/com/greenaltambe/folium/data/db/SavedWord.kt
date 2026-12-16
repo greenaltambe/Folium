@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.data.db
 
+import androidx.room3.Transaction
 import androidx.room3.ColumnInfo
 import androidx.room3.Dao
 import androidx.room3.Entity
@@ -49,9 +50,31 @@ interface WordDao {
     @Query("SELECT * FROM words WHERE word = :word")
     suspend fun get(word: String): SavedWord?
 
+    // what the reader does, which is noted for sync
+
+    @Transaction
+    suspend fun upsert(word: SavedWord) {
+        revive(Change.WORD, word.word, System.currentTimeMillis())
+        put(word)
+    }
+
+    @Transaction
+    suspend fun delete(word: String) {
+        note(Change(Change.WORD, word, System.currentTimeMillis(), gone = true))
+        remove(word)
+    }
+
+    // the same, unnoted
+
     @Upsert
-    suspend fun upsert(word: SavedWord)
+    suspend fun put(word: SavedWord)
 
     @Query("DELETE FROM words WHERE word = :word")
-    suspend fun delete(word: String)
+    suspend fun remove(word: String)
+
+    @Upsert
+    suspend fun note(change: Change)
+
+    @Query("UPDATE changes SET gone = 0, at = :at WHERE kind = :kind AND item = :item AND gone = 1")
+    suspend fun revive(kind: String, item: String, at: Long)
 }

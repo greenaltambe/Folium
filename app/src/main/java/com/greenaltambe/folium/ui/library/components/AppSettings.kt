@@ -1,5 +1,13 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.ui.text.style.TextOverflow
+import com.greenaltambe.folium.data.preferences.AppColours
+import com.greenaltambe.folium.data.preferences.AppPalette
+import com.greenaltambe.folium.ui.theme.hasWallpaperColours
+import com.greenaltambe.folium.ui.reader.components.GradientSlider
+import com.greenaltambe.folium.ui.reader.components.HexField
+import androidx.core.graphics.ColorUtils
+import androidx.compose.runtime.mutableFloatStateOf
 import com.greenaltambe.folium.ui.reader.components.ActionRow
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
@@ -137,7 +145,8 @@ internal fun LayoutSettings() {
 @Composable
 internal fun MotionSettings() {
     val preferences = preferences()
-    val monochrome by remember(preferences) { preferences.monochromeFlow }.collectAsState(false)
+    val colours by remember(preferences) { preferences.appColoursFlow }.collectAsState(AppColours())
+    val context = LocalContext.current
     val opens by remember(preferences) { preferences.openMotionFlow }.collectAsState(false)
     val holds by remember(preferences) { preferences.holdMotionFlow }.collectAsState(false)
     val scope = rememberCoroutineScope()
@@ -154,10 +163,10 @@ internal fun MotionSettings() {
                     { scope.launch { preferences.setAppTheme(each) } },
                 ) {
                     if (each == AppTheme.SYSTEM) Row(Modifier.fillMaxSize()) {
-                        ScreenSample(appColors(monochrome, false, false), Modifier.weight(1f))
-                        ScreenSample(appColors(monochrome, true, false), Modifier.weight(1f))
+                        ScreenSample(appColors(context, colours, false, false), Modifier.weight(1f))
+                        ScreenSample(appColors(context, colours, true, false), Modifier.weight(1f))
                     } else ScreenSample(
-                        appColors(monochrome, each != AppTheme.LIGHT, each == AppTheme.BLACK),
+                        appColors(context, colours, each != AppTheme.LIGHT, each == AppTheme.BLACK),
                         Modifier.fillMaxWidth(),
                     )
                 }
@@ -165,19 +174,28 @@ internal fun MotionSettings() {
         }
     }
     SettingsGroup("Colours", Ph.Palette) {
-        Choices(across = 2) {
-            listOf(false, true).forEach { plain ->
-                Choice(
-                    if (plain) "Monochrome" else "Folium",
-                    if (plain) Ph.CircleHalf else Ph.Books,
-                    plain == monochrome,
-                    { scope.launch { preferences.setMonochrome(plain) } },
-                ) {
-                    ScreenSample(
-                        appColors(plain, dark, theme == AppTheme.BLACK), Modifier.fillMaxWidth(),
-                    )
+        Choices(across = 3) {
+            AppPalette.entries
+                .filter { it != AppPalette.MATERIAL_YOU || hasWallpaperColours }
+                .forEach { palette ->
+                    Choice(
+                        palette.label,
+                        null, // the sample says more than an icon could
+                        palette == colours.palette,
+                        { scope.launch { preferences.setAppPalette(palette) } },
+                    ) {
+                        ScreenSample(
+                            appColors(
+                                context, colours.copy(palette = palette), dark,
+                                theme == AppTheme.BLACK,
+                            ),
+                            Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
-            }
+        }
+        if (colours.palette == AppPalette.CUSTOM) SeedPicker(colours.custom) {
+            scope.launch { preferences.setCustomColour(it) }
         }
     }
     val extras by remember(preferences) { preferences.extraMotionFlow }.collectAsState(true)
@@ -238,7 +256,7 @@ private fun Choices(across: Int, content: @Composable FlowRowScope.() -> Unit) {
 @Composable
 private fun FlowRowScope.Choice(
     label: String,
-    icon: ImageVector,
+    icon: ImageVector?,
     chosen: Boolean,
     onClick: () -> Unit,
     picture: @Composable () -> Unit,
@@ -286,8 +304,12 @@ private fun FlowRowScope.Choice(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(icon, contentDescription = null, Modifier.size(16.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge)
+            if (icon != null) Icon(icon, contentDescription = null, Modifier.size(16.dp))
+            // kept to one line, so that the rows stay level
+            Text(
+                label, style = MaterialTheme.typography.labelLarge,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -307,6 +329,40 @@ private fun ScreenSample(colors: ColorScheme, modifier: Modifier = Modifier) {
         bar(0.8f, 5, colors.onSurface)
         bar(0.6f, 5, colors.onSurfaceVariant)
         bar(0.35f, 10, colors.primary)
+    }
+}
+
+// the one colour a custom scheme is grown from: its hue and strength, as lightness is set for each
+// part of the app so that text stays readable
+@Composable
+private fun SeedPicker(colour: Int, onColour: (Int) -> Unit) {
+    // the sliders keep their own numbers: a grey has no hue to read back
+    val start = remember { FloatArray(3).also { ColorUtils.colorToHSL(colour, it) } }
+    var hue by remember { mutableFloatStateOf(start[0]) }
+    var strength by remember { mutableFloatStateOf(start[1]) }
+    fun of(h: Float, s: Float) = ColorUtils.HSLToColor(floatArrayOf(h, s, 0.45f))
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.cardInset()) {
+        GradientSlider(
+            label = "Hue",
+            value = hue,
+            range = 0f..360f,
+            track = List(7) { Color(of((it * 60f) % 360f, 0.8f)) },
+            onFinished = { onColour(of(hue, strength)) },
+        ) { hue = it }
+        GradientSlider(
+            label = "Strength",
+            value = strength,
+            range = 0f..1f,
+            track = listOf(Color(of(hue, 0f)), Color(of(hue, 1f))),
+            onFinished = { onColour(of(hue, strength)) },
+        ) { strength = it }
+        HexField("Hex code", colour, Modifier.fillMaxWidth()) {
+            val values = FloatArray(3).also { v -> ColorUtils.colorToHSL(it, v) }
+            hue = values[0]
+            strength = values[1]
+            onColour(it)
+        }
     }
 }
 

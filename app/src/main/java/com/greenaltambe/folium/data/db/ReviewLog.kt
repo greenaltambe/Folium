@@ -32,4 +32,8 @@ interface ReviewLogDao {
     // one already here stays as it is
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun add(entry: ReviewLog)
+
+    /** Many at once, as one write; those already here stay as they are. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addAll(entries: List<ReviewLog>)
 }

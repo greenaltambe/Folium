@@ -205,3 +205,13 @@ val MIGRATION_15_16 = object : Migration(15, 16) {
         connection.execSQL("ALTER TABLE `reading_sessions` ADD COLUMN `pacedMillis` INTEGER")
     }
 }
+
+// 16 -> 17: when things were removed or changed, for sync. Only a new table
+val MIGRATION_16_17 = object : Migration(16, 17) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `changes` (`kind` TEXT NOT NULL, `item` TEXT NOT NULL, " +
+                    "`at` INTEGER NOT NULL, `gone` INTEGER NOT NULL, PRIMARY KEY(`kind`, `item`))"
+        )
+    }
+}
