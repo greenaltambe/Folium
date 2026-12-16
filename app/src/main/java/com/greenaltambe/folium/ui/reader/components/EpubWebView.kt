@@ -89,6 +89,7 @@ internal class WebViewBridgeState {
 
     var loadedUrl: String? = null // the chapter url currently loaded (or loading)
     var appliedPreferences: ReaderPreferences? = null // the preferences last injected as css
+    var shownOnce = false // the first page of the book has been seen
     var isPageLoaded: Boolean = false // true after onPageFinished, false while a chapter loads
     var seen: PagePosition? = null // the last reading of the page; null once it has been moved
     var onSeen: (() -> Unit)? = null
@@ -300,7 +301,11 @@ internal fun EpubWebView(
                                     if (bridgeState.loadedUrl != url) return
                                     // a page turn takes a picture of this, so then it cannot fade
                                     if (turner.isBusy) webView.alpha = 1f
-                                    else webView.animate().alpha(1f).setDuration(FADE_IN_MS)
+                                    // the first page comes up gently, out of the loading
+                                    else webView.animate().alpha(1f).setDuration(
+                                        if (bridgeState.shownOnce) FADE_IN_MS else FIRST_FADE_IN_MS
+                                    )
+                                    bridgeState.shownOnce = true
                                     latestOnShown()
                                     // a turn into this chapter can move now it is in place
                                     turner.arrived(webView)
@@ -989,5 +994,6 @@ private fun applyScrollTarget(
 }
 
 private const val FADE_IN_MS = 160L // a newly loaded chapter appearing
+private const val FIRST_FADE_IN_MS = 500L // a book just opened
 private const val PEEK_AFTER_MS = 400L // resting this long on a page
 private const val SWIPE_FAR = 24 // dp dragged that turns a page without a flick

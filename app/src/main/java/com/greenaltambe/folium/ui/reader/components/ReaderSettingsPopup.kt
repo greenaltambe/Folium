@@ -126,12 +126,12 @@ fun ReaderSettingsPopup(
     // kept outside the popup so it reopens on the tab last used
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
-    // lightly dimmed, so theme changes can still be judged on the page behind
+    // not dimmed at all, so that the page behind shows its true colours
     ReaderSheet(
         visible = visible,
         onDismiss = onDismiss,
         heightFraction = 0.6f,
-        dim = 0.08f,
+        dim = 0f,
         header = { SheetTitle("Appearance") },
     ) {
         Column {

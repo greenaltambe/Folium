@@ -65,6 +65,7 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         val FOLDER_ORDER = stringPreferencesKey("folder_order") // of the folders themselves
         val OPEN_MOTION = booleanPreferencesKey("open_motion")
         val HOLD_MOTION = booleanPreferencesKey("hold_motion")
+        val TURNING_LOADER = booleanPreferencesKey("turning_loader")
         val LIBRARY_SORT = stringPreferencesKey("library_sort")
         val LIBRARY_REVERSED = booleanPreferencesKey("library_reversed")
         val LIBRARY_GROUP = stringPreferencesKey("library_group")
@@ -320,6 +321,13 @@ class ReaderPreferencesRepository(private val dataStore: DataStore<Preferences>)
         .map { it[OPEN_MOTION] ?: false }
 
     suspend fun setOpenMotion(on: Boolean) = updatePreferences(OPEN_MOTION, on)
+
+    // what shows while a book is read in: leaves turning, or else lines being written
+    val turningLoaderFlow: Flow<Boolean> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { it[TURNING_LOADER] ?: false }
+
+    suspend fun setTurningLoader(on: Boolean) = updatePreferences(TURNING_LOADER, on)
 
     // the book drawn out and opening a little while a finger is on it
     val holdMotionFlow: Flow<Boolean> = dataStore.data

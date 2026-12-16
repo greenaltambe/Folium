@@ -78,7 +78,7 @@ fun ReaderScreen(
     when (val state = viewModel.uiState) {
         is ReaderScreenUiState.Loading -> {
             val (paper, ink) = rememberPageColors()
-            BookTextLoader(ink, modifier.background(paper))
+            BookTextLoader(ink, paper, modifier.background(paper))
         }
 
         is ReaderScreenUiState.Error -> {

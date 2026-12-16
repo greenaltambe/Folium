@@ -1,5 +1,8 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import com.greenaltambe.folium.ui.theme.appDark
 import com.greenaltambe.folium.data.dictionary.contextOf
 import com.greenaltambe.folium.data.dictionary.keptAs
@@ -712,9 +715,18 @@ fun ReaderContent(
                     )
 
                     // a page being written stays until there is a page to see
-                    if (!pageShown) {
+                    // and then fades as the text does, so that neither comes or goes at once
+                    val loading = remember(bookSession) { Animatable(1f) }
+                    var loaded by remember(bookSession) { mutableStateOf(false) }
+                    LaunchedEffect(bookSession, pageShown) {
+                        if (pageShown) {
+                            loading.animateTo(0f, tween(400))
+                            loaded = true
+                        }
+                    }
+                    if (!loaded) {
                         BookTextLoader(
-                            shownPreferences.textColor?.let { Color(it) } ?: Color.Black
+                            textColor, pageColor, Modifier.graphicsLayer { alpha = loading.value },
                         )
                     }
 

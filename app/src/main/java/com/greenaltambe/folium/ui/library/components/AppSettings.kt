@@ -197,6 +197,15 @@ internal fun MotionSettings() {
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.cardInset(),
         )
+        val turning by remember(preferences) { preferences.turningLoaderFlow }.collectAsState(false)
+        Column(Modifier.cardInset(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("While a book loads", style = MaterialTheme.typography.bodyMedium)
+            SlidingTabs(
+                titles = listOf("Writing lines", "Turning pages"),
+                selected = if (turning) 1 else 0,
+                onSelected = { scope.launch { preferences.setTurningLoader(it == 1) } },
+            )
+        }
     }
 }
 

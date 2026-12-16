@@ -169,7 +169,7 @@ fun BookOpening(state: BookOpeningState, onOpen: (String) -> Unit) {
         open(taken.book.uri)
         withTimeoutOrNull(LONGEST_WAIT) { snapshotFlow { state.ready }.first { it } }
         delay(80) // for the page to be drawn
-        veil.animateTo(0f, tween(260))
+        veil.animateTo(0f, tween(450))
         state.done()
     }
     // once the reader is on its way, Back is the reader's to deal with
@@ -236,7 +236,7 @@ fun BookOpening(state: BookOpeningState, onOpen: (String) -> Unit) {
                 .background(paper)
         ) {
             // nothing is loading on the way back: the page is simply blank
-            if (!closing) BookTextLoader(ink)
+            if (!closing) BookTextLoader(ink, paper)
         }
 
         // a cover the width of the screen, so that its picture stays sharp as it grows
