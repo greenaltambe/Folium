@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.reader.components
 
+import com.greenaltambe.folium.ui.reader.LocalScreenSettled
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
@@ -575,7 +576,7 @@ fun ReaderContent(
                     )
 
                 // page numbers for the whole book, only worked out when the bar shows them
-                if (countPages) {
+                if (countPages && LocalScreenSettled.current) {
                     val chapterUrls = remember(bookSession) { spine.map { buildBookUrl(it.href) } }
                     key(bookSession) {
                         ReaderPageCounter(
@@ -730,7 +731,7 @@ fun ReaderContent(
                         )
                     }
 
-                    key(bookSession) {
+                    if (LocalScreenSettled.current) key(bookSession) {
                         EpubWebView(
                             assetLoader = assessLoader,
                             highlights = highlights.filter { it.chapterIndex == chapterIndex },

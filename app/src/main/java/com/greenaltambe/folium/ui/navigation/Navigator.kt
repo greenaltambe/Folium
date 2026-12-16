@@ -1,5 +1,7 @@
 package com.greenaltambe.folium.ui.navigation
 
+import androidx.compose.runtime.SideEffect
+import com.greenaltambe.folium.ui.reader.LocalScreenSettled
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.BackHandler
 import com.greenaltambe.folium.ui.statistics.StatisticsScreen
@@ -318,16 +320,21 @@ fun Navigator(
             backStackEntry ->
             val readerRoute = backStackEntry.toRoute<FoliumAppScreen.Reader>() // Obtain the current route
             DisposableEffect(Unit) { onDispose { opening.readerLeft() } }
-            ReaderScreen(
-                readerRoute.bookId,
-                spot = readerRoute.takeIf { it.chapter >= 0 },
-                modifier = Modifier.fillMaxSize(),
-                onRelinked = {
-                    navController.popBackStack()
-                    openBook(it)
-                },
-                onClose = { navController.popBackStack() },
-            )
+            // and stays so while the screen leaves
+            var settled by remember { mutableStateOf(false) }
+            if (transition.currentState == transition.targetState) SideEffect { settled = true }
+            CompositionLocalProvider(LocalScreenSettled provides settled) {
+                ReaderScreen(
+                    readerRoute.bookId,
+                    spot = readerRoute.takeIf { it.chapter >= 0 },
+                    modifier = Modifier.fillMaxSize(),
+                    onRelinked = {
+                        navController.popBackStack()
+                        openBook(it)
+                    },
+                    onClose = { navController.popBackStack() },
+                )
+            }
         }
 
         page<FoliumAppScreen.Settings>(opening) {

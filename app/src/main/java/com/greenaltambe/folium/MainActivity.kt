@@ -1,5 +1,9 @@
 package com.greenaltambe.folium
 
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.Dispatchers
+import androidx.webkit.WebViewStartUpConfig
+import androidx.webkit.WebViewCompat
 import com.greenaltambe.folium.ui.theme.Motion
 import androidx.compose.runtime.LaunchedEffect
 import com.greenaltambe.folium.ui.theme.appDark
@@ -90,6 +94,7 @@ class MainActivity : ComponentActivity() {
             wordsAsked = true
         }
         if (savedInstanceState == null) takeBook(intent)
+        readyPages()
         setContent {
             // the clock and the like are drawn to suit the app, which need not be as the phone is
             val dark = appDark()
@@ -107,6 +112,19 @@ class MainActivity : ComponentActivity() {
             FoliumTheme {
                 FoliumApp(wordsAsked = wordsAsked, onWordsShown = { wordsAsked = false })
             }
+        }
+    }
+
+    // the first page view made has the whole web engine to start, which holds up the first book
+    // opened. It is started ahead instead, once the screen is up and mostly out of its way
+    @OptIn(WebViewCompat.ExperimentalAsyncStartUp::class)
+    private fun readyPages() {
+        window.decorView.post {
+            WebViewCompat.startUpWebView(
+                applicationContext,
+                WebViewStartUpConfig.Builder(Dispatchers.IO.asExecutor()).build(),
+                WebViewCompat.WebViewStartUpCallback { },
+            )
         }
     }
 }
