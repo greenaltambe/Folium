@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.discover
 
+import com.greenaltambe.folium.ui.theme.StatusShade
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.greenaltambe.folium.ui.theme.steadyStatusBars
 import com.greenaltambe.folium.ui.navigation.LocalShowPage
@@ -36,7 +37,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -138,12 +138,7 @@ fun DiscoverScreen(
         topBar = {
             Box {
                 // keeps the status bar readable over what scrolls beneath it
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .windowInsetsTopHeight(WindowInsets.steadyStatusBars)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
-                )
+                StatusShade()
                 CompositionLocalProvider(LocalScrolled provides scrolled) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

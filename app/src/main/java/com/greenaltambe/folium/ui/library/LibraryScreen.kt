@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.ui.theme.StatusShade
 import com.greenaltambe.folium.ui.theme.steadyStatusBars
 import com.greenaltambe.folium.ui.theme.Motion
 import com.greenaltambe.folium.ui.library.components.statusChoices
@@ -41,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -243,12 +243,7 @@ fun LibraryScreen(
         topBar = {
             Box {
                 // keeps the status bar readable over books scrolling beneath it
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .windowInsetsTopHeight(WindowInsets.steadyStatusBars)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
-                )
+                StatusShade()
                 CompositionLocalProvider(LocalScrolled provides offTop) {
                     LibraryTopBar(
                         count = chosenBooks.size,

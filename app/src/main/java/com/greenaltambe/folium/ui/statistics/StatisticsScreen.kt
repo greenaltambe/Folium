@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.statistics
 
+import com.greenaltambe.folium.ui.theme.StatusShade
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.greenaltambe.folium.ui.theme.steadyStatusBars
 import androidx.compose.ui.graphics.StrokeCap
@@ -44,7 +45,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -156,12 +156,7 @@ fun StatisticsScreen(
         bottomBar = navigationBar,
         topBar = {
             Box {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .windowInsetsTopHeight(WindowInsets.steadyStatusBars)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
-                )
+                StatusShade()
                 CompositionLocalProvider(LocalScrolled provides scrolled) {
                     Row(
                         Modifier

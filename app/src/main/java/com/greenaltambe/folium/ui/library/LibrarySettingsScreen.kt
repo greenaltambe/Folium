@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library
 
+import com.greenaltambe.folium.ui.theme.StatusShade
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.greenaltambe.folium.ui.theme.steadyStatusBars
 import com.greenaltambe.folium.data.preferences.AppColours
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -95,12 +95,7 @@ fun LibrarySettingsScreen(
         bottomBar = navigationBar,
         topBar = {
             Box {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .windowInsetsTopHeight(WindowInsets.steadyStatusBars)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
-                )
+                StatusShade()
                 CompositionLocalProvider(LocalScrolled provides scrolled) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

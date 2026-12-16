@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.journal
 
+import com.greenaltambe.folium.ui.theme.StatusShade
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.greenaltambe.folium.ui.theme.steadyStatusBars
 import com.greenaltambe.folium.ui.reader.components.BouncyToolbarButton
@@ -37,7 +38,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -276,12 +276,7 @@ fun JournalScreen(
         topBar = {
             Box {
                 // keeps the status bar readable over what scrolls beneath it
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .windowInsetsTopHeight(WindowInsets.steadyStatusBars)
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f))
-                )
+                StatusShade()
                 CompositionLocalProvider(LocalScrolled provides scrolled) {
                     Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.steadyStatusBars)) {
                         Row(

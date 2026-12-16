@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.navigation
 
+import com.greenaltambe.folium.ui.theme.appDark
 import com.greenaltambe.folium.ui.icons.Ph
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.material3.ripple
@@ -98,6 +99,8 @@ fun FoliumNavigationBar(
     onContinue: () -> Unit,
     onDetails: () -> Unit, // of the book to go on with, asked for by holding
 ) {
+    // on pale pages a dark shade reads as a grey smudge, so there it is only a hint
+    val shade = if (appDark()) 0.32f else 0.1f
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
@@ -105,7 +108,7 @@ fun FoliumNavigationBar(
             .fillMaxWidth()
             // a soft shade under the buttons, so they stand off whatever is passing beneath
             .background(
-                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.32f)))
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = shade)))
             )
             .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility)
             .padding(start = 8.dp, top = 24.dp, end = 8.dp, bottom = 12.dp),
