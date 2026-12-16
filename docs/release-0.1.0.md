@@ -6,7 +6,7 @@ The first test version of Folium, a reader for the EPUB books on your phone. It 
 3. If Play Protect warns about an unknown developer, choose to install anyway.
 4. Open Folium, tap **Add a folder** and pick the folder that holds your books.
 
-To get new versions automatically, add `https://github.com/greenaltambe/Folium` to [Obtainium](https://github.com/ImranR98/Obtainium).
+To get new versions automatically, add `https://github.com/greenaltambe/Folium` to [Obtainium](https://github.com/ImranR98/Obtainium) and turn on **Include prereleases** for it.
 
 ## While reading
 - Tap the **middle** of the page to show or hide the menus.
