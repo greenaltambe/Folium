@@ -168,9 +168,13 @@ fun LibraryScreen(
     var chosen by remember { mutableStateOf<String?>(null) } // the book whose menu is open
     var typing by remember { mutableStateOf(false) } // in the search field
     val focusManager = LocalFocusManager.current
-    val suggestions = remember(library, viewModel.query) {
+    val matches = remember(library, viewModel.query) {
         suggest(library, viewModel.query.orEmpty())
     }
+    // a book already standing by itself below is not offered a second time
+    val alone = sections.flatMap { it.entries }
+        .mapNotNull { (it as? ShelfEntry.One)?.shelved?.book?.uri }.toSet()
+    val suggestions = matches.filterNot { it is Suggestion.OfBook && it.shelved.book.uri in alone }
 
     // the last to be composed answers first: picking, then search, then the series
     BackHandler(enabled = openGroup != null) { viewModel.openGroup = null }
