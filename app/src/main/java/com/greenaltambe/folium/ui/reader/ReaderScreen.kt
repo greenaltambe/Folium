@@ -75,7 +75,13 @@ fun ReaderScreen(
         )
     }
 
-    when (val state = viewModel.uiState) {
+    // setting out a book's page holds up the screen for a moment, so while the reader is still
+    // fading in there is only the loader, and the book is set out once it has arrived
+    val settled = LocalScreenSettled.current
+    val arrived = viewModel.uiState
+        .takeUnless { it is ReaderScreenUiState.Success && !settled }
+        ?: ReaderScreenUiState.Loading
+    when (val state = arrived) {
         is ReaderScreenUiState.Loading -> {
             val (paper, ink) = rememberPageColors()
             BookTextLoader(ink, paper, modifier.background(paper))

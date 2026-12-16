@@ -146,6 +146,8 @@ fun BookOpening(state: BookOpeningState, onOpen: (String) -> Unit) {
     val veil = remember(taken, closing) { Animatable(if (closing) 0f else 1f) } // the page's
     var asked by remember(taken) { mutableStateOf(false) } // the reader has been sent for
     var landed by remember(taken, closing) { mutableStateOf(false) }
+    // until its picture is there, the book taken up is only a blank: the one on the shelf stays
+    var pictured by remember(taken.book.uri) { mutableStateOf(taken.book.coverPath == null) }
     val handOver = remember(taken, closing) { Animatable(1f) } // this layer's, at the very end
     var origin by remember { mutableStateOf(Offset.Zero) }
     var screen by remember { mutableStateOf(IntSize.Zero) }
@@ -164,6 +166,8 @@ fun BookOpening(state: BookOpeningState, onOpen: (String) -> Unit) {
             state.done()
             return@LaunchedEffect
         }
+        withTimeoutOrNull(250) { snapshotFlow { pictured }.first { it } }
+        pictured = true // long enough: it comes as it is
         grow.animateTo(1f, tween(720, easing = FastOutSlowInEasing))
         asked = true
         open(taken.book.uri)
@@ -185,7 +189,7 @@ fun BookOpening(state: BookOpeningState, onOpen: (String) -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .graphicsLayer { alpha = handOver.value }
+            .graphicsLayer { alpha = if (closing || pictured) handOver.value else 0f }
             .onGloballyPositioned {
                 origin = it.positionInRoot()
                 screen = it.size
@@ -198,7 +202,7 @@ fun BookOpening(state: BookOpeningState, onOpen: (String) -> Unit) {
     ) {
         if (screen == IntSize.Zero) return@Box
         // only now that there is a book here to see may the one on the shelf go
-        SideEffect { if (!landed) state.hide(taken.book.uri) }
+        SideEffect { if (!landed && (closing || pictured)) state.hide(taken.book.uri) }
         // the shelf's shadow under the book, which comes back as it lands: the real one is not
         // there to cast it until the hand-over, and appearing all at once would show
         if (closing && taken.spined) Box(
@@ -280,7 +284,10 @@ fun BookOpening(state: BookOpeningState, onOpen: (String) -> Unit) {
                         topEnd = 12.dp * this, bottomEnd = 12.dp * this,
                     )
                 }
-                Cover(taken.book, Modifier.fillMaxSize(), mark = taken.mark, shape = shape)
+                Cover(
+                    taken.book, Modifier.fillMaxSize(), mark = taken.mark, shape = shape,
+                    onPicture = { pictured = true },
+                )
                 // the spine goes wherever the front does
                 val across = wide * spine / cover.width
                 if (taken.spined) Spine(

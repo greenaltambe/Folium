@@ -575,10 +575,11 @@ class ReaderScreenViewModel(
         initialValue = ReaderThemes.builtIn
     )
 
+    // read from the start, or the footer is first drawn as it comes and then as it was set
     val statusBar: StateFlow<StatusBarPreferences> =
         readerPreferencesRepository.statusBarFlow.stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
+            started = SharingStarted.Eagerly,
             initialValue = StatusBarPreferences()
         )
 

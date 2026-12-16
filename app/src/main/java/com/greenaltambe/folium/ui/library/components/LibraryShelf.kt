@@ -720,7 +720,8 @@ internal fun Cover(
     modifier: Modifier = Modifier,
     mark: Float? = null,
     shape: Shape = coverShape,
-) = Cover(book.title, book.author, book.coverPath, modifier, mark, shape)
+    onPicture: () -> Unit = {}, // once the picture is there, or is not coming
+) = Cover(book.title, book.author, book.coverPath, modifier, mark, shape, onPicture)
 
 /** The same for a book known only by its name and [picture], if it has one. */
 @Composable
@@ -731,6 +732,7 @@ internal fun Cover(
     modifier: Modifier = Modifier,
     mark: Float? = null,
     shape: Shape = coverShape,
+    onPicture: () -> Unit = {},
 ) {
     var unreadable by remember(picture) { mutableStateOf(false) }
 
@@ -775,7 +777,11 @@ internal fun Cover(
                 model = picture,
                 contentDescription = null, // the book says which it is
                 contentScale = ContentScale.Crop,
-                onError = { unreadable = true },
+                onSuccess = { onPicture() },
+                onError = {
+                    unreadable = true
+                    onPicture()
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }
