@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.library.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
@@ -80,17 +81,7 @@ internal fun StatusPills(
             .padding(horizontal = 12.dp),
     ) {
         statusChoices(books, only).forEach { status ->
-            // the one chosen is brought into sight, having perhaps been swiped to
-            val inSight = remember { BringIntoViewRequester() }
-            var size by remember { mutableStateOf(IntSize.Zero) }
-            // with the row's own margin beside it, so that at either end the row goes all the way
-            val margin = with(LocalDensity.current) { 12.dp.toPx() }
-            LaunchedEffect(only == status, size) {
-                if (only == status && size != IntSize.Zero) inSight.bringIntoView(
-                    Rect(-margin, 0f, size.width + margin, size.height.toFloat()),
-                )
-            }
-            Box(Modifier.bringIntoViewRequester(inSight).onSizeChanged { size = it }) {
+            InSight(only == status) {
                 CountPill(
                     label = status?.label ?: "All",
                     icon = status?.icon ?: Ph.SquaresFour,
@@ -101,6 +92,22 @@ internal fun StatusPills(
             }
         }
     }
+}
+
+/** Scrolls its row to show the whole of [content] while it is [chosen]. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun InSight(chosen: Boolean, content: @Composable () -> Unit) {
+    val inSight = remember { BringIntoViewRequester() }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    // with the row's own margin beside it, so that at either end the row goes all the way
+    val margin = with(LocalDensity.current) { 12.dp.toPx() }
+    LaunchedEffect(chosen, size) {
+        if (chosen && size != IntSize.Zero) inSight.bringIntoView(
+            Rect(-margin, 0f, size.width + margin, size.height.toFloat()),
+        )
+    }
+    Box(Modifier.bringIntoViewRequester(inSight).onSizeChanged { size = it }) { content() }
 }
 
 /** One of a row of small pills: what it shows, and how many there are. */

@@ -1,5 +1,6 @@
 package com.greenaltambe.folium.ui.journal
 
+import com.greenaltambe.folium.ui.library.components.InSight
 import com.greenaltambe.folium.ui.theme.StatusShade
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.greenaltambe.folium.ui.theme.steadyStatusBars
@@ -320,22 +321,24 @@ fun JournalScreen(
                                         .padding(horizontal = 12.dp),
                                 ) {
                                     Kind.entries.forEach {
-                                        CountPill(
-                                            label = it.label,
-                                            icon = it.icon,
-                                            count = when (it) {
-                                                Kind.BOOKMARKS -> marks.orEmpty()
-                                                Kind.HIGHLIGHTS -> passages.orEmpty()
-                                        Kind.WORDS -> looked.orEmpty()
-                                                Kind.NOTES -> passages.orEmpty()
-                                                    .filter { entry -> entry.note != null }
-                                            }.count { entry ->
-                                                if (it == Kind.WORDS) !isPassage(entry.words)
-                                                else entry.bookHash in byHash
-                                            },
-                                            selected = kind == it,
-                                            onClick = { kind = it },
-                                        )
+                                        InSight(kind == it) {
+                                            CountPill(
+                                                label = it.label,
+                                                icon = it.icon,
+                                                count = when (it) {
+                                                    Kind.BOOKMARKS -> marks.orEmpty()
+                                                    Kind.HIGHLIGHTS -> passages.orEmpty()
+                                            Kind.WORDS -> looked.orEmpty()
+                                                    Kind.NOTES -> passages.orEmpty()
+                                                        .filter { entry -> entry.note != null }
+                                                }.count { entry ->
+                                                    if (it == Kind.WORDS) !isPassage(entry.words)
+                                                    else entry.bookHash in byHash
+                                                },
+                                                selected = kind == it,
+                                                onClick = { kind = it },
+                                            )
+                                        }
                                     }
                                 }
                             }
