@@ -65,6 +65,7 @@ import androidx.navigation.NavGraphBuilder
 import com.greenaltambe.folium.ui.folders.FoldersScreen
 import com.greenaltambe.folium.ui.journal.JournalScreen
 import com.greenaltambe.folium.ui.discover.DiscoverScreen
+import androidx.navigation.compose.DefaultNavTransitions
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
@@ -215,6 +216,16 @@ fun Navigator(
                 animationSpec = glide,
                 targetOffset = { it / 4 }
             ) + fadeOut(glideFade, targetAlpha = 0.5f)
+        },
+        // Predictive Back has separate defaults, including a scale-down on exit.
+        // Match the Settings toolbar's page transition for the system gesture too.
+        predictivePopEnterTransition = { edge ->
+            if (initialState.destination.hasRoute<FoliumAppScreen.Settings>()) arrive()
+            else DefaultNavTransitions.predictivePopEnterTransition.invoke(this, edge)
+        },
+        predictivePopExitTransition = { edge ->
+            if (initialState.destination.hasRoute<FoliumAppScreen.Settings>()) leave()
+            else DefaultNavTransitions.predictivePopExitTransition.invoke(this, edge)
         },
         popEnterTransition = {
             slideIntoContainer(

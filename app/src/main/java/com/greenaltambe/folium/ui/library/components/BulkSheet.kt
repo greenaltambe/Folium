@@ -167,7 +167,7 @@ internal fun BulkSheet(
                 }
                 if (whole != null) {
                     // the one being read, else the next to be
-                    val next = ShelfEntry.Stack(whole, last).takeIf { last.isNotEmpty() }?.lead
+                    val next = ShelfEntry.Stack(whole, last).nextToRead
                     RowGroup {
                         if (next != null) {
                             ActionRow(

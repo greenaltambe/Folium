@@ -746,11 +746,6 @@ fun ReaderContent(
                                 pageShown = true
                                 bookOpening.pageShown()
                             },
-                            mayPeek = !showToc && !showSaved && !showSearch && !showSettings &&
-                                    !showMore && !showFootnote && !showHighlight && !showImage &&
-                                    !showDictionary && !showSend && !showInfo && !showChrome &&
-                                    !editingTaps && draft == null && aid == null && !resting &&
-                                    !takingBreak,
                             onBrightnessSwipe = { swipeBrightness(it) },
                             onBrightnessSwipeEnd = {
                                 dial = null

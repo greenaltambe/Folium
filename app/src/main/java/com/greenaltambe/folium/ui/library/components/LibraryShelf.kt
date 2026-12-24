@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,10 +41,12 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -211,9 +214,21 @@ data class TakenBook(
     val spined: Boolean = true, // false for a cover from the grid, which shows no spine
 )
 
+// Share the loaded material across status pages and grouping changes.
+@Composable
+internal fun rememberShelfStyle(): ShelfStyle {
+    val preferences = (LocalContext.current.applicationContext as FoliumApplication)
+        .container.readerPreferencesRepository
+    val style by remember(preferences) { preferences.shelfStyleFlow }
+        .collectAsState(ShelfStyle.WOOD)
+    return style
+}
+
 /** The library as a bookcase: books standing in rows, each row on its own board. */
 @Composable
-fun LibraryShelf(
+internal fun LibraryShelf(
+    style: ShelfStyle,
+    page: String?, // null for the whole library
     sections: List<Section>,
     top: Dp, // room for what floats over the first
     bottom: Dp, // room to scroll the last shelf clear of what floats over it
@@ -229,15 +244,14 @@ fun LibraryShelf(
     onPick: (String) -> Unit,
     numbered: Boolean, // whether to say which volume each is
     modifier: Modifier = Modifier,
-    booksShown: () -> Float = { 1f }, // the books only: the bookcase stays put
+    booksShown: () -> Float = { 1f },
+    caseShown: () -> Float = { 1f },
 ) {
-    val preferences = (LocalContext.current.applicationContext as FoliumApplication)
-        .container.readerPreferencesRepository
-    val style by remember(preferences) { preferences.shelfStyleFlow }
-        .collectAsState(ShelfStyle.WOOD)
     val wood = rememberWood(style, dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f)
 
-    BoxWithConstraints(modifier.fillMaxSize().background(wood.back)) {
+    BoxWithConstraints(
+        modifier.fillMaxSize().clipToBounds().background(wood.back).background(wood.backShade)
+    ) {
         // as many to a shelf as the screen has room for, never fewer than three
         val across = ((maxWidth - SIDE * 2 + GAP) / (NARROWEST + GAP)).toInt().coerceAtLeast(3)
         // a heading goes over the first shelf of its section
@@ -254,14 +268,19 @@ fun LibraryShelf(
         }
         // empty boards carry the bookcase on to the foot of the screen
         val slot = (maxWidth - SIDE * 2 - GAP * (across - 1)) / across
-        val tall = HEADROOM + slot * 1.5f + LIP + DEPTH - STAND
+        // Headings and empty rows reserve equal space on both sides of a swipe.
+        val above = if (groupPlates) maxOf(HEADROOM, with(LocalDensity.current) { 16.sp.toDp() } + 16.dp)
+        else HEADROOM
+        val tall = above + slot * 1.5f + LIP + DEPTH - STAND
         val boards = maxOf(shelves.size, ceil(maxHeight / tall).toInt())
 
         // a book coming back may have moved along: its shelf has to be in sight to take it
-        val rows = rememberLazyListState()
+        val library = rememberLazyListState()
+        val opened = rememberSaveable(page, saver = LazyListState.Saver) { LazyListState() }
+        val rows = if (page == null) library else opened
         val returning = LocalBookOpening.current.from
         ReportScroll(rows)
-        LaunchedEffect(shelves, returning?.book?.uri, returning?.copy) {
+        LaunchedEffect(rows, shelves, returning?.book?.uri, returning?.copy) {
             val row = shelves.indexOfFirst { (_, entries, copy) ->
                 copy == returning?.copy &&
                         entries.any { entry -> entry.books.any { it.book.uri == returning.book.uri } }
@@ -271,67 +290,62 @@ fun LibraryShelf(
         }
 
         LazyColumn(
-            Modifier.fillMaxSize(), state = rows,
+            Modifier.fillMaxSize().graphicsLayer { alpha = caseShown() },
+            state = rows,
             contentPadding = PaddingValues(bottom = bottom),
         ) {
-            // the top of the case, behind the floating bar: a board, not more of the wall
-            item {
-                Spacer(Modifier.fillMaxWidth().height(top).drawBehind { header(wood) })
-            }
+            item { Spacer(Modifier.fillMaxWidth().height(top).drawBehind { header(wood) }) }
             items(boards) { index ->
                 val (named, entries, copy) =
                     shelves.getOrNull(index) ?: Triple(null, emptyList<ShelfEntry>(), "")
                 val heading = named.takeIf { groupPlates }
-                val above = if (heading == null) HEADROOM
-                else maxOf(HEADROOM, with(LocalDensity.current) { 16.sp.toDp() } + 16.dp)
-                Box {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(GAP),
-                    verticalAlignment = Alignment.Bottom,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .drawBehind { shelf(wood, index) }
-                        // the whole row fades as one, after the wood: a part-faded layer is cut
-                        // off at its edges, which for a single book loses its shadow and the
-                        // volumes behind it until the fade ends
-                        .arriving(booksShown)
-                        .padding(
-                            start = SIDE, end = SIDE,
-                            top = above, bottom = LIP + DEPTH - STAND,
-                        ),
-                ) {
-                    entries.forEach { entry ->
-                        val place = Modifier.weight(1f)
-                        key(entry.key) {
-                            when (entry) {
-                                is ShelfEntry.One -> ShelfBook(
-                                    entry.shelved, onTake, onHeld, place,
-                                    onMore = onMore,
-                                    picking = selected != null,
-                                    picked = selected?.indexOf(entry.shelved.book.uri)
-                                        ?.takeIf { it >= 0 },
-                                    onPick = onPick,
-                                    numbered = numbered,
-                                    copy = copy,
-                                )
-                                is ShelfEntry.Stack -> ShelfStack(
-                                    entry, onOpenSeries,
-                                    onSeriesMore.takeIf { selected == null }, countPlates, place,
-                                    picking = selected != null,
-                                    picked = selected?.containsAll(entry.books.map { it.book.uri }) == true,
-                                    onPickAll = onPickAll,
-                                )
+                Box(Modifier.height(tall).drawBehind { shelf(wood, index) }) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(GAP),
+                        verticalAlignment = Alignment.Bottom,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            // the whole row fades as one, after the wood: a part-faded layer is cut
+                            // off at its edges, which for a single book loses its shadow and the
+                            // volumes behind it until the fade ends
+                            .arriving(booksShown)
+                            .padding(
+                                start = SIDE, end = SIDE,
+                                top = above, bottom = LIP + DEPTH - STAND,
+                            ),
+                    ) {
+                        entries.forEach { entry ->
+                            val place = Modifier.weight(1f)
+                            key(entry.key) {
+                                when (entry) {
+                                    is ShelfEntry.One -> ShelfBook(
+                                        entry.shelved, onTake, onHeld, place,
+                                        onMore = onMore,
+                                        picking = selected != null,
+                                        picked = selected?.indexOf(entry.shelved.book.uri)
+                                            ?.takeIf { it >= 0 },
+                                        onPick = onPick,
+                                        numbered = numbered,
+                                        copy = copy,
+                                    )
+                                    is ShelfEntry.Stack -> ShelfStack(
+                                        entry, onOpenSeries,
+                                        onSeriesMore.takeIf { selected == null }, countPlates, place,
+                                        picking = selected != null,
+                                        picked = selected?.containsAll(entry.books.map { it.book.uri }) == true,
+                                        onPickAll = onPickAll,
+                                    )
+                                }
                             }
                         }
+                        // a part-filled shelf keeps its books the same size
+                        repeat(across - entries.size) {
+                            Spacer(Modifier.weight(1f).aspectRatio(2f / 3f))
+                        }
                     }
-                    // a part-filled shelf keeps its books the same size
-                    repeat(across - entries.size) {
-                        Spacer(Modifier.weight(1f).aspectRatio(2f / 3f))
+                    if (heading != null) {
+                        Plaque(heading, Modifier.arriving(booksShown))
                     }
-                }
-                if (heading != null) {
-                    Plaque(heading, Modifier.arriving(booksShown))
-                }
                 }
             }
         }
@@ -555,11 +569,7 @@ private fun ShelfBook(
     copy: String = "", // which of its places on the shelves this is
 ) {
     val book = shelved.book
-    val mark = if (series != null) null else when (shelved.status) {
-        ReadStatus.READING -> (shelved.fraction ?: 0f).coerceAtMost(0.99f)
-        ReadStatus.FINISHED -> 1f
-        else -> null
-    }
+    val mark = if (series != null) null else shelved.progressMark
     val press = remember { MutableInteractionSource() }
     val held by press.collectIsPressedAsState()
     // 0 at rest, 1 drawn out, turned and open: all of it moves together

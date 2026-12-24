@@ -41,7 +41,15 @@ data class ShelvedBook(
     val seriesIndex: Double? = null,
     val collections: List<BookCollection> = emptyList(), // Favourites first, then by name
     val seriesByHand: Boolean = false, // the reader changed it, so there is a file's to go back to
-)
+) {
+    // Keep saved progress intact when a book is manually marked as reading again.
+    val progressMark: Float?
+        get() = when (status) {
+            ReadStatus.READING -> (fraction ?: 0f).coerceIn(0f, 0.99f)
+            ReadStatus.FINISHED -> 1f
+            else -> null
+        }
+}
 
 /** One place on a shelf: a book, or a series standing together. */
 sealed interface ShelfEntry {
@@ -56,11 +64,12 @@ sealed interface ShelfEntry {
     data class Stack(val name: String, override val books: List<ShelvedBook>) : ShelfEntry {
         override val key get() = "series:$name"
 
-        /** The one on top: being read, else the next to read. */
-        val lead
+        val nextToRead: ShelvedBook?
             get() = books.find { it.status == ReadStatus.READING }
-                ?: books.find { it.status != ReadStatus.FINISHED }
-                ?: books.first()
+                ?: books.find { it.status == ReadStatus.UNREAD }
+
+        // Even a completed series still needs a cover.
+        val lead get() = nextToRead ?: books.first()
     }
 }
 
@@ -317,6 +326,20 @@ fun layOut(books: List<ShelvedBook>, group: LibraryGroup, opened: String?): List
 /** The key of the section that gathers the groups of one. */
 const val OTHERS = "\u0000others"
 
+// Status and collection names stay visible even when only one book matches.
+internal fun groupsToGather(group: LibraryGroup, sections: List<Section>): Set<String> =
+    when (group) {
+        LibraryGroup.STATUS, LibraryGroup.COLLECTION -> emptySet()
+        else -> smallGroups(sections)
+    }
+
+// An open category keeps its membership even when search would regroup singletons into Others.
+internal fun withinCategory(matches: List<ShelvedBook>, section: Section?): List<ShelvedBook> {
+    if (section == null) return emptyList()
+    val members = section.entries.flatMap { it.books }.mapTo(hashSetOf()) { it.book.uri }
+    return matches.filter { it.book.uri in members }
+}
+
 /** The groups holding one place only, when there are enough of them to be worth gathering. */
 fun smallGroups(sections: List<Section>): Set<String> =
     sections.filter { it.heading != null && it.entries.size == 1 }.map { it.key }.toSet()
@@ -407,10 +430,9 @@ private fun order(sort: LibrarySort, reversed: Boolean): Comparator<ShelvedBook>
         LibrarySort.SERIES -> compareBy<ShelvedBook> { it.series == null }
             .then(turned(compareBy(NATURAL) { it.series.orEmpty() }))
             .then(byVolume)
-        LibrarySort.PROGRESS -> compareBy<ShelvedBook> { it.status == ReadStatus.FINISHED }
-            .then(turned(of {
-                if (it.status == ReadStatus.UNREAD) 0f else it.fraction ?: 0f
-            }.reversed()))
+        LibrarySort.PROGRESS -> turned(of {
+            it.progressMark ?: if (it.status == ReadStatus.SET_ASIDE) it.fraction ?: 0f else 0f
+        }.reversed())
         LibrarySort.ADDED -> turned(of { it.addedAt }.reversed())
     }.then(byTitle)
 }

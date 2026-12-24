@@ -92,7 +92,6 @@ internal class WebViewBridgeState {
     var shownOnce = false // the first page of the book has been seen
     var isPageLoaded: Boolean = false // true after onPageFinished, false while a chapter loads
     var seen: PagePosition? = null // the last reading of the page; null once it has been moved
-    var onSeen: (() -> Unit)? = null
     var handledNavigationId: Int = -1 // last navigation request whose scroll target was applied
     var edgePullDetector: EdgePullDetector? = null
     var positionMoved = false
@@ -143,8 +142,6 @@ internal fun EpubWebView(
     onBrightnessSwipe: (by: Float) -> Unit = {}, // as a share of the page's height, up is more
     onBrightnessSwipeEnd: () -> Unit = {},
     onShown: () -> Unit = {}, // a chapter is ready to be seen
-    // nothing is over the page, so the one before may be pictured ahead of time
-    mayPeek: Boolean = false,
     // optional: only needed if something wants to draw feedback while the user pulls
     onEdgePullStateChanged: (EdgePullState) -> Unit = {},
 ) {
@@ -164,7 +161,6 @@ internal fun EpubWebView(
     val latestOnBrightnessSwipe by rememberUpdatedState(onBrightnessSwipe)
     val latestOnBrightnessSwipeEnd by rememberUpdatedState(onBrightnessSwipeEnd)
     val latestOnShown by rememberUpdatedState(onShown)
-    val latestMayPeek by rememberUpdatedState(mayPeek)
     val latestFragment by rememberUpdatedState(pendingFragment)
     val latestSearch by rememberUpdatedState(pendingSearch)
     val latestProgress by rememberUpdatedState(initialProgress)
@@ -340,12 +336,7 @@ internal fun EpubWebView(
 
                 var waitingTurns = 0 // taps made while a page was still turning; back is negative
 
-                fun mark(seen: PagePosition) = PageMark(
-                    latestChapterIndex, seen.screen, seen.screens,
-                    look = listOf(latestPreferences, latestHighlights, width, height).hashCode(),
-                )
-
-                fun beginTurn(step: Int, quick: Boolean = false, held: Boolean = false) = turner.begin(
+                fun beginTurn(step: Int, quick: Boolean = false) = turner.begin(
                     view = this,
                     step = step,
                     style = latestPreferences.turnAnimation,
@@ -355,34 +346,14 @@ internal fun EpubWebView(
                     grab = grab,
                     move = ::movePage,
                     quick = quick,
-                    held = held,
-                    here = bridgeState.seen?.let(::mark),
                 )
-
-                // once the reader has rested on a page, the one before is pictured
-                val peek = Runnable {
-                    val seen = bridgeState.seen ?: return@Runnable
-                    if (latestMayPeek && latestPreferences.paged && animates() &&
-                        bridgeState.isPageLoaded && !bridgeState.touching && !isSelecting &&
-                        hasWindowFocus() // not while a sheet is up
-                    ) {
-                        turner.peek(
-                            this, mark(seen),
-                            latestPreferences.backgroundColor ?: android.graphics.Color.WHITE,
-                        ) { step -> evaluateJavascript(buildTurnPageScript(step), null) }
-                    }
-                }
-                bridgeState.onSeen = {
-                    removeCallbacks(peek)
-                    postDelayed(peek, PEEK_AFTER_MS)
-                }
 
                 // a turn made by a tap
                 fun turnPage(step: Int) {
                     if (!bridgeState.isPageLoaded || turner.isReturning) return
-                    if (!animates()) {
+                    if (!animates() && !turner.isBusy) {
                         waitingTurns = 0
-                        turner.finishNow()
+                        turner.forgetSpare()
                         movePage(step)
                     } else if (turner.isBusy) {
                         // every tap gets its turn: this one waits, and the one showing speeds up
@@ -744,15 +715,15 @@ internal fun EpubWebView(
                                 bridgeState.isPageLoaded && !turner.isReturning
                             ) {
                                 dragStep = if (along < 0) 1 else -1
-                                animating = animates()
+                                animating = animates() && !turner.isBusy
                                 progress = 0f
                                 // the WebView must not go on to treat this as a long press
                                 val cancel = MotionEvent.obtain(event)
                                 cancel.action = MotionEvent.ACTION_CANCEL
                                 view.onTouchEvent(cancel)
                                 cancel.recycle()
-                                waitingTurns = 0 // the finger takes over
-                                if (animating) beginTurn(dragStep, held = true)
+                                if (animating) beginTurn(dragStep)
+                                else if (turner.isBusy) turner.hurry()
                             }
                             if (dragStep != 0) {
                                 val length = if (vertical) view.height else view.width
@@ -761,7 +732,7 @@ internal fun EpubWebView(
                                 lean = atan2(-across, abs(along) + length / 4f)
                                 if (animating) turner.drag(progress, lean)
                                 // nothing to follow the finger with, so do not wait for it to lift
-                                else if (!turned && -dragStep * along >
+                                else if (!animates() && !turned && -dragStep * along >
                                     SWIPE_FAR * resources.displayMetrics.density
                                 ) {
                                     turned = true
@@ -777,7 +748,7 @@ internal fun EpubWebView(
                                 ?: 0f
                             // positive when flicked the way of the turn
                             val flick = -dragStep * speed / resources.displayMetrics.density
-                            val far = if (animating) progress > 0.15f
+                            val far = if (animates()) progress > 0.15f
                             else abs(along) > SWIPE_FAR * resources.displayMetrics.density
                             // a light flick is enough; one the other way takes it back
                             endDrag(finish = flick > 200 || far && flick > -200)
@@ -938,7 +909,6 @@ internal fun reportPosition(
             )
         }.getOrNull()?.let {
             bridgeState.seen = it
-            bridgeState.onSeen?.invoke()
             onPosition(it)
         }
     }
@@ -995,5 +965,4 @@ private fun applyScrollTarget(
 
 private const val FADE_IN_MS = 160L // a newly loaded chapter appearing
 private const val FIRST_FADE_IN_MS = 500L // a book just opened
-private const val PEEK_AFTER_MS = 400L // resting this long on a page
 private const val SWIPE_FAR = 24 // dp dragged that turns a page without a flick

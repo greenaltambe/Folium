@@ -33,6 +33,53 @@ class ShelvingTest {
         assertEquals(ReadStatus.UNREAD, statusOf("UNREAD", progress(0.5)))
     }
 
+    private fun volume(status: ReadStatus, fraction: Float? = null) =
+        ShelvedBook(book(status.name, "Writer", status.name), status, fraction, 0, 0)
+
+    @Test
+    fun progressOrderIncludesManualStatusesInBothDirections() {
+        val ordered = listOf(
+            volume(ReadStatus.FINISHED, 0.2f), volume(ReadStatus.READING, 1f),
+            volume(ReadStatus.SET_ASIDE, 0.6f), volume(ReadStatus.UNREAD, 0.8f),
+        )
+        assertEquals(ordered, arrange(ordered.reversed(), "", LibrarySort.PROGRESS))
+        assertEquals(ordered.reversed(), arrange(ordered, "", LibrarySort.PROGRESS, true))
+        assertEquals(listOf(1f, 0.99f, null, null), ordered.map { it.progressMark })
+        assertEquals(1f, ordered[1].fraction)
+    }
+
+    @Test
+    fun seriesRecommendationsSkipPausedAndCompletedVolumes() {
+        val finished = volume(ReadStatus.FINISHED)
+        val paused = volume(ReadStatus.SET_ASIDE)
+        val unread = volume(ReadStatus.UNREAD)
+        val reading = volume(ReadStatus.READING)
+        fun stack(vararg books: ShelvedBook) = ShelfEntry.Stack("Series", books.toList())
+        assertEquals(reading, stack(paused, unread, reading).nextToRead)
+        assertEquals(unread, stack(paused, unread).nextToRead)
+        assertEquals(null, stack(finished, paused).nextToRead)
+        assertEquals(null, stack(finished).nextToRead)
+        assertEquals(finished, stack(finished).lead)
+    }
+
+    @Test
+    fun statusHeadingsSurviveSingletonGrouping() {
+        val books = ReadStatus.entries.map { volume(it) }
+        val groups = layOut(books, LibraryGroup.STATUS, null)
+        val shown = gather(groups, groupsToGather(LibraryGroup.STATUS, groups))
+        assertEquals(ReadStatus.entries.map { it.label }, shown.map { it.heading })
+    }
+
+    @Test
+    fun searchingAnOpenCategoryKeepsItsMembersAndMatchOrder() {
+        val first = volume(ReadStatus.READING)
+        val second = volume(ReadStatus.UNREAD)
+        val other = volume(ReadStatus.FINISHED)
+        val category = layOut(listOf(first, second), LibraryGroup.AUTHOR, null).single()
+        assertEquals(emptyList<ShelvedBook>(), withinCategory(listOf(other), category))
+        assertEquals(listOf(second, first), withinCategory(listOf(second, other, first), category))
+    }
+
     @Test
     fun searchesAndSorts() {
         val books = shelve(

@@ -77,7 +77,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.greenaltambe.folium.ui.library.ReadStatus
 import com.greenaltambe.folium.ui.library.Section
 import com.greenaltambe.folium.ui.library.ShelfEntry
 import com.greenaltambe.folium.ui.library.ShelvedBook
@@ -337,11 +336,7 @@ internal fun BookCell(
     modifier: Modifier = Modifier,
 ) {
     val book = shelved.book
-    val mark = when (shelved.status) {
-        ReadStatus.READING -> (shelved.fraction ?: 0f).coerceAtMost(0.99f)
-        ReadStatus.FINISHED -> 1f
-        else -> null
-    }
+    val mark = shelved.progressMark
     val number = shelved.seriesIndex?.takeIf { numbered }?.let { "Book ${volume(it)}" }
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()

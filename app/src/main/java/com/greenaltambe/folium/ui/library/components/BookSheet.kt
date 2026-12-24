@@ -60,6 +60,7 @@ import androidx.core.net.toUri
 import androidx.core.text.HtmlCompat
 import com.greenaltambe.folium.data.parser.FileDetails
 import com.greenaltambe.folium.ui.icons.Ph
+import kotlin.math.roundToInt
 import com.greenaltambe.folium.ui.library.ReadStatus
 import com.greenaltambe.folium.ui.library.ShelvedBook
 import com.greenaltambe.folium.ui.library.firstAuthor
@@ -196,10 +197,10 @@ private fun Summary(shown: ShelvedBook, onCover: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = quiet,
             )
-            val read = shown.fraction?.takeIf { shown.status == ReadStatus.READING }
+            val read = shown.progressMark?.takeIf { shown.status == ReadStatus.READING }
             if (read != null) {
                 Text(
-                    "${(read * 100).toInt()}% read",
+                    "${(read * 100).roundToInt()}% read",
                     style = MaterialTheme.typography.bodyMedium,
                     color = quiet,
                 )

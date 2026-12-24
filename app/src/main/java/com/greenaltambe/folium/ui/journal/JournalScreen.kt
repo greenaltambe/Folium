@@ -42,6 +42,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -138,6 +140,13 @@ private enum class Kind(val label: String, val icon: ImageVector) {
 
 private class BookEntries(val book: Book, val entries: List<Saved>)
 
+private class JournalTab(
+    val loading: Boolean,
+    val here: List<Saved>,
+    val listed: List<Saved>,
+    val groups: List<BookEntries>,
+)
+
 /** Every book's saved places. [books] is null while the library is being read. */
 @Composable
 fun JournalScreen(
@@ -159,12 +168,14 @@ fun JournalScreen(
     var lookingUp by rememberSaveable { mutableStateOf(false) } // that word, again
     var openedDay by rememberSaveable { mutableStateOf<Long?>(null) } // of the week
     var picked by rememberSaveable { mutableStateOf<Narrow?>(null) } // of the words
-    var kind by rememberSaveable { mutableStateOf(Kind.BOOKMARKS) }
+    val pager = rememberPagerState { Kind.entries.size }
+    val active = Kind.entries[pager.currentPage]
+    val lists = Kind.entries.map { rememberLazyListState() }
     var search by rememberSaveable { mutableStateOf<String?>(null) } // null while not searching
     val query = search.orEmpty()
     LaunchedEffect(showWords) {
         if (showWords) {
-            kind = Kind.WORDS
+            pager.scrollToPage(Kind.WORDS.ordinal)
             search = null
             picked = null
             onWordsShown()
@@ -173,42 +184,49 @@ fun JournalScreen(
     val told = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    val marks = bookmarks?.map { it.saved(journal) }
-    val passages = highlights?.map { it.saved(journal) }
-    val looked = words?.map { it.saved(journal) }
-    val saved = when (kind) {
-        Kind.WORDS -> looked
-        Kind.BOOKMARKS -> marks
-        Kind.HIGHLIGHTS -> passages
-        Kind.NOTES -> passages?.filter { it.note != null }
-    }
-
-    // books taken out of the library keep their places, unshown, until they are back
-    val byHash = books.orEmpty().map { it.book }.associateBy { it.contentHash }
-    // but words are learnt whether or not their book is still here
-    val here = saved.orEmpty().filter { kind == Kind.WORDS || it.bookHash in byHash }
+    val marks = remember(bookmarks, journal) { bookmarks?.map { it.saved(journal) } }
+    val passages = remember(highlights, journal) { highlights?.map { it.saved(journal) } }
+    val looked = remember(words, journal) { words?.map { it.saved(journal) } }
+    val byHash = remember(books) { books.orEmpty().map { it.book }.associateBy { it.contentHash } }
     val wanted = normalizeForSearch(query).trim()
-    val shown = here.filter { entry ->
-        val book = byHash[entry.bookHash]
-        wanted.isEmpty() ||
-                listOf(
-                    entry.words, entry.note.orEmpty(), entry.meaning.orEmpty(),
-                    book?.title.orEmpty(), book?.author.orEmpty(),
-                )
-                    .any { normalizeForSearch(it).contains(wanted, ignoreCase = true) }
+    val overWords = search == null
+    val stage = picked
+    // The pager can show two different lists at once. Build only the tabs in use.
+    val tabs = remember(marks, passages, looked, byHash, wanted, overWords, stage, tricky) {
+        Kind.entries.associateWith { kind ->
+            lazy(LazyThreadSafetyMode.NONE) {
+                val saved = when (kind) {
+                    Kind.WORDS -> looked
+                    Kind.BOOKMARKS -> marks
+                    Kind.HIGHLIGHTS -> passages
+                    Kind.NOTES -> passages?.filter { it.note != null }
+                }
+                // Words remain available even if their book has left the library.
+                val here = saved.orEmpty().filter { kind == Kind.WORDS || it.bookHash in byHash }
+                val listed = here.filter { entry ->
+                    val book = byHash[entry.bookHash]
+                    when {
+                        kind == Kind.WORDS && overWords && stage != null ->
+                            entry.word?.let { !isPassage(it.word) && stage.takes(it, tricky) } == true
+                        wanted.isEmpty() -> true
+                        else -> listOf(
+                            entry.words, entry.note.orEmpty(), entry.meaning.orEmpty(),
+                            book?.title.orEmpty(), book?.author.orEmpty(),
+                        ).any { normalizeForSearch(it).contains(wanted, ignoreCase = true) }
+                    }
+                }
+                // Words have a single chronological list. Other tabs group entries by book.
+                val groups = if (kind == Kind.WORDS) emptyList() else listed.groupBy { it.bookHash }
+                    .map { (hash, entries) -> BookEntries(byHash.getValue(hash), entries) }
+                    .sortedByDescending { group -> group.entries.maxOf { it.createdAt } }
+                JournalTab(saved == null, here, listed, groups)
+            }
+        }
     }
-    // the header over the words, and the stage picked there, are put away while searching
-    val overWords = kind == Kind.WORDS && search == null
-    val listed = if (!overWords || picked == null) shown else shown.filter { entry ->
-        entry.word?.let { !isPassage(it.word) && picked?.takes(it, tricky) == true } == true
-    }
-    // the book last marked comes first; within one, places stand in reading order
-    val groups = listed.filter { it.bookHash in byHash }.groupBy { it.bookHash }
-        .map { (hash, entries) -> BookEntries(byHash.getValue(hash), entries) }
-        .sortedByDescending { group -> group.entries.maxOf { it.createdAt } }
+    val current = tabs.getValue(active).value
 
     // books and authors among those with something in this list
-    val marked = here.map { it.bookHash }.toSet()
+    val marked = current.here.map { it.bookHash }.toSet()
     val suggestions = suggest(books.orEmpty().filter { it.book.contentHash in marked }, query)
         .filterNot { it is Suggestion.OfSeries } // not looked for here
     var typing by remember { mutableStateOf(false) } // in the search field
@@ -220,7 +238,7 @@ fun JournalScreen(
 
     val export = rememberHighlightExport { only ->
         markdown(
-            groups.filter { only == null || it.book.contentHash == only }.map { group ->
+            current.groups.filter { only == null || it.book.contentHash == only }.map { group ->
                 journal.load(group.book.uri)
                 Marked(
                     group.book.title, group.book.author,
@@ -231,7 +249,6 @@ fun JournalScreen(
             }
         )
     }
-    val exports = kind == Kind.HIGHLIGHTS || kind == Kind.NOTES
 
     fun remove(entry: Saved, what: String) {
         entry.delete()
@@ -245,16 +262,13 @@ fun JournalScreen(
     }
 
     val scrolled = remember { mutableStateOf(false) }
-    val list = rememberLazyListState()
-    ReportScroll(list, scrolled)
-    // another list starts at its top
-    LaunchedEffect(kind) { list.scrollToItem(0) }
+    ReportScroll(lists[pager.currentPage], scrolled)
     BackHandler(search != null) { search = null }
     // the pills are out of the way while going down the list, back on the way up, as the
     // library's are. Not from under a finger that is exploring the screen, though
     val context = LocalContext.current
     var scrolledAway by remember { mutableStateOf(false) }
-    LaunchedEffect(kind, search == null) { scrolledAway = false }
+    LaunchedEffect(pager.targetPage, search == null) { scrolledAway = false }
     val scrolls = remember {
         val spoken = context.getSystemService(AccessibilityManager::class.java)
         object : NestedScrollConnection {
@@ -291,8 +305,8 @@ fun JournalScreen(
                             // the library's own islands, so that searching moves as it does there
                             SearchIslands(
                                 Ph.BookmarksSimple, "Journal", // words are counted as words, the rest by their books
-                                if (kind != Kind.WORDS) count(groups.size, "book")
-                                else count(here.count { !isPassage(it.words) }, "word"),
+                                if (active != Kind.WORDS) count(current.groups.size, "book")
+                                else count(current.here.count { !isPassage(it.words) }, "word"),
                                 "Words, title or author",
                                 query = search,
                                 onQueryChange = { search = it },
@@ -320,23 +334,28 @@ fun JournalScreen(
                                         .horizontalScroll(rememberScrollState())
                                         .padding(horizontal = 12.dp),
                                 ) {
-                                    Kind.entries.forEach {
-                                        InSight(kind == it) {
+                                    Kind.entries.forEach { tab ->
+                                        val selected = pager.targetPage == tab.ordinal
+                                        InSight(selected) {
                                             CountPill(
-                                                label = it.label,
-                                                icon = it.icon,
-                                                count = when (it) {
+                                                label = tab.label,
+                                                icon = tab.icon,
+                                                count = when (tab) {
                                                     Kind.BOOKMARKS -> marks.orEmpty()
                                                     Kind.HIGHLIGHTS -> passages.orEmpty()
-                                            Kind.WORDS -> looked.orEmpty()
-                                                    Kind.NOTES -> passages.orEmpty()
-                                                        .filter { entry -> entry.note != null }
+                                                    Kind.WORDS -> looked.orEmpty()
+                                                    Kind.NOTES -> passages.orEmpty().filter { it.note != null }
                                                 }.count { entry ->
-                                                    if (it == Kind.WORDS) !isPassage(entry.words)
+                                                    if (tab == Kind.WORDS) !isPassage(entry.words)
                                                     else entry.bookHash in byHash
                                                 },
-                                                selected = kind == it,
-                                                onClick = { kind = it },
+                                                selected = selected,
+                                                onClick = {
+                                                    scope.launch {
+                                                        if (Motion.extras) pager.animateScrollToPage(tab.ordinal)
+                                                        else pager.scrollToPage(tab.ordinal)
+                                                    }
+                                                },
                                             )
                                         }
                                     }
@@ -352,182 +371,195 @@ fun JournalScreen(
         val top = padding.calculateTopPadding()
         val bottom = padding.calculateBottomPadding()
         Box(Modifier.fillMaxSize()) {
-            val clear = Modifier.padding(top = top, bottom = bottom)
-            when {
-                saved == null || books == null -> Unit // a moment only
-                here.isEmpty() -> Box(clear) {
-                    when (kind) {
-                        Kind.BOOKMARKS -> SavedEmpty(
-                            Ph.BookmarkSimple, "No bookmarks yet",
-                            "Tap the bookmark button while reading",
-                        )
-                        Kind.HIGHLIGHTS -> SavedEmpty(
-                            Ph.Highlighter, "No highlights yet", "Long-press some text while reading",
-                        )
-                        Kind.WORDS -> SavedEmpty(
-                            Ph.TextAa, "No words yet",
-                            "Select a word while reading and tap Define",
-                        )
-                        Kind.NOTES -> SavedEmpty(
-                            Ph.Highlighter, "No notes yet", "Tap a highlight to add one",
-                        )
+            HorizontalPager(
+                state = pager,
+                key = { Kind.entries[it].name },
+                modifier = Modifier.fillMaxSize(),
+            ) { index ->
+                val kind = Kind.entries[index]
+                val list = lists[index]
+                val data = tabs.getValue(kind).value
+                val here = data.here
+                val listed = data.listed
+                val groups = data.groups
+                val exports = kind == Kind.HIGHLIGHTS || kind == Kind.NOTES
+                val clear = Modifier.padding(top = top, bottom = bottom)
+                when {
+                    data.loading || books == null -> Unit // a moment only
+                    here.isEmpty() -> Box(clear) {
+                        when (kind) {
+                            Kind.BOOKMARKS -> SavedEmpty(
+                                Ph.BookmarkSimple, "No bookmarks yet",
+                                "Tap the bookmark button while reading",
+                            )
+                            Kind.HIGHLIGHTS -> SavedEmpty(
+                                Ph.Highlighter, "No highlights yet", "Long-press some text while reading",
+                            )
+                            Kind.WORDS -> SavedEmpty(
+                                Ph.TextAa, "No words yet",
+                                "Select a word while reading and tap Define",
+                            )
+                            Kind.NOTES -> SavedEmpty(
+                                Ph.Highlighter, "No notes yet", "Tap a highlight to add one",
+                            )
+                        }
                     }
-                }
-                // words keep one list, searched or not
-                kind == Kind.WORDS && (search == null || listed.isNotEmpty()) -> {
-                    val now = System.currentTimeMillis()
-                    val all = here.mapNotNull { it.word }.filterNot { isPassage(it.word) }
-                    val brief = here.associate { it.key to it.meaning.orEmpty() }
-                    // what waits, or if nothing does, what will soonest
-                    val learning = all.filter(::isLearnt)
-                    val next = learning.filter { dueOn(it) <= now }.ifEmpty { learning }
-                        .sortedBy(::dueOn).take(8)
-                    LazyColumn(
-                        state = list,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(top = top, bottom = bottom + 16.dp),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        if (overWords) item(key = "headline") {
-                            WordsHeadline(waiting.size, learning.isNotEmpty()) {
-                                journal.review(practice = waiting.isEmpty())
+                    // words keep one list, searched or not
+                    kind == Kind.WORDS && (search == null || listed.isNotEmpty()) -> {
+                        val now = System.currentTimeMillis()
+                        val all = here.mapNotNull { it.word }.filterNot { isPassage(it.word) }
+                        val brief = here.associate { it.key to it.meaning.orEmpty() }
+                        // what waits, or if nothing does, what will soonest
+                        val learning = all.filter(::isLearnt)
+                        val next = learning.filter { dueOn(it) <= now }.ifEmpty { learning }
+                            .sortedBy(::dueOn).take(8)
+                        LazyColumn(
+                            state = list,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(top = top, bottom = bottom + 16.dp),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            if (overWords) item(key = "headline") {
+                                WordsHeadline(waiting.size, learning.isNotEmpty()) {
+                                    journal.review(practice = waiting.isEmpty())
+                                }
                             }
-                        }
-                        if (overWords) item(key = "week") {
-                            Box(Modifier.padding(top = 24.dp)) {
-                                WordsWeek(reviewed, streak(reviewed, now), now) { openedDay = it }
+                            if (overWords) item(key = "week") {
+                                Box(Modifier.padding(top = 24.dp)) {
+                                    WordsWeek(reviewed, streak(reviewed, now), now) { openedDay = it }
+                                }
                             }
-                        }
-                        if (overWords && next.isNotEmpty()) item(key = "next") {
-                            Box(Modifier.padding(top = 24.dp)) {
-                                NextWords(
-                                    if (next.any { dueOn(it) <= now }) "Up next" else "Coming up",
-                                    next,
-                                    book = { byHash[it.bookHash] },
-                                    meaning = { brief[it.word].orEmpty() },
-                                    onOpen = { opened = it.word },
-                                )
+                            if (overWords && next.isNotEmpty()) item(key = "next") {
+                                Box(Modifier.padding(top = 24.dp)) {
+                                    NextWords(
+                                        if (next.any { dueOn(it) <= now }) "Up next" else "Coming up",
+                                        next,
+                                        book = { byHash[it.bookHash] },
+                                        meaning = { brief[it.word].orEmpty() },
+                                        onOpen = { opened = it.word },
+                                    )
+                                }
                             }
-                        }
-                        if (overWords) item(key = "stages") {
-                            Box(Modifier.padding(top = 24.dp, bottom = 4.dp)) {
-                                StagePills(all, tricky, picked) {
-                                    picked = it
+                            if (overWords) item(key = "stages") {
+                                Box(Modifier.padding(top = 24.dp, bottom = 4.dp)) {
+                                    StagePills(all, tricky, picked) {
+                                        picked = it
+                                    }
+                                }
+                            }
+                            if (listed.isEmpty()) item(key = "none") { NoWordsHere() }
+                            // the last looked up first, whichever book it was in
+                            // translated passages are not learnt, and so stand apart at the end
+                            val (passages, single) = listed.sortedByDescending { it.createdAt }
+                                .partition { isPassage(it.words) }
+                            val (kept, gone) = single.partition { it.bookHash in byHash }
+                            // keys are marked, as a saved word may be "week" or "none"
+                            items(kept + gone + passages, key = { "word-${it.key}" }) { entry ->
+                                val book = byHash[entry.bookHash]
+                                val heading = when {
+                                    entry === passages.firstOrNull() -> "Translations"
+                                    entry === gone.firstOrNull() -> "Not in your library"
+                                    else -> null
+                                }
+                                Column((if (Motion.extras) Modifier.animateItem() else Modifier)) {
+                                    if (heading != null) Box(
+                                        Modifier.padding(start = 16.dp, top = 16.dp, bottom = 12.dp)
+                                    ) { SectionTitle(heading) }
+                                    WordRow(
+                                        word = entry.word?.takeIf { !isPassage(it.word) },
+                                        text = entry.words,
+                                        meaning = entry.meaning.orEmpty().replace('\n', ' '),
+                                        from = book?.title.orEmpty(),
+                                        now = now,
+                                        tricky = entry.words in tricky,
+                                        onClick = { opened = entry.words },
+                                        onDelete = { remove(entry, entry.what) },
+                                    )
+                                }
+                            }
+                            if (overWords) item(key = "export") {
+                                ExportWords {
+                                    ankiCsv(words.orEmpty()) { byHash[it.bookHash]?.title.orEmpty() }
                                 }
                             }
                         }
-                        if (listed.isEmpty()) item(key = "none") { NoWordsHere() }
-                        // the last looked up first, whichever book it was in
-                        // translated passages are not learnt, and so stand apart at the end
-                        val (passages, single) = listed.sortedByDescending { it.createdAt }
-                            .partition { isPassage(it.words) }
-                        val (kept, gone) = single.partition { it.bookHash in byHash }
-                        // keys are marked, as a saved word may be "week" or "none"
-                        items(kept + gone + passages, key = { "word-${it.key}" }) { entry ->
-                            val book = byHash[entry.bookHash]
-                            val heading = when {
-                                entry === passages.firstOrNull() -> "Translations"
-                                entry === gone.firstOrNull() -> "Not in your library"
-                                else -> null
-                            }
-                            Column((if (Motion.extras) Modifier.animateItem() else Modifier)) {
-                                if (heading != null) Box(
-                                    Modifier.padding(start = 16.dp, top = 16.dp, bottom = 12.dp)
-                                ) { SectionTitle(heading) }
-                                WordRow(
-                                    word = entry.word?.takeIf { !isPassage(it.word) },
-                                    text = entry.words,
-                                    meaning = entry.meaning.orEmpty().replace('\n', ' '),
-                                    from = book?.title.orEmpty(),
-                                    now = now,
-                                    tricky = entry.words in tricky,
-                                    onClick = { opened = entry.words },
-                                    onDelete = { remove(entry, entry.what) },
+                    }
+                    groups.isEmpty() -> Box(clear) {
+                        SavedEmpty(Ph.MagnifyingGlassMinus, "Nothing matches")
+                    }
+                    else -> LazyColumn(
+                        state = list,
+                        contentPadding = PaddingValues(
+                            start = 12.dp, top = top, end = 12.dp, bottom = bottom + 16.dp,
+                        ),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        // at the head, as the foot of a long list is a long way off
+                        if (exports) item(key = "export-$kind") {
+                            RowGroup {
+                                ActionRow(
+                                    if (search == null) "Export all" else "Export these",
+                                    Ph.ArrowSquareOut,
+                                    detail = "As a Markdown file of ${count(groups.size, "book")}",
+                                    onClick = { export(null, null) },
                                 )
                             }
                         }
-                        if (overWords) item(key = "export") {
-                            ExportWords {
-                                ankiCsv(words.orEmpty()) { byHash[it.bookHash]?.title.orEmpty() }
+                        groups.forEach { group ->
+                            val book = group.book
+                            item(key = "book-$kind-${book.contentHash}") {
+                                LaunchedEffect(book.uri) { journal.readChapters(book.uri) }
+                                BookHeading(
+                                    book,
+                                    (if (Motion.extras) Modifier.animateItem() else Modifier),
+                                    onExport = if (!exports) null
+                                    else ({ export(book.contentHash, book.title) }),
+                                )
                             }
-                        }
-                    }
-                }
-                groups.isEmpty() -> Box(clear) {
-                    SavedEmpty(Ph.MagnifyingGlassMinus, "Nothing matches")
-                }
-                else -> LazyColumn(
-                    state = list,
-                    contentPadding = PaddingValues(
-                        start = 12.dp, top = top, end = 12.dp, bottom = bottom + 16.dp,
-                    ),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    // at the head, as the foot of a long list is a long way off
-                    if (exports) item(key = "export-$kind") {
-                        RowGroup {
-                            ActionRow(
-                                if (search == null) "Export all" else "Export these",
-                                Ph.ArrowSquareOut,
-                                detail = "As a Markdown file of ${count(groups.size, "book")}",
-                                onClick = { export(null, null) },
-                            )
-                        }
-                    }
-                    groups.forEach { group ->
-                        val book = group.book
-                        item(key = "book-$kind-${book.contentHash}") {
-                            LaunchedEffect(book.uri) { journal.readChapters(book.uri) }
-                            BookHeading(
-                                book,
-                                (if (Motion.extras) Modifier.animateItem() else Modifier),
-                                onExport = if (!exports) null
-                                else ({ export(book.contentHash, book.title) }),
-                            )
-                        }
-                        items(group.entries, key = { "$kind-${it.key}" }) { entry ->
-                            val what = entry.what
-                            SavedRow(
-                                place = journal.chapterName(book.uri, entry.chapter),
-                                createdAt = entry.createdAt,
-                                onClick = {
-                                                    if (entry.word != null) opened = entry.words
-                                                    else onOpen(entry.route(book.uri))
-                                                },
-                                onDelete = { remove(entry, what) },
-                                deleteLabel = "Delete ${what.lowercase()}",
-                                modifier = Modifier.then(if (Motion.extras) Modifier.animateItem() else Modifier),
-                            ) {
-                                val serif = MaterialTheme.typography.bodyLarge
-                                    .copy(fontFamily = FontFamily.Serif)
-                                val color = entry.color
-                                if (entry.meaning != null) {
-                                    Text(entry.words, style = MaterialTheme.typography.titleMedium)
-                                    if (entry.meaning.isNotEmpty()) Text(
-                                        entry.meaning,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                } else if (color == null) Text(
-                                    entry.words.ifEmpty { "Saved place" },
-                                    style = serif, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                                ) else Text(
-                                    buildAnnotatedString {
-                                        val wash = Color(colors[color.coerceIn(colors.indices)])
-                                        withStyle(SpanStyle(background = wash)) {
-                                            append(entry.words)
-                                        }
+                            items(group.entries, key = { "$kind-${it.key}" }) { entry ->
+                                val what = entry.what
+                                SavedRow(
+                                    place = journal.chapterName(book.uri, entry.chapter),
+                                    createdAt = entry.createdAt,
+                                    onClick = {
+                                        if (entry.word != null) opened = entry.words
+                                        else onOpen(entry.route(book.uri))
                                     },
-                                    style = serif,
-                                )
-                                entry.note?.let {
-                                    Text(
-                                        it,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontStyle = FontStyle.Italic,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    onDelete = { remove(entry, what) },
+                                    deleteLabel = "Delete ${what.lowercase()}",
+                                    modifier = Modifier.then(if (Motion.extras) Modifier.animateItem() else Modifier),
+                                ) {
+                                    val serif = MaterialTheme.typography.bodyLarge
+                                        .copy(fontFamily = FontFamily.Serif)
+                                    val color = entry.color
+                                    if (entry.meaning != null) {
+                                        Text(entry.words, style = MaterialTheme.typography.titleMedium)
+                                        if (entry.meaning.isNotEmpty()) Text(
+                                            entry.meaning,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    } else if (color == null) Text(
+                                        entry.words.ifEmpty { "Saved place" },
+                                        style = serif, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                                    ) else Text(
+                                        buildAnnotatedString {
+                                            val wash = Color(colors[color.coerceIn(colors.indices)])
+                                            withStyle(SpanStyle(background = wash)) {
+                                                append(entry.words)
+                                            }
+                                        },
+                                        style = serif,
                                     )
+                                    entry.note?.let {
+                                        Text(
+                                            it,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontStyle = FontStyle.Italic,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
                         }
